@@ -1,5 +1,18 @@
 # Changelog
 
+## v1.3.2 — 2026-12-18
+
+Companions keep their own colours in every theme — and Inky is now green by default.
+
+- **No theme tinting** — the live mascot and the Settings preview tiles always draw the source sprite
+  colours in all five themes (Ember, Phosphor, Cyberdeck, Limewire, Mainframe); the duotone tinting is
+  removed. (Supersedes the v1.3.0 “live theme-tinted previews” line.)
+- **Green Inky** — Inky's sprite sheet, app icons and preview art are regenerated in neon green
+  (`#7ED957` family) instead of coral.
+- **Shell cache v13** — service worker cache bumped for the updated mascot script and green sprite art.
+- **Windows installer** — rebuilt as `dist/Inkwell-Setup-1.3.2.exe`; Android build `inkwell-1.3.2.apk`;
+  docs and screenshots refreshed.
+
 ## v1.3.1 — 2026-12-18
 
 Change the Hermes chat PIN from Settings — no more editing `config.json`.

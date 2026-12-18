@@ -26,9 +26,9 @@ ROWS = 3
 
 PAL = {
     "k": (42, 27, 38),       # outline ink
-    "b": (255, 155, 126),    # body coral
-    "s": (226, 112, 92),     # body shade
-    "h": (255, 199, 173),    # body highlight
+    "b": (126, 217, 87),     # body neon green
+    "s": (72, 156, 74),      # body shade
+    "h": (198, 244, 170),    # body highlight
     "e": (55, 32, 46),       # eye dark
     "w": (255, 244, 230),    # white glint
     "p": (255, 107, 143),    # cheek pink

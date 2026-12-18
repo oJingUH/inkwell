@@ -52,21 +52,6 @@
   var PETS_KEY = 'inkwell.mascot.pets';
   var SOUND_KEY = 'inkwell.mascot.sound';
 
-  var TINTS = {
-    phosphor: [[6, 28, 16], [74, 255, 150]],
-    cyberdeck: [[4, 24, 12], [60, 255, 140]],
-    limewire: [[8, 22, 6], [198, 255, 46]],
-    mainframe: [[4, 20, 10], [43, 255, 122]]
-  };
-
-  function currentTheme() {
-    try {
-      var t = document.documentElement.dataset.theme;
-      if (TINTS[t]) return t;
-    } catch (e) { /* ignore */ }
-    return 'ember';
-  }
-
   function clamp(v, lo, hi) {
     return Math.max(lo, Math.min(hi, v));
   }
@@ -108,38 +93,8 @@
       .catch(function () { return null; });
   }
 
-  /* Luminance-based duotone tint shared by the live mascot and the Settings previews. */
-  function buildTintedSheet(img, theme) {
-    var tint = TINTS[theme];
-    if (!tint || !img) return img;
-    try {
-      var w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
-      if (!w || !h) return img;
-      var c = document.createElement('canvas');
-      c.width = w;
-      c.height = h;
-      var cx = c.getContext('2d');
-      cx.imageSmoothingEnabled = false;
-      cx.drawImage(img, 0, 0);
-      var data = cx.getImageData(0, 0, w, h);
-      var d = data.data;
-      var dark = tint[0], bright = tint[1];
-      for (var i = 0; i < d.length; i += 4) {
-        if (d[i + 3] === 0) continue;
-        var lum = ((0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]) / 255 - 0.08) * 1.12;
-        if (lum < 0) lum = 0; else if (lum > 1) lum = 1;
-        d[i] = Math.round(dark[0] + (bright[0] - dark[0]) * lum);
-        d[i + 1] = Math.round(dark[1] + (bright[1] - dark[1]) * lum);
-        d[i + 2] = Math.round(dark[2] + (bright[2] - dark[2]) * lum);
-      }
-      cx.putImageData(data, 0, 0);
-      return c;
-    } catch (e) { return img; }
-  }
-
   /* ---- previews (Settings tiles) ---- */
   var previewState = {};   // id -> { promise }
-  var previewTint = {};    // id|theme -> canvas
 
   function loadPreview(id) {
     if (previewState[id]) return previewState[id].promise;
@@ -161,12 +116,6 @@
     return st.promise;
   }
 
-  function getPreviewSheet(id, theme, rec) {
-    if (theme === 'ember' || !TINTS[theme]) return rec.img;
-    var key = id + '|' + theme;
-    if (!previewTint[key]) previewTint[key] = buildTintedSheet(rec.img, theme);
-    return previewTint[key];
-  }
 
   function drawPreview(canvas, id) {
     if (!canvas) return Promise.resolve(false);
@@ -179,8 +128,8 @@
         try { ctx.clearRect(0, 0, canvas.width, canvas.height); } catch (e) { /* ignore */ }
         return false;
       }
-      var theme = currentTheme();
-      var sheet = getPreviewSheet(meta.id, theme, rec);
+      // Companions always keep their own artwork colours in every theme.
+      var sheet = rec.img;
       var cell = rec.manifest.cell || 32;
       var rect = null;
       try { rect = canvas.getBoundingClientRect(); } catch (e) { rect = null; }
@@ -263,13 +212,6 @@
 
     var img = new Image();
     var imgReady = false;
-    var tintedCache = {};
-
-    function getTinted(theme) {
-      if (!TINTS[theme]) return img;
-      if (!tintedCache[theme]) tintedCache[theme] = buildTintedSheet(img, theme);
-      return tintedCache[theme];
-    }
 
     function applyManifest(m, id) {
       var meta = charMeta(id || m.id);
@@ -279,12 +221,11 @@
       currentId = meta.id;
       loadedId = meta.id;
       imgReady = false;
-      tintedCache = {};
       currentAnim = '';
       animStart = performance.now();
       canvas.setAttribute('aria-label', meta.name + ' the mascot');
       try { wrap.dataset.character = meta.id; } catch (e) { /* ignore */ }
-      img.onload = function () { imgReady = true; tintedCache = {}; };
+      img.onload = function () { imgReady = true; };
       img.onerror = function () { imgReady = false; };
       img.src = '/' + (cfg.image || 'assets/inky-sheet.png');
     }
@@ -610,9 +551,8 @@
       try { ctx.imageSmoothingQuality = 'low'; } catch (e) { /* ignore */ }
       ctx.clearRect(0, 0, 32, 32);
       if (imgReady && img.complete && img.naturalWidth > 0) {
-        var themeName = currentTheme();
-        var srcImg = getTinted(themeName);
-        ctx.drawImage(srcImg, col * cell, row * cell, cell, cell, 0, 0, 32, 32);
+        // Draw the source sheet untinted so the companion keeps its own colours in every theme.
+        ctx.drawImage(img, col * cell, row * cell, cell, cell, 0, 0, 32, 32);
       }
       syncSleepingClass();
       if (!reducedMotion && !blinkTimer && (desiredMood === 'idle' || desiredMood === 'groove' || desiredMood === 'wow')) {

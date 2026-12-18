@@ -34,7 +34,7 @@ Everything you download is on the
 
 ### 1. On your PC (Windows 10/11)
 
-1. Download **`Inkwell-Setup-1.3.1.exe`** and run it.
+1. Download **`Inkwell-Setup-1.3.2.exe`** and run it.
    If Windows shows *"Windows protected your PC"*, click **More info → Run anyway** (the installer is not
    code-signed, so SmartScreen warns about every unknown app).
 2. Click through the installer. It installs only for your user (no admin prompt) and keeps
@@ -46,7 +46,7 @@ Everything you download is on the
    your chat PIN:
 
    ```
-   [inkwell] Inkwell v1.3.1 listening on 0.0.0.0:8787 (mode: standalone)
+   [inkwell] Inkwell v1.3.2 listening on 0.0.0.0:8787 (mode: standalone)
    [inkwell] Open on this PC: http://localhost:8787
    [inkwell] On your tablet/phone (same Wi-Fi): http://192.168.1.20:8787
    [inkwell] chat PIN: 123456 (also in config.json)
@@ -59,7 +59,7 @@ Everything you download is on the
 
 **Android app (recommended):**
 
-1. Download **`inkwell-1.3.1.apk`** from the same Releases page.
+1. Download **`inkwell-1.3.2.apk`** from the same Releases page.
 2. Open the downloaded file. Android will ask to allow installing from this source — allow it, then tap
    **Install**.
 3. Open **Inkwell**. On first launch it shows **Connect to Inkwell** — type the address from step 1.5
@@ -136,7 +136,8 @@ Six tabs along the bottom: **Home · Music · Fleet · Hermes · System · Calen
 
 ### Companions
 
-Five little pixel characters keep you company. All of them have moods, lines and a tiny voice:
+Five little pixel characters keep you company. All of them have moods, lines and a tiny voice.
+Companions keep their own colours in every theme (Inky is the green squid by default).
 
 ![The Inkwell companions](docs/screenshots/companion-lineup.png)
 
@@ -233,7 +234,7 @@ prefer an Edge/Chrome app window, or `--pidfile FILE` to record the server PID.
 - Run from source: `python server.py --port 8790` (everything is in `server.py` and `public/`).
 - Android app: see [`android/`](android/).
 - Windows installer: `python installer/build.py` (uses Inno Setup 6; bundles embeddable Python 3.12.7
-  and writes `dist/Inkwell-Setup-1.3.1.exe`).
+  and writes `dist/Inkwell-Setup-1.3.2.exe`).
 - The local collector and server are stdlib-only; no pip packages required at runtime.
 
 ## Credits / licence
