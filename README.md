@@ -18,8 +18,9 @@ phone, or desktop. It shows:
 - **System** — CPU, GPU, RAM, disks, network, uptime and a 60-second history chart.
 - **Calendar** — month view plus upcoming events from `events.json`.
 
-It comes with **five themes** (Ember, Phosphor, Cyberdeck, Limewire, Mainframe) and Inky, a pixel-squid
-mascot who lives on every page.
+It comes with **five themes** (Ember, Phosphor, Cyberdeck, Limewire, Mainframe) and **five pixel
+companions** — Inky, Mochi, Bloop, Watt and Pip — one of whom lives on every page (pick your favourite in
+Settings).
 
 There is **no account, no cloud, no build step**. The server is plain Python standard library.
 
@@ -33,7 +34,7 @@ Everything you download is on the
 
 ### 1. On your PC (Windows 10/11)
 
-1. Download **`Inkwell-Setup-1.2.0.exe`** and run it.
+1. Download **`Inkwell-Setup-1.3.0.exe`** and run it.
    If Windows shows *"Windows protected your PC"*, click **More info → Run anyway** (the installer is not
    code-signed, so SmartScreen warns about every unknown app).
 2. Click through the installer. It installs only for your user (no admin prompt) and keeps
@@ -45,7 +46,7 @@ Everything you download is on the
    your chat PIN:
 
    ```
-   [inkwell] Inkwell v1.2.0 listening on 0.0.0.0:8787 (mode: standalone)
+   [inkwell] Inkwell v1.3.0 listening on 0.0.0.0:8787 (mode: standalone)
    [inkwell] Open on this PC: http://localhost:8787
    [inkwell] On your tablet/phone (same Wi-Fi): http://192.168.1.20:8787
    [inkwell] chat PIN: 123456 (also in config.json)
@@ -58,7 +59,7 @@ Everything you download is on the
 
 **Android app (recommended):**
 
-1. Download **`inkwell-1.2.0.apk`** from the same Releases page.
+1. Download **`inkwell-1.3.0.apk`** from the same Releases page.
 2. Open the downloaded file. Android will ask to allow installing from this source — allow it, then tap
    **Install**.
 3. Open **Inkwell**. On first launch it shows **Connect to Inkwell** — type the address from step 1.5
@@ -75,8 +76,9 @@ its browser. The Android app is just a fullscreen wrapper around that page.
 Tap the **gear** (top right) → **Settings**:
 
 - **Appearance** — pick one of five themes (Ember, Phosphor, Cyberdeck, Limewire, Mainframe).
+- **Companion** — choose your buddy: Inky, Mochi, Bloop, Watt or Pip (remembered per device).
 - **Location** — type your city (`Austin` or `Denver, CO`) and hit **Save**; weather updates right away.
-- **Behaviour** — turn Inky's speech bubbles on or off.
+- **Behaviour** — turn companion speech bubbles and companion sounds on or off.
 
 ### Removing it
 
@@ -87,7 +89,7 @@ Tap the **gear** (top right) → **Settings**:
 
 ## Optional extras
 
-Inkwell works with **nothing else installed**. Two optional companions add more cards; both are detected
+Inkwell works with **nothing else installed**. Two optional extras add more cards; both are detected
 automatically if present on the same PC.
 
 | Card / feature | Needs PhoneBox agent? | Needs Hermes Agent? |
@@ -125,9 +127,35 @@ isn't installed.
 
 Six tabs along the bottom: **Home · Music · Fleet · Hermes · System · Calendar**.
 
-- **Gear button** (top right) opens **Settings**: Appearance, Behaviour, Location (see step 3 above).
-- **Inky**, the pixel squid in the assistant rail: double-tap to toggle speech.
+- **Gear button** (top right) opens **Settings**: Appearance, Companion, Behaviour, Location (see step 3 above).
+- **Companions** — your buddy hangs out in the assistant rail: tap for a boop, double-tap for speech
+  bubbles, hold to pet, drag to move.
 - **Themes** are remembered per device; **chat PIN** is remembered per browser.
+
+### Companions
+
+Five little pixel characters keep you company. All of them have moods, lines and a tiny voice:
+
+- **Inky** — the squid. Squishy, cheerful, slightly obsessed with boops.
+- **Mochi** — the ginger cat. Aloof until you pet it, then purrs forever.
+- **Bloop** — the slime. Low-key, wobbly, happy to just be here.
+- **Watt** — the little robot. Beeps in binary, always on watch.
+- **Pip** — the owl. Wide-eyed night shift, hoots at the fleet.
+
+Pick one in **gear → Settings → Companion** — your choice is remembered per device.
+
+![Companion picker in Settings](docs/screenshots/settings-companion.png)
+
+What they do:
+
+- **Tap** = boop (heart + chirp). **Three quick boops** = a little hooray burst with sparkles.
+- **Double-tap** = toggle speech bubbles.
+- **Long-press (hold ~0.5 s)** = pet them: happy squish, hearts, a purr line, and a pet counter with
+  milestones at 5, 10, 25, 50 and 100 pets.
+- **Drag** = move them anywhere; they remember where they were.
+- **Cursor lean** — with a mouse or pen they lean a few pixels toward the pointer.
+- **Mood extras** — music notes float up while a track plays, sparkles when the fleet is busy, zzz when
+  idle. Turn **Companion sounds** on or off in Settings → Behaviour.
 
 ## Configuration
 
@@ -199,7 +227,7 @@ prefer an Edge/Chrome app window, or `--pidfile FILE` to record the server PID.
 - Run from source: `python server.py --port 8790` (everything is in `server.py` and `public/`).
 - Android app: see [`android/`](android/).
 - Windows installer: `python installer/build.py` (uses Inno Setup 6; bundles embeddable Python 3.12.7
-  and writes `dist/Inkwell-Setup-1.2.0.exe`).
+  and writes `dist/Inkwell-Setup-1.3.0.exe`).
 - The local collector and server are stdlib-only; no pip packages required at runtime.
 
 ## Credits / licence

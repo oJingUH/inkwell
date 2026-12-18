@@ -2086,6 +2086,9 @@ async function sendChat(textOverride) {
   if (res && res.status === 200 && data && data.ok) {
     const reply = String(data.reply == null ? '' : data.reply) || '(no reply)';
     appendChatMessage('hermes', reply, Date.now(), true);
+    if (inky && typeof inky.sayKind === 'function') {
+      try { inky.sayKind('done'); } catch (e) { /* ignore */ }
+    }
   } else {
     const err = data && data.error;
     appendChatMessage('hermes', chatErrorText(res ? res.status : 0, err), Date.now(), true);
@@ -2262,7 +2265,24 @@ function mascotContextLine() {
   if (busy.length) return (busy[0].name || 'An agent') + ' is busy.';
   if (S.media && S.media.playing) return 'Good track.';
   if (agents.length) return 'All quiet.';
-  return 'Inky on watch.';
+  if (inky && typeof inky.pickLine === 'function') {
+    try {
+      const line = inky.pickLine('idle');
+      if (line) return line;
+    } catch (e) { /* ignore */ }
+  }
+  return 'All quiet.';
+}
+
+function mascotHasContext() {
+  const w = S.work;
+  const agents = w && w.hermes && Array.isArray(w.hermes.agents) ? w.hermes.agents : [];
+  const sessions = w && Array.isArray(w.sessions) ? w.sessions : [];
+  const busySessions = sessions.filter((s) => s && s.status === 'busy').length;
+  const busy = agents.filter((a) => a && a.status === 'busy');
+  if (busySessions > 0 || busy.length) return true;
+  if (S.media && S.media.playing) return true;
+  return agents.length > 0;
 }
 
 function computeMood() {
@@ -2375,6 +2395,14 @@ function pageFromHash() {
 const THEMES = ['ember', 'phosphor', 'cyberdeck', 'limewire', 'mainframe'];
 const THEME_KEY = 'inkwell.theme';
 const THEME_META = { ember: '#15110f', phosphor: '#020604', cyberdeck: '#020604', limewire: '#050705', mainframe: '#010402' };
+const CHAR_KEY = 'inkwell.character';
+const CHAR_FALLBACK = [
+  { id: 'inky', name: 'Inky', tagline: 'the squid' },
+  { id: 'mochi', name: 'Mochi', tagline: 'the ginger cat' },
+  { id: 'bloop', name: 'Bloop', tagline: 'the slime' },
+  { id: 'watt', name: 'Watt', tagline: 'the little robot' },
+  { id: 'pip', name: 'Pip', tagline: 'the owl' },
+];
 let settingsReturnFocus = null;
 
 function normalizeTheme(v) {
@@ -2392,6 +2420,129 @@ function applyTheme(name, save) {
   document.querySelectorAll('[data-theme-choice]').forEach((b) => {
     b.setAttribute('aria-pressed', b.dataset.themeChoice === t ? 'true' : 'false');
   });
+  const ov = $('#settings-overlay');
+  if (ov && !ov.hidden) drawCharPreviews();
+}
+
+/* ------------------------------------------------------------------ */
+/* companion picker                                                    */
+/* ------------------------------------------------------------------ */
+function charList() {
+  if (window.Inky && Array.isArray(window.Inky.CHARACTERS) && window.Inky.CHARACTERS.length) {
+    return window.Inky.CHARACTERS;
+  }
+  return CHAR_FALLBACK;
+}
+
+function storedCharacter() {
+  let v = '';
+  try { v = localStorage.getItem(CHAR_KEY) || ''; } catch (e) { v = ''; }
+  const list = charList();
+  return list.some((c) => c && c.id === v) ? v : 'inky';
+}
+
+function currentCharId() {
+  if (inky && typeof inky.character === 'function') {
+    try {
+      const c = inky.character();
+      if (c && c.id) return c.id;
+    } catch (e) { /* ignore */ }
+  }
+  return storedCharacter();
+}
+
+function buildCharTiles() {
+  const grid = $('#char-grid');
+  if (!grid) return;
+  clear(grid);
+  charList().forEach((c) => {
+    if (!c || !c.id) return;
+    const tile = h('button', 'char-tile');
+    tile.type = 'button';
+    tile.dataset.charChoice = c.id;
+    tile.setAttribute('aria-pressed', 'false');
+    const cv = document.createElement('canvas');
+    cv.className = 'char-prev';
+    cv.dataset.charPreview = c.id;
+    cv.width = 64;
+    cv.height = 64;
+    cv.setAttribute('aria-hidden', 'true');
+    tile.appendChild(cv);
+    tile.appendChild(h('span', 'ct-name', c.name || c.id));
+    tile.appendChild(h('span', 'ct-tag', c.tagline || ''));
+    tile.addEventListener('click', () => { chooseCharacter(c.id); });
+    grid.appendChild(tile);
+  });
+  updateCharTiles();
+}
+
+function updateCharTiles() {
+  const cur = currentCharId();
+  document.querySelectorAll('#char-grid .char-tile').forEach((t) => {
+    const on = t.dataset.charChoice === cur;
+    t.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
+}
+
+function drawCharPreviews() {
+  if (!window.Inky || typeof window.Inky.drawPreview !== 'function') return;
+  document.querySelectorAll('canvas.char-prev[data-char-preview]').forEach((cv) => {
+    try { window.Inky.drawPreview(cv, cv.dataset.charPreview); } catch (e) { /* ignore */ }
+  });
+}
+
+async function chooseCharacter(id) {
+  if (!inky || typeof inky.setCharacter !== 'function') {
+    try { localStorage.setItem(CHAR_KEY, id); } catch (e) { /* ignore */ }
+    updateCharTiles();
+    return;
+  }
+  let ok = false;
+  try { ok = await inky.setCharacter(id); } catch (e) { ok = false; }
+  if (!ok) return;
+  try { localStorage.setItem(CHAR_KEY, id); } catch (e) { /* ignore */ }
+  updateCharTiles();
+  // When the mascot stays behind the sheet overlay (portrait), the picked preview hops instead.
+  if (!document.body.classList.contains('mascot-front')) {
+    const tile = document.querySelector('#char-grid .char-tile[data-char-choice="' + id + '"]');
+    if (tile) {
+      tile.classList.remove('just-picked');
+      void tile.offsetWidth;
+      tile.classList.add('just-picked');
+      setTimeout(() => { tile.classList.remove('just-picked'); }, 600);
+    }
+  }
+}
+
+function mascotOverlapsSheet() {
+  const sheet = $('#settings-sheet');
+  const canvas = document.querySelector('.inky-canvas');
+  if (!sheet || !canvas) return true;
+  const sr = sheet.getBoundingClientRect();
+  const rects = [canvas.getBoundingClientRect()];
+  const bubble = document.querySelector('.inky-bubble');
+  if (bubble) rects.push(bubble.getBoundingClientRect());
+  return rects.some((r) => r.width > 0 && r.height > 0 &&
+    !(r.right <= sr.left || r.left >= sr.right || r.bottom <= sr.top || r.top >= sr.bottom));
+}
+
+function positionMascotForSheet() {
+  const ov = $('#settings-overlay');
+  if (!ov || ov.hidden) {
+    document.body.classList.remove('mascot-front');
+    return;
+  }
+  document.body.classList.toggle('mascot-front', !mascotOverlapsSheet());
+}
+
+function syncSoundToggle() {
+  const el = $('#sound-toggle');
+  if (!el) return;
+  let on = true;
+  try {
+    if (localStorage.getItem('inkwell.mascot.sound') === 'false') on = false;
+  } catch (e) { /* default on */ }
+  el.checked = on;
 }
 
 function syncSpeechToggle() {
@@ -2466,8 +2617,15 @@ function openSettings() {
   if (!ov) return;
   settingsReturnFocus = document.activeElement;
   syncSpeechToggle();
+  syncSoundToggle();
   syncLocationField(true);
   ov.hidden = false;
+  updateCharTiles();
+  positionMascotForSheet();
+  requestAnimationFrame(() => {
+    positionMascotForSheet();
+    drawCharPreviews();
+  });
   const closeBtn = $('#settings-close');
   if (closeBtn) setTimeout(() => { try { closeBtn.focus(); } catch (e) { /* ignore */ } }, 0);
 }
@@ -2476,6 +2634,7 @@ function closeSettings() {
   const ov = $('#settings-overlay');
   if (!ov || ov.hidden) return;
   ov.hidden = true;
+  document.body.classList.remove('mascot-front');
   settingsReturnFocus = null;
   const target = $('#settings-btn');
   if (target && typeof target.focus === 'function') {
@@ -2514,6 +2673,18 @@ function setupSettings() {
       }
     });
   }
+  const sound = $('#sound-toggle');
+  if (sound) {
+    syncSoundToggle();
+    sound.addEventListener('change', () => {
+      const val = !!sound.checked;
+      if (inky && typeof inky.setSound === 'function') {
+        try { inky.setSound(val); return; } catch (e) { /* fall through */ }
+      }
+      try { localStorage.setItem('inkwell.mascot.sound', val ? 'true' : 'false'); } catch (e) { /* ignore */ }
+    });
+  }
+  window.addEventListener('resize', () => { if (!$('#settings-overlay').hidden) positionMascotForSheet(); });
   applyTheme(document.documentElement.dataset.theme, false);
   const locBtn = $('#location-save');
   const locInput = $('#location-input');
@@ -2580,6 +2751,7 @@ function setupStatic() {
 async function init() {
   setupStatic();
   setupSettings();
+  buildCharTiles();
   buildHomeNP();
   buildHomeSys();
   buildMusic();
@@ -2636,16 +2808,19 @@ async function init() {
         size: Number(CFG.mascot.size) || 160,
         speech: CFG.mascot.speech !== false,
         host: hostName(),
+        character: storedCharacter(),
       });
       if (inky && typeof inky.setHost === 'function') inky.setHost(hostName());
+      window.inky = inky;
     } catch (e) { inky = null; }
     if (inky) {
       setTimeout(() => {
-        if (inky) {
+        if (inky && mascotHasContext()) {
           try { inky.say(mascotContextLine()); } catch (e) { /* ignore */ }
         }
       }, 650);
     }
+    updateCharTiles();
   }
   tickClock();
 

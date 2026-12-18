@@ -31,7 +31,7 @@ LAYOUT = CACHE / "layout"
 PY_ZIP = CACHE / "python-3.12.7-embed-amd64.zip"
 PY_URL = "https://www.python.org/ftp/python/3.12.7/python-3.12.7-embed-amd64.zip"
 PY_SIZE = 11062583
-VERSION = "1.2.0"
+VERSION = "1.3.0"
 OUT_EXE = ROOT / "dist" / f"Inkwell-Setup-{VERSION}.exe"
 
 SITE_FILES = [

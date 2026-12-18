@@ -1,5 +1,26 @@
 # Changelog
 
+## v1.3.0 — 2026-12-18
+
+Companions release: the mascot is now an interactive little buddy, and you pick from five characters.
+
+- **Five companions** — Inky (the squid), Mochi (the ginger cat), Bloop (the slime), Watt (the little robot)
+  and Pip (the owl), each with its own 8×3 sprite sheet, moods, voice and lines. Art by Episteme.
+- **Settings → Companion picker** — five tiles with live theme-tinted previews between Appearance and
+  Behaviour; the choice is remembered per device. Selecting a tile swaps the mascot live, lets it greet
+  and keeps the mascot visible beside the sheet on wide screens (in portrait the picked tile hops).
+- **Interactions** — tap to boop; double-tap toggles speech bubbles; hold ~0.5 s to pet (looping squish,
+  hearts, purr lines, pet counter with milestones at 5 / 10 / 25 / 50 / 100); 3 quick boops trigger a
+  hooray burst; drag to move; mouse/pen pointer lean; gentle fidget every 18–40 s.
+- **Mood particles** — floating music notes while a track plays, sparkles when the fleet is busy, zzz when
+  idle; all respect `prefers-reduced-motion` (hearts and zzz stay).
+- **Companion sounds** — tiny WebAudio chirps per character on boops, pets, milestones and character
+  switches, with a **Companion sounds** switch in Settings → Behaviour (on by default, remembered).
+- **Chat + fallback polish** — the companion cheers when a Hermes reply lands (`lines.done`), and its
+  idle line replaces the old hardcoded fallback.
+- **Shell cache v10** — service worker precaches the five character manifests and four new sprite sheets.
+- **Windows installer** — rebuilt as `dist/Inkwell-Setup-1.3.0.exe`; README explains Companions.
+
 ## v1.2.0 — 2026-12-18
 
 Ship-prep release: Inkwell now works with nothing installed.

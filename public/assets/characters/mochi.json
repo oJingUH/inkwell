@@ -1,0 +1,134 @@
+{
+  "id": "mochi",
+  "name": "Mochi",
+  "tagline": "the ginger cat",
+  "image": "assets/characters/mochi.png",
+  "cell": 32,
+  "cols": 8,
+  "nativeScale": 5,
+  "animations": {
+    "idle": {
+      "frames": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "fps": 4,
+      "loop": true
+    },
+    "blink": {
+      "frames": [
+        4,
+        5,
+        4
+      ],
+      "fps": 14,
+      "loop": false
+    },
+    "groove": {
+      "frames": [
+        6,
+        7,
+        8,
+        9
+      ],
+      "fps": 7,
+      "loop": true
+    },
+    "hot": {
+      "frames": [
+        10,
+        11
+      ],
+      "fps": 3,
+      "loop": true
+    },
+    "wow": {
+      "frames": [
+        12,
+        13,
+        14,
+        15
+      ],
+      "fps": 7,
+      "loop": true
+    },
+    "sleep": {
+      "frames": [
+        16,
+        17,
+        18,
+        19
+      ],
+      "fps": 2,
+      "loop": true
+    },
+    "boop": {
+      "frames": [
+        20,
+        21,
+        20
+      ],
+      "fps": 12,
+      "loop": false
+    }
+  },
+  "lines": {
+    "idle": [
+      "Mochi on watch.",
+      "Mrrp.",
+      "Pet me. I allow it.",
+      "I knocked nothing over.",
+      "Sunbeam spot: taken.",
+      "Tail report: twitchy."
+    ],
+    "groove": [
+      "Tail twitch approved.",
+      "This beat is catnip.",
+      "Oh, I like this one."
+    ],
+    "hot": [
+      "Too warm for fur.",
+      "Flattening my ears\u2026",
+      "Little toasty."
+    ],
+    "wow": [
+      "Ooh, shiny. Watching it.",
+      "Something's moving!",
+      "Ears up! Fleet's busy."
+    ],
+    "sleep": [
+      "Nap time. Obviously.",
+      "Curled up\u2026 zzz.",
+      "Five more minutes of catnap."
+    ],
+    "boop": [
+      "Mrrow!",
+      "Purr\u2026",
+      "Mew!",
+      "Hehe. Again."
+    ],
+    "pet": [
+      "Purrrrr\u2026",
+      "That's the spot.",
+      "Mmm, chin scratches.",
+      "10/10 pets. More."
+    ],
+    "greet": [
+      "Morning, Squid.",
+      "Afternoon, Squid.",
+      "Evening, Squid.",
+      "Still up? I'll keep watch."
+    ],
+    "done": [
+      "All done \u2014 mrrp!",
+      "Reply's in, Squid."
+    ],
+    "hooray": [
+      "Best friends! \u2665",
+      "That's a lot of pets!",
+      "Purr patrol, off duty."
+    ]
+  }
+}

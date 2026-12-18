@@ -7,8 +7,11 @@ client for the Inkwell desktop app / server (for example on `PHYXEON`).
 
 - Package: `com.squid.inkwell`
 - Label: **Inkwell**
-- versionName `1.2.0`, versionCode `2`, minSdk 26, targetSdk 34
+- versionName `1.3.0`, versionCode `3`, minSdk 26, targetSdk 34
 - No hard-coded server address: the first launch asks for the address.
+- WebView wrapper only: new web features (such as the v1.3.0 Companions —
+  selectable mascots, tap/boop, speech bubbles, long-press petting) come from
+  the Inkwell server and need no APK change.
 
 ## First run (Connect to Inkwell)
 
@@ -45,13 +48,13 @@ Inkwell** screen instead of loading anything:
 ## adb testing extras
 
     # Fresh-launch override: saves the URL and loads it directly
-    adb shell am start -n com.squid.inkwell/.MainActivity --es url http://192.168.1.20:8787/
+    adb shell am start -n com.squid.inkwell/.MainActivity --es url http://192.168.1.14:8787/
 
     # Clear the saved URL and show the connect screen
     adb shell am start -n com.squid.inkwell/.MainActivity --ez reset true
 
     # Both together: reset, then load the given URL (e.g. a bad one to see the error overlay)
-    adb shell am start -n com.squid.inkwell/.MainActivity --ez reset true --es url http://192.168.1.20:1/
+    adb shell am start -n com.squid.inkwell/.MainActivity --ez reset true --es url http://192.168.1.14:1/
 
     # Simulate a fresh install (keeps the APK, wipes SharedPreferences)
     adb shell pm clear com.squid.inkwell
@@ -69,11 +72,11 @@ No Gradle; built directly with SDK tools via `build.py` (Python 3.14) or
     # Debug build (debug.keystore) -> inkwell.apk
     python build.py
 
-    # Release build (keystore/inkwell-release.jks) -> dist/inkwell-1.2.0.apk
+    # Release build (keystore/inkwell-release.jks) -> dist/inkwell-1.3.0.apk
     python build.py --release
 
 Both print the output path, size and sha256. Pipeline: aapt2 compile → aapt2
-link (versionCode 2, versionName 1.2.0) → javac → d8 → add classes.dex →
+link (versionCode 3, versionName 1.3.0) → javac → d8 → add classes.dex →
 zipalign → apksigner sign. The release path signs with
 `apksigner sign --v2-signing-enabled true --v3-signing-enabled true`.
 
@@ -108,15 +111,15 @@ needs `JAVA_HOME`/`java` on PATH when run manually (build.py sets it itself).
 
 ## Install
 
-    adb install -r dist/inkwell-1.2.0.apk
+    adb install -r dist/inkwell-1.3.0.apk
     adb shell am start -n com.squid.inkwell/.MainActivity
 
 ## Verifying a build
 
-    apksigner verify --verbose dist/inkwell-1.2.0.apk
-    aapt2 dump badging dist/inkwell-1.2.0.apk | head -3
+    apksigner verify --verbose dist/inkwell-1.3.0.apk
+    aapt2 dump badging dist/inkwell-1.3.0.apk | head -3
 
-## Tablet quirks (Galaxy Tab S10 FE)
+## Tablet quirks (Galaxy Tab S10 FE, serial R52Y303RX0P)
 
 - System font scale is 1.3, which broke the dashboard layout fit; the WebView
   keeps `setTextZoom(100)` so the dashboard renders at the size it was designed
@@ -131,6 +134,8 @@ needs `JAVA_HOME`/`java` on PATH when run manually (build.py sets it itself).
 - Verified screenshots and artifacts from the 1.2.0 ship run are in
   `verify/ship/` (connect, dashboard, error-overlay, dashboard-restored,
   final-home, apksigner.txt, badging.txt, logcat.txt).
+- Verified screenshots from the 1.3.0 Companions run are in `verify/pet/`
+  (home, settings-companion, mochi, mochi-home, pet).
 
 ## Layout
 
@@ -139,5 +144,6 @@ needs `JAVA_HOME`/`java` on PATH when run manually (build.py sets it itself).
     res/                       app icon (mipmaps), app_name, AppTheme
     build.py / build.cmd       SDK build script (--release for the signed release APK)
     keystore/                  release keystore + README (jks git-ignored)
-    dist/inkwell-1.2.0.apk     signed release APK (git-ignored build output)
+    dist/inkwell-1.3.0.apk     signed release APK (git-ignored build output)
     verify/ship/               on-device verification evidence for 1.2.0
+    verify/pet/                on-device verification evidence for 1.3.0 (Companions)

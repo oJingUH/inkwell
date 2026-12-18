@@ -1,34 +1,56 @@
-/* Inky — pixel-squid mascot for Inkwell.
-   Exposes window.Inky = { mount(container, opts) }. */
+/* Inky — pixel companions for Inkwell.
+   One engine, five characters. Exposes:
+     window.Inky = { CHARACTERS, mount(container, opts), drawPreview(canvas, id) }. */
 (function () {
   'use strict';
 
-  var FALLBACK_JSON = {
-    image: 'assets/inky-sheet.png',
-    cell: 32,
-    cols: 8,
-    nativeScale: 5,
-    animations: {
-      idle: { frames: [0, 1, 2, 3], fps: 4, loop: true },
-      blink: { frames: [4, 5, 4], fps: 14, loop: false },
-      groove: { frames: [6, 7, 8, 9], fps: 7, loop: true },
-      hot: { frames: [10, 11], fps: 3, loop: true },
-      wow: { frames: [12, 13, 14, 15], fps: 7, loop: true },
-      sleep: { frames: [16, 17, 18, 19], fps: 2, loop: true },
-      boop: { frames: [20, 21, 20], fps: 12, loop: false }
-    }
+  var CHARACTERS = [
+    { id: 'inky', name: 'Inky', tagline: 'the squid' },
+    { id: 'mochi', name: 'Mochi', tagline: 'the ginger cat' },
+    { id: 'bloop', name: 'Bloop', tagline: 'the slime' },
+    { id: 'watt', name: 'Watt', tagline: 'the little robot' },
+    { id: 'pip', name: 'Pip', tagline: 'the owl' }
+  ];
+
+  var FALLBACK_ANIMS = {
+    idle: { frames: [0, 1, 2, 3], fps: 4, loop: true },
+    blink: { frames: [4, 5, 4], fps: 14, loop: false },
+    groove: { frames: [6, 7, 8, 9], fps: 7, loop: true },
+    hot: { frames: [10, 11], fps: 3, loop: true },
+    wow: { frames: [12, 13, 14, 15], fps: 7, loop: true },
+    sleep: { frames: [16, 17, 18, 19], fps: 2, loop: true },
+    boop: { frames: [20, 21, 20], fps: 12, loop: false }
   };
 
-  var LINES = {
+  var FALLBACK_LINES = {
     idle: ['Boop me.', 'Inky on watch.', 'All quiet on {host}.', 'Tap me, I squish.', 'Doing squid things.', "Dashboard's warm."],
     groove: ['Good track.', 'Tentacles approved.', 'Bop mode: on.', 'This beat slaps.'],
     hot: ["It's toasty in here.", "GPU's cookin'!", 'Sweating over here.', "PC's running hot — mind the temps."],
     wow: ['A fleet agent is working!', 'Busy busy. On it.', "Fleet's moving!", "Something's cooking on the board."],
     sleep: ['Zzz…', 'Five more minutes…', 'Napping. Wake me if it breaks.'],
-    boop: ['Squish!', 'Boop!', 'Hehe.', 'Oof — gentle!', '♥']
+    boop: ['Squish!', 'Boop!', 'Hehe.', 'Oof — gentle!', '♥'],
+    pet: ['Tentacle scratches… nice.', 'Pet = squish. Good.', "Squid purr. Yes that's a thing.", 'More boops, please.'],
+    greet: ['Morning, Squid.', 'Afternoon, Squid.', 'Evening, Squid.', 'Still up?'],
+    done: ['All done, Squid!', "Reply's in!"],
+    hooray: ['Best friends! ♥', 'Lots of boops — thank you!', 'Squid squad, forever.']
+  };
+
+  var FALLBACK_JSON = {
+    id: 'inky',
+    name: 'Inky',
+    tagline: 'the squid',
+    image: 'assets/inky-sheet.png',
+    cell: 32,
+    cols: 8,
+    nativeScale: 5,
+    animations: FALLBACK_ANIMS,
+    lines: FALLBACK_LINES
   };
 
   var MOODS = ['idle', 'groove', 'hot', 'wow', 'sleep'];
+  var MILESTONES = [5, 10, 25, 50, 100];
+  var PETS_KEY = 'inkwell.mascot.pets';
+  var SOUND_KEY = 'inkwell.mascot.sound';
 
   var TINTS = {
     phosphor: [[6, 28, 16], [74, 255, 150]],
@@ -45,16 +67,133 @@
     return 'ember';
   }
 
-  function greetingLine() {
-    var h = new Date().getHours();
-    if (h < 5) return 'Still up?';
-    if (h < 12) return 'Morning, Squid.';
-    if (h < 18) return 'Afternoon, Squid.';
-    return 'Evening, Squid.';
-  }
-
   function clamp(v, lo, hi) {
     return Math.max(lo, Math.min(hi, v));
+  }
+
+  function charMeta(id) {
+    var key = String(id == null ? '' : id).toLowerCase();
+    for (var i = 0; i < CHARACTERS.length; i++) {
+      if (CHARACTERS[i].id === key) return CHARACTERS[i];
+    }
+    return CHARACTERS[0];
+  }
+
+  function hasCharacter(id) {
+    var key = String(id == null ? '' : id).toLowerCase();
+    for (var i = 0; i < CHARACTERS.length; i++) {
+      if (CHARACTERS[i].id === key) return true;
+    }
+    return false;
+  }
+
+  function fallbackManifest() {
+    return {
+      id: FALLBACK_JSON.id,
+      name: FALLBACK_JSON.name,
+      tagline: FALLBACK_JSON.tagline,
+      image: FALLBACK_JSON.image,
+      cell: FALLBACK_JSON.cell,
+      cols: FALLBACK_JSON.cols,
+      nativeScale: FALLBACK_JSON.nativeScale,
+      animations: FALLBACK_ANIMS,
+      lines: FALLBACK_LINES
+    };
+  }
+
+  function fetchManifest(id) {
+    return fetch('/assets/characters/' + encodeURIComponent(id) + '.json', { cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (j) { return (j && j.animations && j.animations.idle) ? j : null; })
+      .catch(function () { return null; });
+  }
+
+  /* Luminance-based duotone tint shared by the live mascot and the Settings previews. */
+  function buildTintedSheet(img, theme) {
+    var tint = TINTS[theme];
+    if (!tint || !img) return img;
+    try {
+      var w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
+      if (!w || !h) return img;
+      var c = document.createElement('canvas');
+      c.width = w;
+      c.height = h;
+      var cx = c.getContext('2d');
+      cx.imageSmoothingEnabled = false;
+      cx.drawImage(img, 0, 0);
+      var data = cx.getImageData(0, 0, w, h);
+      var d = data.data;
+      var dark = tint[0], bright = tint[1];
+      for (var i = 0; i < d.length; i += 4) {
+        if (d[i + 3] === 0) continue;
+        var lum = ((0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]) / 255 - 0.08) * 1.12;
+        if (lum < 0) lum = 0; else if (lum > 1) lum = 1;
+        d[i] = Math.round(dark[0] + (bright[0] - dark[0]) * lum);
+        d[i + 1] = Math.round(dark[1] + (bright[1] - dark[1]) * lum);
+        d[i + 2] = Math.round(dark[2] + (bright[2] - dark[2]) * lum);
+      }
+      cx.putImageData(data, 0, 0);
+      return c;
+    } catch (e) { return img; }
+  }
+
+  /* ---- previews (Settings tiles) ---- */
+  var previewState = {};   // id -> { promise }
+  var previewTint = {};    // id|theme -> canvas
+
+  function loadPreview(id) {
+    if (previewState[id]) return previewState[id].promise;
+    var st = {};
+    st.promise = fetchManifest(id).then(function (m) {
+      if (!m) return null;
+      if (!m.image) return null;
+      return new Promise(function (resolve) {
+        var img = new Image();
+        img.onload = function () {
+          if (!img.naturalWidth || !img.naturalHeight) { resolve(null); return; }
+          resolve({ img: img, manifest: m });
+        };
+        img.onerror = function () { resolve(null); };
+        img.src = '/' + m.image;
+      });
+    }).catch(function () { return null; });
+    previewState[id] = st;
+    return st.promise;
+  }
+
+  function getPreviewSheet(id, theme, rec) {
+    if (theme === 'ember' || !TINTS[theme]) return rec.img;
+    var key = id + '|' + theme;
+    if (!previewTint[key]) previewTint[key] = buildTintedSheet(rec.img, theme);
+    return previewTint[key];
+  }
+
+  function drawPreview(canvas, id) {
+    if (!canvas) return Promise.resolve(false);
+    var meta = charMeta(id);
+    return loadPreview(meta.id).then(function (rec) {
+      var ctx = null;
+      try { ctx = canvas.getContext('2d'); } catch (e) { ctx = null; }
+      if (!ctx) return false;
+      if (!rec || !rec.manifest) {
+        try { ctx.clearRect(0, 0, canvas.width, canvas.height); } catch (e) { /* ignore */ }
+        return false;
+      }
+      var theme = currentTheme();
+      var sheet = getPreviewSheet(meta.id, theme, rec);
+      var cell = rec.manifest.cell || 32;
+      var rect = null;
+      try { rect = canvas.getBoundingClientRect(); } catch (e) { rect = null; }
+      var cw = (rect && rect.width > 0) ? Math.round(rect.width) : (canvas.width || 64);
+      var ch = (rect && rect.height > 0) ? Math.round(rect.height) : (canvas.height || 64);
+      if (canvas.width !== cw) canvas.width = cw;
+      if (canvas.height !== ch) canvas.height = ch;
+      ctx.imageSmoothingEnabled = false;
+      try { ctx.imageSmoothingQuality = 'low'; } catch (e) { /* ignore */ }
+      ctx.clearRect(0, 0, cw, ch);
+      ctx.drawImage(sheet, 0, 0, cell, cell, 0, 0, cw, ch);
+      return true;
+    }).catch(function () { return false; });
   }
 
   function mount(container, opts) {
@@ -75,6 +214,16 @@
       if (savedSpeech === 'false') speechOn = false;
       else if (savedSpeech === 'true') speechOn = true;
     } catch (e) { /* ignore */ }
+
+    var soundOn = true;
+    try {
+      if (localStorage.getItem(SOUND_KEY) === 'false') soundOn = false;
+    } catch (e) { /* default on */ }
+
+    var requestedId = hasCharacter(opts.character) ? String(opts.character).toLowerCase() : 'inky';
+    var currentId = requestedId;
+    var loadedId = null;
+    var cfg = fallbackManifest();
 
     var wrap = document.createElement('div');
     wrap.className = 'inky-wrap';
@@ -100,7 +249,7 @@
     canvas.style.width = spriteSize + 'px';
     canvas.style.height = spriteSize + 'px';
     canvas.style.imageRendering = 'pixelated';
-    canvas.setAttribute('aria-label', 'Inky the squid mascot');
+    canvas.setAttribute('aria-label', charMeta(currentId).name + ' the mascot');
     canvas.setAttribute('role', 'img');
 
     wrap.appendChild(bubble);
@@ -112,73 +261,38 @@
     ctx.imageSmoothingEnabled = false;
     try { ctx.imageSmoothingQuality = 'low'; } catch (e) { /* ignore */ }
 
-    var cfg = FALLBACK_JSON;
     var img = new Image();
     var imgReady = false;
-    var cfgReady = false;
     var tintedCache = {};
 
-    function buildTinted(theme) {
-      var tint = TINTS[theme];
-      if (!tint || !imgReady) return img;
-      try {
-        var w = img.naturalWidth, h = img.naturalHeight;
-        if (!w || !h) return img;
-        var c = document.createElement('canvas');
-        c.width = w;
-        c.height = h;
-        var cx = c.getContext('2d');
-        cx.imageSmoothingEnabled = false;
-        cx.drawImage(img, 0, 0);
-        var data = cx.getImageData(0, 0, w, h);
-        var d = data.data;
-        var dark = tint[0], bright = tint[1];
-        for (var i = 0; i < d.length; i += 4) {
-          if (d[i + 3] === 0) continue;
-          var lum = ((0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]) / 255 - 0.08) * 1.12;
-          if (lum < 0) lum = 0; else if (lum > 1) lum = 1;
-          d[i] = Math.round(dark[0] + (bright[0] - dark[0]) * lum);
-          d[i + 1] = Math.round(dark[1] + (bright[1] - dark[1]) * lum);
-          d[i + 2] = Math.round(dark[2] + (bright[2] - dark[2]) * lum);
-        }
-        cx.putImageData(data, 0, 0);
-        return c;
-      } catch (e) { return img; }
-    }
-
     function getTinted(theme) {
-      if (theme === 'ember') return img;
-      if (!tintedCache[theme]) tintedCache[theme] = buildTinted(theme);
+      if (!TINTS[theme]) return img;
+      if (!tintedCache[theme]) tintedCache[theme] = buildTintedSheet(img, theme);
       return tintedCache[theme];
     }
 
-    var themeObserver = null;
-    try {
-      themeObserver = new MutationObserver(function () { /* draw loop reads currentTheme each frame */ });
-      themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
-    } catch (e) { themeObserver = null; }
-
-    img.onload = function () { imgReady = true; tintedCache = {}; };
-    img.onerror = function () { imgReady = false; };
-    img.src = '/' + (cfg.image || 'assets/inky-sheet.png');
-
-    fetch('/assets/inky.json', { cache: 'no-store' })
-      .then(function (r) { return r.ok ? r.json() : null; })
-      .then(function (j) {
-        if (j && j.animations && j.animations.idle) cfg = j;
-      })
-      .catch(function () { /* fallback config already loaded */ })
-      .then(function () {
-        cfgReady = true;
-        if (!img.src || img.getAttribute('src').indexOf(cfg.image || 'assets/inky-sheet.png') === -1) {
-          img.src = '/' + (cfg.image || 'assets/inky-sheet.png');
-        }
-      });
+    function applyManifest(m, id) {
+      var meta = charMeta(id || m.id);
+      cfg = m;
+      if (!cfg.lines || typeof cfg.lines !== 'object') cfg.lines = FALLBACK_LINES;
+      if (!cfg.animations || !cfg.animations.idle || !cfg.animations.idle.frames) cfg.animations = FALLBACK_ANIMS;
+      currentId = meta.id;
+      loadedId = meta.id;
+      imgReady = false;
+      tintedCache = {};
+      currentAnim = '';
+      animStart = performance.now();
+      canvas.setAttribute('aria-label', meta.name + ' the mascot');
+      try { wrap.dataset.character = meta.id; } catch (e) { /* ignore */ }
+      img.onload = function () { imgReady = true; tintedCache = {}; };
+      img.onerror = function () { imgReady = false; };
+      img.src = '/' + (cfg.image || 'assets/inky-sheet.png');
+    }
 
     /* ---- state ---- */
     var destroyed = false;
     var desiredMood = 'idle';
-    var currentAnim = 'idle';
+    var currentAnim = '';
     var animStart = performance.now();
     var boopActive = false;
     var boopUntil = 0;
@@ -189,9 +303,29 @@
     var idleRemarkTimer = null;
     var rafId = null;
     var lastLine = '';
-    var lastAutoSpeech = 0;
+    // Allow the first automatic mood remark right away; throttle later ones to 60 s.
+    var lastAutoSpeech = -60000;
     var reducedMotion = false;
     var mq = null;
+
+    var boopChainCount = 0;
+    var boopChainLast = 0;
+    var boopChainTimer = null;
+    var wowBurstStart = 0;
+    var wowBurstUntil = 0;
+    var fidgetActive = false;
+    var fidgetUntil = 0;
+    var fidgetTimer = null;
+
+    var petting = false;
+    var petHeartTimer = null;
+    var petSayTimer = null;
+    var longPressTimer = null;
+
+    var noteTimer = null;
+    var sparkTimer = null;
+
+    var leanX = 0, leanY = 0;
 
     try {
       mq = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -200,8 +334,18 @@
 
     function onMqChange(ev) {
       reducedMotion = ev.matches;
-      if (reducedMotion) stopBlink();
-      else scheduleBlink();
+      if (reducedMotion) {
+        stopBlink();
+        stopFidget();
+        stopNoteParticles();
+        stopSparkParticles();
+        fidgetActive = false;
+        clearLean();
+      } else {
+        scheduleBlink();
+        scheduleFidget();
+        applyParticleMood(desiredMood, '');
+      }
     }
     if (mq) {
       if (mq.addEventListener) mq.addEventListener('change', onMqChange);
@@ -210,8 +354,10 @@
 
     /* ---- speech ---- */
     function pickLine(cat) {
-      var arr = LINES[cat] || LINES.idle;
-      if (!arr.length) return '';
+      var lines = cfg.lines || FALLBACK_LINES;
+      var arr = lines[cat];
+      if (!arr || !arr.length) arr = lines.idle || FALLBACK_LINES.idle;
+      if (!arr || !arr.length) return '';
       var choice = arr[Math.floor(Math.random() * arr.length)];
       if (arr.length > 1 && choice === lastLine) {
         choice = arr[(arr.indexOf(choice) + 1 + Math.floor(Math.random() * (arr.length - 1))) % arr.length];
@@ -219,6 +365,19 @@
       choice = String(choice).replace(/\{host\}/g, host);
       lastLine = choice;
       return choice;
+    }
+
+    function greetingLine() {
+      var greet = (cfg.lines && cfg.lines.greet) || FALLBACK_LINES.greet;
+      if (!greet || !greet.length) return '';
+      var h = new Date().getHours();
+      var idx;
+      if (h < 5) idx = greet.length - 1;
+      else if (h < 12) idx = 0;
+      else if (h < 18) idx = 1;
+      else idx = 2;
+      if (idx >= greet.length) idx = greet.length - 1;
+      return String(greet[idx]).replace(/\{host\}/g, host);
     }
 
     function say(text, force) {
@@ -265,10 +424,96 @@
       }
     }
 
+    /* ---- sounds (lazy WebAudio) ---- */
+    var audioCtx = null;
+
+    function ensureAudio() {
+      if (!soundOn) return null;
+      try {
+        var AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return null;
+        if (!audioCtx) audioCtx = new AC();
+        if (audioCtx.state === 'suspended') {
+          try {
+            var p = audioCtx.resume();
+            if (p && typeof p.catch === 'function') p.catch(function () {});
+          } catch (e) { /* ignore */ }
+        }
+        return audioCtx;
+      } catch (e) { return null; }
+    }
+
+    function blip(ac, type, f0, f1, start, dur, gain, vibRate, vibDepth) {
+      try {
+        var osc = ac.createOscillator();
+        var g = ac.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(f0, start);
+        if (f1 !== f0) osc.frequency.linearRampToValueAtTime(f1, start + dur);
+        if (vibRate && vibDepth) {
+          var lfo = ac.createOscillator();
+          var lg = ac.createGain();
+          lfo.type = 'sine';
+          lfo.frequency.setValueAtTime(vibRate, start);
+          lg.gain.setValueAtTime(vibDepth, start);
+          lfo.connect(lg);
+          lg.connect(osc.frequency);
+          lfo.start(start);
+          lfo.stop(start + dur);
+        }
+        g.gain.setValueAtTime(0.0001, start);
+        g.gain.linearRampToValueAtTime(gain, start + 0.012);
+        g.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+        osc.connect(g);
+        g.connect(ac.destination);
+        osc.start(start);
+        osc.stop(start + dur);
+      } catch (e) { /* silent */ }
+    }
+
+    function playVoice(kind) {
+      if (!soundOn || destroyed) return;
+      var ac = ensureAudio();
+      if (!ac) return;
+      var t = ac.currentTime + 0.005;
+      var gain = kind === 'pet' ? 0.035 : 0.05;
+      var pitch = kind === 'hooray' ? 1.25 : 1;
+      try {
+        switch (currentId) {
+          case 'mochi':
+            blip(ac, 'sine', 620 * pitch, 820 * pitch, t, 0.06, gain, 0, 0);
+            blip(ac, 'sine', 620 * pitch, 820 * pitch, t + 0.07, 0.06, gain, 0, 0);
+            break;
+          case 'bloop':
+            blip(ac, 'sine', 240 * pitch, 330 * pitch, t, 0.12, gain, 26, 18);
+            break;
+          case 'watt':
+            blip(ac, 'square', 880 * pitch, 880 * pitch, t, 0.06, gain, 0, 0);
+            blip(ac, 'square', 1175 * pitch, 1175 * pitch, t + 0.07, 0.06, gain, 0, 0);
+            break;
+          case 'pip':
+            blip(ac, 'triangle', 430 * pitch, 370 * pitch, t, 0.14, gain, 0, 0);
+            break;
+          default:
+            blip(ac, 'sine', 520 * pitch, 660 * pitch, t, 0.09, gain, 0, 0);
+        }
+      } catch (e) { /* silent */ }
+    }
+
+    function setSound(on) {
+      soundOn = !!on;
+      try { localStorage.setItem(SOUND_KEY, soundOn ? 'true' : 'false'); } catch (e) { /* ignore */ }
+      if (audioCtx) {
+        try {
+          if (!soundOn && audioCtx.state === 'running' && typeof audioCtx.suspend === 'function') audioCtx.suspend();
+        } catch (e) { /* ignore */ }
+      }
+    }
+
     /* ---- animation ---- */
     function animDef(name) {
-      var anims = cfg.animations || FALLBACK_JSON.animations;
-      return anims[name] || anims.idle || FALLBACK_JSON.animations.idle;
+      var anims = cfg.animations || FALLBACK_ANIMS;
+      return anims[name] || anims.idle || FALLBACK_ANIMS.idle;
     }
 
     function setAnim(name) {
@@ -292,7 +537,7 @@
       blinkTimer = setTimeout(function () {
         blinkTimer = null;
         if (destroyed || reducedMotion) return;
-        if (boopActive) { scheduleBlink(); return; }
+        if (boopActive || petting || dragging) { scheduleBlink(); return; }
         if (desiredMood !== 'idle' && desiredMood !== 'groove' && desiredMood !== 'wow') return;
         var def = animDef('blink');
         blinkActive = true;
@@ -302,28 +547,61 @@
       }, delay);
     }
 
+    function frameFrom(def, frames, fps, baseStart, now, loop) {
+      var idx = 0;
+      if (!reducedMotion || def === animDef('boop') || def === animDef('wow')) {
+        var elapsed = baseStart ? (now - baseStart) / 1000 : 0;
+        idx = Math.floor(elapsed * fps);
+        if (idx < 0) idx = 0;
+        if (loop) idx = idx % frames.length;
+        else idx = Math.min(idx, frames.length - 1);
+      }
+      return frames[idx];
+    }
+
+    function syncSleepingClass() {
+      var activeNow = boopActive || fidgetActive || petting || wowBurstUntil > performance.now();
+      var should = desiredMood === 'sleep' && !activeNow;
+      if (should) {
+        if (!wrap.classList.contains('sleeping')) wrap.classList.add('sleeping');
+      } else if (wrap.classList.contains('sleeping')) {
+        wrap.classList.remove('sleeping');
+      }
+    }
+
     function draw() {
       if (destroyed) return;
       var now = performance.now();
-      if (boopActive && now >= boopUntil) {
-        boopActive = false;
+      if (boopActive && now >= boopUntil) boopActive = false;
+      if (fidgetActive && now >= fidgetUntil) fidgetActive = false;
+      if (blinkActive && (now >= blinkUntil || boopActive)) blinkActive = false;
+
+      var def, frames, fps, baseStart, loop;
+      if (petting) {
+        if (currentAnim !== 'boop') { currentAnim = 'boop'; animStart = now; }
+        def = animDef('boop');
+        frames = def.frames && def.frames.length ? def.frames : [20, 21, 20];
+        fps = 8;
+        baseStart = animStart;
+        loop = true;
+      } else if (wowBurstUntil > now) {
+        if (currentAnim !== 'wow' || animStart < wowBurstStart) { currentAnim = 'wow'; animStart = wowBurstStart; }
+        def = animDef('wow');
+        frames = def.frames && def.frames.length ? def.frames : [12, 13, 14, 15];
+        fps = def.fps || 7;
+        baseStart = animStart;
+        loop = true;
+      } else {
+        var animName = (boopActive || fidgetActive) ? 'boop' : (blinkActive ? 'blink' : desiredMood);
+        if (currentAnim !== animName) { currentAnim = animName; animStart = now; }
+        def = animDef(animName);
+        frames = def.frames && def.frames.length ? def.frames : [0];
+        fps = def.fps || 4;
+        baseStart = animStart;
+        loop = !!def.loop;
       }
-      if (blinkActive) {
-        if (now >= blinkUntil || boopActive) blinkActive = false;
-      }
-      var animName = boopActive ? 'boop' : (blinkActive ? 'blink' : desiredMood);
-      setAnim(animName);
-      var def = animDef(animName);
-      var frames = def.frames && def.frames.length ? def.frames : [0];
-      var fps = def.fps || 4;
-      var idx = 0;
-      if (!reducedMotion || animName === 'boop') {
-        var elapsed = (now - animStart) / 1000;
-        idx = Math.floor(elapsed * fps);
-        if (def.loop) idx = idx % frames.length;
-        else idx = Math.min(idx, frames.length - 1);
-      }
-      var frame = frames[idx];
+      var frame = frameFrom(def, frames, fps, baseStart, now, loop);
+      if (frame === undefined) frame = frames[0];
       var cols = cfg.cols || 8;
       var cell = cfg.cell || 32;
       var col = frame % cols;
@@ -336,6 +614,7 @@
         var srcImg = getTinted(themeName);
         ctx.drawImage(srcImg, col * cell, row * cell, cell, cell, 0, 0, 32, 32);
       }
+      syncSleepingClass();
       if (!reducedMotion && !blinkTimer && (desiredMood === 'idle' || desiredMood === 'groove' || desiredMood === 'wow')) {
         scheduleBlink();
       }
@@ -343,10 +622,227 @@
     }
 
     function applySleepingClass() {
-      if (desiredMood === 'sleep' && !boopActive) wrap.classList.add('sleeping');
-      else wrap.classList.remove('sleeping');
+      syncSleepingClass();
     }
 
+    /* ---- particles ---- */
+    function spawnHeart(randomX) {
+      if (destroyed) return;
+      var heart = document.createElement('span');
+      heart.className = 'inky-heart';
+      heart.textContent = '♥';
+      heart.setAttribute('aria-hidden', 'true');
+      if (randomX) heart.style.right = Math.round(16 + Math.random() * 68) + '%';
+      wrap.appendChild(heart);
+      setTimeout(function () {
+        if (heart.parentNode) heart.parentNode.removeChild(heart);
+      }, 640);
+    }
+
+    function spawnSpark() {
+      if (destroyed || reducedMotion) return;
+      if (wrap.querySelectorAll('.inky-spark').length >= 3) return;
+      var s = document.createElement('span');
+      s.className = 'inky-spark';
+      s.textContent = '✦';
+      s.setAttribute('aria-hidden', 'true');
+      s.style.right = Math.round(16 + Math.random() * 68) + '%';
+      s.style.setProperty('--dur', (0.9 + Math.random() * 0.45).toFixed(2) + 's');
+      s.style.setProperty('--rise', '-' + Math.round(28 + Math.random() * 12) + 'px');
+      s.style.setProperty('--sway', (Math.random() < 0.5 ? -1 : 1) * Math.round(4 + Math.random() * 8) + 'px');
+      wrap.appendChild(s);
+      setTimeout(function () {
+        if (s.parentNode) s.parentNode.removeChild(s);
+      }, 1450);
+    }
+
+    function spawnNote() {
+      if (destroyed || reducedMotion) return;
+      if (wrap.querySelectorAll('.inky-note').length >= 4) return;
+      var n = document.createElement('span');
+      n.className = 'inky-note';
+      n.textContent = Math.random() < 0.5 ? '♪' : '♫';
+      n.setAttribute('aria-hidden', 'true');
+      n.style.right = Math.round(16 + Math.random() * 68) + '%';
+      n.style.setProperty('--dur', (0.9 + Math.random() * 0.5).toFixed(2) + 's');
+      n.style.setProperty('--rise', '-' + Math.round(28 + Math.random() * 12) + 'px');
+      n.style.setProperty('--sway', (Math.random() < 0.5 ? -1 : 1) * Math.round(4 + Math.random() * 8) + 'px');
+      wrap.appendChild(n);
+      setTimeout(function () {
+        if (n.parentNode) n.parentNode.removeChild(n);
+      }, 1500);
+    }
+
+    function stopNoteParticles() {
+      if (noteTimer) { clearInterval(noteTimer); noteTimer = null; }
+    }
+
+    function startNoteParticles() {
+      stopNoteParticles();
+      if (reducedMotion || destroyed) return;
+      spawnNote();
+      noteTimer = setInterval(function () {
+        if (destroyed || reducedMotion || desiredMood !== 'groove') { stopNoteParticles(); return; }
+        spawnNote();
+      }, 1800);
+    }
+
+    function stopSparkParticles() {
+      if (sparkTimer) { clearInterval(sparkTimer); sparkTimer = null; }
+    }
+
+    function startSparkParticles() {
+      stopSparkParticles();
+      if (reducedMotion || destroyed) return;
+      spawnSpark();
+      spawnSpark();
+      sparkTimer = setInterval(function () {
+        if (destroyed || reducedMotion || desiredMood !== 'wow') { stopSparkParticles(); return; }
+        spawnSpark();
+      }, 2500);
+    }
+
+    function applyParticleMood(mood, prev) {
+      if (mood !== 'groove') stopNoteParticles();
+      else if (prev !== 'groove') startNoteParticles();
+      if (mood !== 'wow') stopSparkParticles();
+      else if (prev !== 'wow') startSparkParticles();
+    }
+
+    /* ---- fidget ---- */
+    function stopFidget() {
+      if (fidgetTimer) { clearTimeout(fidgetTimer); fidgetTimer = null; }
+    }
+
+    function scheduleFidget() {
+      stopFidget();
+      if (destroyed || reducedMotion) return;
+      var delay = 18000 + Math.random() * 22000;
+      fidgetTimer = setTimeout(function () {
+        fidgetTimer = null;
+        if (destroyed || reducedMotion) return;
+        if (desiredMood === 'idle' && !boopActive && !dragging && !petting && !pointerDown && wowBurstUntil <= performance.now()) {
+          fidgetActive = true;
+          currentAnim = 'boop';
+          animStart = performance.now();
+          fidgetUntil = animStart + 320;
+        }
+        scheduleFidget();
+      }, delay);
+    }
+
+    /* ---- boop / combo ---- */
+    function resetBoopChain() {
+      boopChainCount = 0;
+      if (boopChainTimer) { clearTimeout(boopChainTimer); boopChainTimer = null; }
+    }
+
+    function boopBurst() {
+      var now = performance.now();
+      boopActive = false;
+      blinkActive = false;
+      wowBurstStart = now;
+      wowBurstUntil = now + 700;
+      currentAnim = 'wow';
+      animStart = now;
+      spawnHeart(false);
+      spawnHeart(true);
+      spawnHeart(true);
+      spawnSpark();
+      spawnSpark();
+      say(pickLine('hooray'), true);
+      playVoice('hooray');
+      syncSleepingClass();
+    }
+
+    function boop() {
+      if (destroyed) return;
+      var now = performance.now();
+      if (now - boopChainLast > 3000) boopChainCount = 0;
+      boopChainCount++;
+      boopChainLast = now;
+      if (boopChainTimer) clearTimeout(boopChainTimer);
+      boopChainTimer = setTimeout(function () { boopChainTimer = null; boopChainCount = 0; }, 3000);
+      if (boopChainCount >= 3) {
+        resetBoopChain();
+        boopBurst();
+        return;
+      }
+      boopActive = true;
+      blinkActive = false;
+      boopUntil = now + 320;
+      animStart = now;
+      setAnim('boop');
+      syncSleepingClass();
+      spawnHeart(false);
+      say(pickLine('boop'), true);
+      playVoice('boop');
+    }
+
+    /* ---- pets ---- */
+    function readPets() {
+      try {
+        var raw = localStorage.getItem(PETS_KEY);
+        if (!raw) return {};
+        var o = JSON.parse(raw);
+        return (o && typeof o === 'object') ? o : {};
+      } catch (e) { return {}; }
+    }
+
+    function petCount(id) {
+      var cid = id ? charMeta(id).id : currentId;
+      var n = Number(readPets()[cid]);
+      return (isFinite(n) && n > 0) ? Math.floor(n) : 0;
+    }
+
+    function bumpPet(cid) {
+      var o = readPets();
+      var n = (Number(o[cid]) || 0) + 1;
+      o[cid] = n;
+      try { localStorage.setItem(PETS_KEY, JSON.stringify(o)); } catch (e) { /* ignore */ }
+      return n;
+    }
+
+    function beginPet() {
+      if (destroyed || petting || dragging) return;
+      longPressTimer = null;
+      resetBoopChain();
+      lastTap = 0;
+      petting = true;
+      currentAnim = 'boop';
+      animStart = performance.now();
+      boopActive = false;
+      spawnHeart(true);
+      petHeartTimer = setInterval(function () {
+        if (petting) spawnHeart(true);
+      }, 320);
+      petSayTimer = setInterval(function () {
+        if (petting) say(pickLine('pet'), true);
+      }, 2200);
+      say(pickLine('pet'), true);
+      playVoice('pet');
+      syncSleepingClass();
+    }
+
+    function stopPet(countIt, keepBubble) {
+      if (!petting) return;
+      petting = false;
+      if (petHeartTimer) { clearInterval(petHeartTimer); petHeartTimer = null; }
+      if (petSayTimer) { clearInterval(petSayTimer); petSayTimer = null; }
+      if (!keepBubble) hideBubble();
+      syncSleepingClass();
+      if (!countIt) return;
+      var n = bumpPet(currentId);
+      playVoice('pet');
+      if (MILESTONES.indexOf(n) !== -1) {
+        spawnSpark();
+        spawnSpark();
+        say(pickLine('hooray'), true);
+        playVoice('hooray');
+      }
+    }
+
+    /* ---- mood ---- */
     function setMood(mood) {
       if (destroyed) return;
       if (mood === 'boop') { boop(); return; }
@@ -354,11 +850,11 @@
       if (mood === desiredMood) return;
       var prev = desiredMood;
       desiredMood = mood;
-      if (!boopActive && !blinkActive) {
+      if (!boopActive && !blinkActive && !petting) {
         setAnim(desiredMood);
         animStart = performance.now();
       }
-      applySleepingClass();
+      syncSleepingClass();
       if (reducedMotion) {
         if (desiredMood === 'idle' || desiredMood === 'groove' || desiredMood === 'wow') stopBlink();
       } else if (desiredMood === 'idle' || desiredMood === 'groove' || desiredMood === 'wow') {
@@ -366,6 +862,7 @@
       } else {
         stopBlink();
       }
+      applyParticleMood(mood, prev);
       if (prev !== mood) {
         if (mood === 'sleep') {
           say(pickLine('sleep'), true);
@@ -375,27 +872,45 @@
       }
     }
 
-    function spawnHeart() {
-      var heart = document.createElement('span');
-      heart.className = 'inky-heart';
-      heart.textContent = '♥';
-      heart.setAttribute('aria-hidden', 'true');
-      wrap.appendChild(heart);
-      setTimeout(function () {
-        if (heart.parentNode) heart.parentNode.removeChild(heart);
-      }, 620);
+    /* ---- characters ---- */
+    function setCharacter(id) {
+      if (destroyed) return Promise.resolve(false);
+      var key = String(id == null ? '' : id).toLowerCase();
+      if (!hasCharacter(key)) return Promise.resolve(false);
+      if (key === loadedId) {
+        greetAs(key);
+        return Promise.resolve(true);
+      }
+      return fetchManifest(key).then(function (m) {
+        if (destroyed) return false;
+        if (!m) {
+          if (key !== 'inky') return false;
+          m = fallbackManifest();
+        }
+        m.id = key;
+        if (petting) stopPet(false, true);
+        applyManifest(m, key);
+        greetAs(key);
+        return true;
+      }).catch(function () { return false; });
     }
 
-    function boop() {
-      if (destroyed) return;
+    function greetAs(key) {
+      resetBoopChain();
+      if (petting) stopPet(false, true);
+      var now = performance.now();
       boopActive = true;
       blinkActive = false;
-      boopUntil = performance.now() + 320;
-      animStart = performance.now();
-      setAnim('boop');
-      applySleepingClass();
-      spawnHeart();
-      say(pickLine('boop'), true);
+      boopUntil = now + 320;
+      wowBurstUntil = 0;
+      currentAnim = 'boop';
+      animStart = now;
+      spawnHeart(false);
+      spawnHeart(true);
+      playVoice('switch');
+      var line = greetingLine() || pickLine('greet');
+      say(line, true);
+      syncSleepingClass();
     }
 
     /* ---- speech timers ---- */
@@ -457,6 +972,7 @@
       } catch (e) { /* ignore */ }
     }
 
+    /* ---- pointer gestures ---- */
     var dragging = false;
     var pointerDown = false;
     var startX = 0, startY = 0, startRight = 0, startBottom = 0;
@@ -465,8 +981,16 @@
     var lastTap = 0;
     var resizeTimer = null;
 
+    function clearLean() {
+      leanX = 0;
+      leanY = 0;
+      if (canvas.style.transform) canvas.style.transform = 'translate(0px, 0px)';
+      if (canvas.classList.contains('leaning')) canvas.classList.remove('leaning');
+    }
+
     function onPointerDown(e) {
       if (e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') return;
+      if (e.pointerType === 'mouse' || e.pointerType === 'pen') ensureAudio();
       pointerDown = true;
       moved = false;
       dragging = false;
@@ -476,8 +1000,15 @@
       var p = currentPos();
       startRight = p.right;
       startBottom = p.bottom;
+      clearLean();
       try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
       e.preventDefault();
+      if (longPressTimer) clearTimeout(longPressTimer);
+      longPressTimer = setTimeout(function () {
+        longPressTimer = null;
+        if (!pointerDown || moved || dragging || destroyed) return;
+        beginPet();
+      }, 500);
     }
 
     function onPointerMove(e) {
@@ -486,8 +1017,13 @@
       var dy = e.clientY - startY;
       if (!moved && Math.sqrt(dx * dx + dy * dy) > 6) {
         moved = true;
+        if (longPressTimer) { clearTimeout(longPressTimer); longPressTimer = null; }
+        resetBoopChain();
+        lastTap = 0;
+        if (petting) stopPet(false, false);
         dragging = true;
         canvas.classList.add('dragging');
+        clearLean();
       }
       if (dragging) {
         applyPos(startRight - dx, startBottom - dy);
@@ -497,18 +1033,32 @@
     function onPointerUp(e) {
       if (!pointerDown || e.pointerId !== activePointer) return;
       pointerDown = false;
+      if (longPressTimer) { clearTimeout(longPressTimer); longPressTimer = null; }
       try { canvas.releasePointerCapture(e.pointerId); } catch (err) { /* ignore */ }
       canvas.classList.remove('dragging');
       var wasDragging = dragging;
       dragging = false;
       activePointer = null;
+      if (petting) {
+        var over = false;
+        try {
+          var r = canvas.getBoundingClientRect();
+          over = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+        } catch (err) { over = true; }
+        lastTap = 0;
+        stopPet(true, over);
+        return;
+      }
       if (moved || wasDragging) {
+        lastTap = 0;
+        resetBoopChain();
         savePos();
         return;
       }
       var now = Date.now();
       if (now - lastTap < 320) {
         lastTap = 0;
+        resetBoopChain();
         toggleSpeech();
       } else {
         lastTap = now;
@@ -516,11 +1066,50 @@
       }
     }
 
-    function onPointerCancel() {
+    function onPointerCancel(e) {
+      if (longPressTimer) { clearTimeout(longPressTimer); longPressTimer = null; }
       pointerDown = false;
       dragging = false;
       activePointer = null;
       canvas.classList.remove('dragging');
+      if (petting) stopPet(false, false);
+    }
+
+    /* ---- pointer lean (mouse / pen only) ---- */
+    function onWindowPointerMove(e) {
+      if (destroyed) return;
+      if (reducedMotion) { if (leanX || leanY || canvas.classList.contains('leaning')) clearLean(); return; }
+      var pt = e.pointerType;
+      if (pt !== 'mouse' && pt !== 'pen') {
+        if (canvas.classList.contains('leaning')) clearLean();
+        return;
+      }
+      if (dragging || pointerDown || petting) return;
+      var r = canvas.getBoundingClientRect();
+      var cx = r.left + r.width / 2 - leanX;
+      var cy = r.top + r.height / 2 - leanY;
+      var dx = e.clientX - cx;
+      var dy = e.clientY - cy;
+      var dist = Math.sqrt(dx * dx + dy * dy);
+      if (dist > 220 || dist === 0) {
+        if (leanX || leanY || canvas.classList.contains('leaning')) clearLean();
+        return;
+      }
+      var k = 3 * (1 - dist / 220);
+      var tx = (dx / dist) * k;
+      var ty = (dy / dist) * k;
+      leanX = tx;
+      leanY = ty;
+      canvas.classList.add('leaning');
+      canvas.style.transform = 'translate(' + tx.toFixed(2) + 'px, ' + ty.toFixed(2) + 'px)';
+    }
+
+    function onWindowPointerLeave() {
+      if (leanX || leanY || canvas.classList.contains('leaning')) clearLean();
+    }
+
+    function onDocMouseOut(e) {
+      if (!e.relatedTarget) onWindowPointerLeave();
     }
 
     function onResize() {
@@ -540,6 +1129,9 @@
     canvas.addEventListener('pointermove', onPointerMove);
     canvas.addEventListener('pointerup', onPointerUp);
     canvas.addEventListener('pointercancel', onPointerCancel);
+    window.addEventListener('pointermove', onWindowPointerMove, { passive: true });
+    document.addEventListener('mouseout', onDocMouseOut);
+    window.addEventListener('blur', onWindowPointerLeave);
     window.addEventListener('resize', onResize);
 
     /* ---- boot ---- */
@@ -548,18 +1140,39 @@
     draw();
     scheduleBlink();
     scheduleIdleRemark();
+    scheduleFidget();
+
+    fetchManifest(requestedId).then(function (m) {
+      if (destroyed) return;
+      if (!m) m = fallbackManifest();
+      applyManifest(m, m.id || 'inky');
+      if (m.id && m.id !== currentId) currentId = charMeta(m.id).id;
+    }).catch(function () {
+      if (destroyed) return;
+      applyManifest(fallbackManifest(), 'inky');
+    });
 
     // greeting once per page load
     setTimeout(function () {
       if (destroyed || !speechOn) return;
-      say(greetingLine(), true);
+      var line = greetingLine();
+      if (line) say(line, true);
     }, 500);
 
     return {
       setMood: setMood,
       boop: boop,
       say: function (text) { say(text, true); },
+      sayKind: function (kind) { say(pickLine(kind), true); },
+      pickLine: function (kind) { return pickLine(kind); },
       setSpeech: setSpeech,
+      setSound: setSound,
+      setCharacter: setCharacter,
+      character: function () {
+        var m = charMeta(currentId);
+        return { id: m.id, name: m.name, tagline: m.tagline };
+      },
+      petCount: petCount,
       setHost: function (h) {
         host = (typeof h === 'string' && h.trim()) ? h.trim() : 'this PC';
       },
@@ -571,20 +1184,33 @@
         if (bubbleTimer) clearTimeout(bubbleTimer);
         if (idleRemarkTimer) clearTimeout(idleRemarkTimer);
         if (resizeTimer) clearTimeout(resizeTimer);
+        if (boopChainTimer) clearTimeout(boopChainTimer);
+        if (fidgetTimer) clearTimeout(fidgetTimer);
+        if (longPressTimer) clearTimeout(longPressTimer);
+        if (petHeartTimer) clearInterval(petHeartTimer);
+        if (petSayTimer) clearInterval(petSayTimer);
+        if (noteTimer) clearInterval(noteTimer);
+        if (sparkTimer) clearInterval(sparkTimer);
         canvas.removeEventListener('pointerdown', onPointerDown);
         canvas.removeEventListener('pointermove', onPointerMove);
         canvas.removeEventListener('pointerup', onPointerUp);
         canvas.removeEventListener('pointercancel', onPointerCancel);
+        window.removeEventListener('pointermove', onWindowPointerMove);
+        document.removeEventListener('mouseout', onDocMouseOut);
+        window.removeEventListener('blur', onWindowPointerLeave);
         window.removeEventListener('resize', onResize);
         if (mq) {
           if (mq.removeEventListener) mq.removeEventListener('change', onMqChange);
           else if (mq.removeListener) mq.removeListener(onMqChange);
         }
-        if (themeObserver) { try { themeObserver.disconnect(); } catch (e) { /* ignore */ } }
         if (wrap.parentNode) wrap.parentNode.removeChild(wrap);
       }
     };
   }
 
-  window.Inky = { mount: mount };
+  window.Inky = {
+    CHARACTERS: CHARACTERS,
+    mount: mount,
+    drawPreview: drawPreview
+  };
 })();

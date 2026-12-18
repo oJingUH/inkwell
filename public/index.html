@@ -302,14 +302,52 @@
           <span class="tt-tag">BBS / ANSI</span>
         </button>
       </div>
+      <div class="sheet-section">Companion</div>
+      <div class="char-grid" id="char-grid" role="group" aria-label="Companion">
+        <button type="button" class="char-tile" data-char-choice="inky" aria-pressed="true">
+          <canvas class="char-prev" data-char-preview="inky" width="64" height="64" aria-hidden="true"></canvas>
+          <span class="ct-name">Inky</span>
+          <span class="ct-tag">the squid</span>
+        </button>
+        <button type="button" class="char-tile" data-char-choice="mochi" aria-pressed="false">
+          <canvas class="char-prev" data-char-preview="mochi" width="64" height="64" aria-hidden="true"></canvas>
+          <span class="ct-name">Mochi</span>
+          <span class="ct-tag">the ginger cat</span>
+        </button>
+        <button type="button" class="char-tile" data-char-choice="bloop" aria-pressed="false">
+          <canvas class="char-prev" data-char-preview="bloop" width="64" height="64" aria-hidden="true"></canvas>
+          <span class="ct-name">Bloop</span>
+          <span class="ct-tag">the slime</span>
+        </button>
+        <button type="button" class="char-tile" data-char-choice="watt" aria-pressed="false">
+          <canvas class="char-prev" data-char-preview="watt" width="64" height="64" aria-hidden="true"></canvas>
+          <span class="ct-name">Watt</span>
+          <span class="ct-tag">the little robot</span>
+        </button>
+        <button type="button" class="char-tile" data-char-choice="pip" aria-pressed="false">
+          <canvas class="char-prev" data-char-preview="pip" width="64" height="64" aria-hidden="true"></canvas>
+          <span class="ct-name">Pip</span>
+          <span class="ct-tag">the owl</span>
+        </button>
+      </div>
       <div class="sheet-section">Behaviour</div>
       <div class="behavior-row">
         <div>
-          <div class="behavior-label">Mascot speech bubbles</div>
-          <div class="behavior-sub">Inky's remarks on tap and mood changes (double-tap Inky also toggles this).</div>
+          <div class="behavior-label">Companion speech bubbles</div>
+          <div class="behavior-sub">Remarks on tap, pets and mood changes (double-tap also toggles this).</div>
         </div>
-        <label class="switch" aria-label="Mascot speech bubbles">
+        <label class="switch" aria-label="Companion speech bubbles">
           <input type="checkbox" id="speech-toggle" checked>
+          <span class="switch-track" aria-hidden="true"></span>
+        </label>
+      </div>
+      <div class="behavior-row">
+        <div>
+          <div class="behavior-label">Companion sounds</div>
+          <div class="behavior-sub">Tiny chirps on boops, pets and little celebrations.</div>
+        </div>
+        <label class="switch" aria-label="Companion sounds">
+          <input type="checkbox" id="sound-toggle" checked>
           <span class="switch-track" aria-hidden="true"></span>
         </label>
       </div>

@@ -1,5 +1,5 @@
 /* Inkwell service worker — app shell stale-while-revalidate, /api/* never cached. */
-const CACHE = 'inkwell-shell-v9';
+const CACHE = 'inkwell-shell-v10';
 const SHELL = [
   '/',
   '/style.css',
@@ -8,6 +8,15 @@ const SHELL = [
   '/manifest.webmanifest',
   '/assets/inky-sheet.png',
   '/assets/inky.json',
+  '/assets/characters/inky.json',
+  '/assets/characters/mochi.json',
+  '/assets/characters/bloop.json',
+  '/assets/characters/watt.json',
+  '/assets/characters/pip.json',
+  '/assets/characters/mochi.png',
+  '/assets/characters/bloop.png',
+  '/assets/characters/watt.png',
+  '/assets/characters/pip.png',
   '/icons/icon-192.png',
   '/icons/icon-512.png'
 ];
