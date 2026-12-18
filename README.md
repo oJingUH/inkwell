@@ -97,6 +97,7 @@ automatically if present on the same PC.
 | Music / Now Playing / volume / spectrum | **Yes** | No |
 | Fleet / Hermes sessions & cron | Yes | For live data |
 | Hermes chat (PIN protected) | No | **Yes** (`hermes` CLI in PATH) |
+| Hermes dashboard link (optional) | No | No Hermes needed — needs **Tailscale** on the device if you use a `*.ts.net` link |
 
 - **PhoneBox** — runs a small local agent on `http://127.0.0.1:8765`; Inkwell picks it up automatically
   when it's running. (Override the URL with the `INKWELL_AGENT_URL` environment variable.)
@@ -104,6 +105,17 @@ automatically if present on the same PC.
   On first run Inkwell generates a random 6-digit PIN, prints it once in the console
   (`[inkwell] chat PIN: 123456 (also in config.json)`) and writes it to `config.json` under `chat.pin`.
   Enter it once on the keypad; the browser remembers it on that device.
+- **Hermes dashboard link (optional, off by default)** — the Hermes tab can show an *Open Hermes dashboard*
+  card pointing at `dashboardUrl` in `config.json`. It is **hidden when empty**, which is the default.
+  If you set it to a Tailscale address (e.g. `https://my-pc.tail1234.ts.net/`), that link only opens on a
+  device that is **signed in to the same Tailscale tailnet** — install the Tailscale app on the tablet and
+  sign in, or skip the card. Any address the device can reach works too
+  (e.g. `http://192.168.1.20:9119` for a service on your own LAN).
+
+> **Tailscale is not required for Inkwell.** Your PC and tablet talk directly over your Wi-Fi with the
+> `http://<pc-ip>:8787` address. Tailscale only comes into play if you want the optional dashboard link
+> above, or if you'd like to reach Inkwell itself from outside your home: install Tailscale on both
+> devices, sign in to the same tailnet, and use `http://<your-pc-tailscale-ip>:8787`.
 
 Without them, System still shows real local numbers (GPU details via `nvidia-smi` when present), Music
 shows quiet empty states, Fleet says "Hermes not detected", and the chat card explains that Hermes Agent
@@ -158,6 +170,11 @@ On first run Inkwell creates `config.json` from `config.default.json` (in the in
   In the Android app, if the dashboard stops loading the error screen lets you edit the address and retry.
 - **Port already in use** — run `python server.py --port 8788` (or change `"port"` in `config.json`).
 - **Nothing plays / Music is empty** — that needs the optional PhoneBox agent (see above).
+- **Hermes dashboard card is missing or won't open** — the card only appears when `dashboardUrl` is set in
+  `config.json` (empty by default). If the address is a `*.ts.net` name, the device needs the **Tailscale**
+  app installed and signed in to the same tailnet; otherwise use an address the device can reach directly
+  (e.g. `http://192.168.1.20:9119`). Inkwell itself does not need Tailscale — see *Tailscale is not
+  required* above.
 - **Forgot the PIN** — it's in `config.json` under `chat.pin`.
 - **Themes won't change** — reload the page once (Ctrl+F5); the service worker caches the app shell.
 - **Weather unavailable** — Inkwell needs internet access to open-meteo.com.
