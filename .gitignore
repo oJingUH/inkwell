@@ -13,3 +13,6 @@ android/keystore/
 andriod/verify/
 android/verify/
 .DS_Store
+
+# internal build briefs (kept locally, not published)
+docs/dev/

@@ -45,13 +45,13 @@ Inkwell** screen instead of loading anything:
 ## adb testing extras
 
     # Fresh-launch override: saves the URL and loads it directly
-    adb shell am start -n com.squid.inkwell/.MainActivity --es url http://192.168.1.14:8787/
+    adb shell am start -n com.squid.inkwell/.MainActivity --es url http://192.168.1.20:8787/
 
     # Clear the saved URL and show the connect screen
     adb shell am start -n com.squid.inkwell/.MainActivity --ez reset true
 
     # Both together: reset, then load the given URL (e.g. a bad one to see the error overlay)
-    adb shell am start -n com.squid.inkwell/.MainActivity --ez reset true --es url http://192.168.1.14:1/
+    adb shell am start -n com.squid.inkwell/.MainActivity --ez reset true --es url http://192.168.1.20:1/
 
     # Simulate a fresh install (keeps the APK, wipes SharedPreferences)
     adb shell pm clear com.squid.inkwell
@@ -116,7 +116,7 @@ needs `JAVA_HOME`/`java` on PATH when run manually (build.py sets it itself).
     apksigner verify --verbose dist/inkwell-1.2.0.apk
     aapt2 dump badging dist/inkwell-1.2.0.apk | head -3
 
-## Tablet quirks (Galaxy Tab S10 FE, serial R52Y303RX0P)
+## Tablet quirks (Galaxy Tab S10 FE)
 
 - System font scale is 1.3, which broke the dashboard layout fit; the WebView
   keeps `setTextZoom(100)` so the dashboard renders at the size it was designed
