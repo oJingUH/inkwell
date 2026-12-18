@@ -1,0 +1,2669 @@
+/* Inkwell — tablet dashboard client (ES module, no dependencies) */
+'use strict';
+
+const $ = (sel) => document.querySelector(sel);
+
+const PAGES = ['home', 'music', 'fleet', 'hermes', 'system', 'calendar'];
+
+const S = {
+  page: 'home',
+  state: null,
+  stateFailed: false,
+  work: null,
+  tasks: null,
+  weather: null,
+  weatherTried: false,
+  calendar: null,
+  online: null, // null=connecting, true=live, false=offline
+  failures: 0,
+  host: null,
+  mode: null, // 'agent' | 'standalone'
+  media: null,
+  mediaBasePos: 0,
+  mediaBaseTime: performance.now(),
+  artId: undefined,
+  artUrl: null,
+  lastInteraction: Date.now(),
+  volDragging: false,
+  calView: null,
+  history: [],
+  historyStart: null,
+  chat: {
+    busy: false,
+    status: null,
+    dashboardUrl: '',
+    log: [],
+    thinkingEl: null,
+    thinkingTimer: null,
+    thinkingStart: 0,
+  },
+};
+
+let CFG = {
+  unit: 'F',
+  showSeconds: true,
+  mascot: { enabled: true, size: 160, speech: true },
+  weather: { name: 'Denver, CO' },
+};
+
+let inky = null;
+let artToken = 0;
+
+/* ------------------------------------------------------------------ */
+/* tiny DOM helpers                                                    */
+/* ------------------------------------------------------------------ */
+function h(tag, cls, text) {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text !== undefined && text !== null) n.textContent = String(text);
+  return n;
+}
+
+function clear(node) {
+  while (node && node.firstChild) node.removeChild(node.firstChild);
+}
+
+const ICONS = {
+  play: '<svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M8 5.2v13.6c0 .8.9 1.3 1.6.9l10.2-6.8c.6-.4.6-1.3 0-1.7L9.6 4.3C8.9 3.9 8 4.4 8 5.2z"/></svg>',
+  pause: '<svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><rect x="6.5" y="5" width="4" height="14" rx="1.2"/><rect x="13.5" y="5" width="4" height="14" rx="1.2"/></svg>',
+  prev: '<svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M6 5h2.2v14H6z"/><path d="M19 5.5v13c0 .8-.9 1.3-1.6.8L9 12.8c-.6-.4-.6-1.2 0-1.6l8.4-6.5c.7-.5 1.6 0 1.6.8z"/></svg>',
+  next: '<svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M15.8 5H18v14h-2.2z"/><path d="M5 5.5v13c0 .8.9 1.3 1.6.8L15 12.8c.6-.4.6-1.2 0-1.6L6.6 4.7C5.9 4.2 5 4.7 5 5.5z"/></svg>',
+  volume: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4 4 0 0 1 0 6"/><path d="M18 6.5a7.5 7.5 0 0 1 0 11"/></svg>',
+  mute: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M16 9.5l4.5 5"/><path d="M20.5 9.5l-4.5 5"/></svg>',
+  note: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/></svg>',
+};
+
+function icon(name) {
+  const t = document.createElement('template');
+  t.innerHTML = ICONS[name] || '';
+  return t.content.firstChild;
+}
+
+/* ------------------------------------------------------------------ */
+/* formatting helpers                                                  */
+/* ------------------------------------------------------------------ */
+function compact(n) {
+  if (typeof n !== 'number' || !isFinite(n)) return '—';
+  const abs = Math.abs(n);
+  if (abs >= 1e9) return (n / 1e9).toFixed(1) + 'B';
+  if (abs >= 1e6) return (n / 1e6).toFixed(1) + 'M';
+  if (abs >= 1e3) return (n / 1e3).toFixed(1) + 'K';
+  return String(Math.round(n));
+}
+
+function relTime(ms) {
+  if (typeof ms !== 'number' || !isFinite(ms)) return '—';
+  const diff = Math.max(0, Date.now() - ms);
+  const s = Math.floor(diff / 1000);
+  if (s < 10) return 'just now';
+  if (s < 60) return s + 's ago';
+  const m = Math.floor(s / 60);
+  if (m < 60) return m + ' min ago';
+  const hrs = Math.floor(m / 60);
+  if (hrs < 24) return hrs + ' hr ago';
+  return Math.floor(hrs / 24) + ' d ago';
+}
+
+function fmtBytesRate(bps) {
+  if (typeof bps !== 'number' || !isFinite(bps)) return '—';
+  const abs = Math.abs(bps);
+  if (abs >= 1048576) return (bps / 1048576).toFixed(1) + ' MB/s';
+  if (abs >= 1024) return (bps / 1024).toFixed(1) + ' KB/s';
+  return Math.round(bps) + ' B/s';
+}
+
+function fmtUptime(sec) {
+  if (typeof sec !== 'number' || !isFinite(sec)) return '—';
+  sec = Math.max(0, Math.floor(sec));
+  const d = Math.floor(sec / 86400);
+  const hrs = Math.floor((sec % 86400) / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  return d + 'd ' + hrs + 'h ' + m + 'm';
+}
+
+function fmtClock(ms) {
+  if (typeof ms !== 'number' || !isFinite(ms)) return '0:00';
+  const total = Math.max(0, Math.floor(ms / 1000));
+  const m = Math.floor(total / 60);
+  const s = total % 60;
+  return m + ':' + String(s).padStart(2, '0');
+}
+
+function pctOf(used, total) {
+  if (typeof used !== 'number' || typeof total !== 'number' || !(total > 0)) return null;
+  return Math.max(0, Math.min(100, (used / total) * 100));
+}
+
+function dateKey(d) {
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+
+/* ------------------------------------------------------------------ */
+/* network                                                             */
+/* ------------------------------------------------------------------ */
+async function fetchWithTimeout(url, opts) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 4000);
+  try {
+    return await fetch(url, Object.assign({ cache: 'no-store' }, opts || {}, { signal: ctrl.signal }));
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function getJSON(url) {
+  const res = await fetchWithTimeout(url);
+  if (!res.ok) throw new Error('http ' + res.status);
+  return await res.json();
+}
+
+async function postJSON(url) {
+  const res = await fetchWithTimeout(url, { method: 'POST' });
+  let data = null;
+  try { data = await res.json(); } catch (e) { data = null; }
+  return { status: res.status, data };
+}
+
+async function postJSONBody(url, body) {
+  const res = await fetchWithTimeout(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body || {}),
+  });
+  let data = null;
+  try { data = await res.json(); } catch (e) { data = null; }
+  return { status: res.status, data };
+}
+
+function markSuccess() {
+  S.failures = 0;
+  if (S.online !== true) {
+    S.online = true;
+    updateChip();
+  } else {
+    updateChip();
+  }
+}
+
+function markFailure() {
+  S.failures++;
+  if (S.failures >= 2 && S.online !== false) {
+    S.online = false;
+    updateChip();
+  }
+}
+
+function hostName() {
+  return (typeof S.host === 'string' && S.host.trim()) ? S.host.trim() : 'this PC';
+}
+
+function applyHostAttr() {
+  const lower = hostName().toLowerCase();
+  try { document.body.dataset.host = lower; } catch (e) { /* ignore */ }
+  const tabbar = document.querySelector('.tabbar');
+  if (tabbar) tabbar.setAttribute('data-host', lower);
+  if (inky && typeof inky.setHost === 'function') {
+    try { inky.setHost(hostName()); } catch (e) { /* ignore */ }
+  }
+}
+
+function updateHostCopy() {
+  applyHostAttr();
+  const name = hostName();
+  const emptyP = document.querySelector('#chat-empty p');
+  if (emptyP && !chatDisabled()) {
+    emptyP.textContent = 'Ask Hermes anything — it runs on ' + name + ' as the default profile.';
+  }
+  const note = document.querySelector('.chat-note');
+  if (note) {
+    const profile = (CFG.chat && CFG.chat.profile) || 'default';
+    note.textContent = "Runs the real Hermes agent on " + name + " as profile '" + profile + "'.";
+  }
+  if (refs.music) renderMusicState();
+}
+
+function updateChip() {
+  const chip = $('#hostchip');
+  const label = $('#hostlabel');
+  if (!chip || !label) return;
+  applyHostAttr();
+  if (S.online === true) {
+    chip.dataset.live = 'true';
+    label.textContent = hostName();
+  } else if (S.online === false) {
+    chip.dataset.live = 'false';
+    label.textContent = 'agent offline';
+  } else {
+    chip.dataset.live = 'false';
+    label.textContent = 'connecting…';
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* clock                                                               */
+/* ------------------------------------------------------------------ */
+let clockEls = null;
+
+function greetingForHour(hr) {
+  if (hr < 5) return 'Good evening, Squid';
+  if (hr < 12) return 'Good morning, Squid';
+  if (hr < 18) return 'Good afternoon, Squid';
+  return 'Good evening, Squid';
+}
+
+function tickClock() {
+  if (!clockEls) return;
+  const now = new Date();
+  const hh = String(now.getHours()).padStart(2, '0');
+  const mm = String(now.getMinutes()).padStart(2, '0');
+  const ss = String(now.getSeconds()).padStart(2, '0');
+  const hm = hh + ':' + mm;
+  if (clockEls.hm.textContent !== hm) {
+    clockEls.hm.textContent = hm;
+    const upd = $('#wx-updated');
+    if (upd && S.weather && S.weather.updated) upd.textContent = 'Updated ' + relTime(S.weather.updated);
+  }
+  const secTxt = CFG.showSeconds === false ? '' : ':' + ss;
+  if (clockEls.sec.textContent !== secTxt) clockEls.sec.textContent = secTxt;
+  const dateTxt = now.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+  if (clockEls.date.textContent !== dateTxt) clockEls.date.textContent = dateTxt;
+  const greet = greetingForHour(now.getHours());
+  if (clockEls.greet.textContent !== greet) clockEls.greet.textContent = greet;
+  // day progress: fraction of the local calendar day elapsed
+  const daySec = now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds();
+  const dayPct = Math.max(0, Math.min(100, (daySec / 86400) * 100));
+  if (clockEls.dayfill) clockEls.dayfill.style.width = dayPct.toFixed(2) + '%';
+  if (clockEls.daypct) {
+    const txt = Math.round(dayPct) + '%';
+    if (clockEls.daypct.textContent !== txt) clockEls.daypct.textContent = txt;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* WMO weather mapping                                                 */
+/* ------------------------------------------------------------------ */
+const WMO = {
+  0: ['Clear', 'sun'], 1: ['Mainly clear', 'sun'], 2: ['Partly cloudy', 'partly'], 3: ['Overcast', 'cloud'],
+  45: ['Fog', 'fog'], 48: ['Rime fog', 'fog'],
+  51: ['Light drizzle', 'drizzle'], 53: ['Drizzle', 'drizzle'], 55: ['Heavy drizzle', 'drizzle'],
+  56: ['Freezing drizzle', 'drizzle'], 57: ['Freezing drizzle', 'drizzle'],
+  61: ['Light rain', 'rain'], 63: ['Rain', 'rain'], 65: ['Heavy rain', 'rain'],
+  66: ['Freezing rain', 'rain'], 67: ['Freezing rain', 'rain'],
+  71: ['Light snow', 'snow'], 73: ['Snow', 'snow'], 75: ['Heavy snow', 'snow'], 77: ['Snow grains', 'snow'],
+  80: ['Rain showers', 'rain'], 81: ['Rain showers', 'rain'], 82: ['Heavy showers', 'rain'],
+  85: ['Snow showers', 'snow'], 86: ['Snow showers', 'snow'],
+  95: ['Thunderstorm', 'storm'], 96: ['Thunderstorm, hail', 'storm'], 99: ['Thunderstorm, hail', 'storm'],
+};
+
+const WMO_SVG = {
+  sun: '<svg viewBox="0 0 24 24" fill="none" stroke="var(--amber)" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4.2" fill="var(--amber)" stroke="none"/><path d="M12 2.5v2.6M12 18.9v2.6M2.5 12h2.6M18.9 12h2.6M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M18.7 5.3l-1.8 1.8M7.1 16.9l-1.8 1.8"/></svg>',
+  partly: '<svg viewBox="0 0 24 24" fill="none"><circle cx="8.5" cy="8.5" r="3.4" fill="var(--amber)"/><path d="M8.5 2.6v1.8M2.6 8.5h1.8M4.3 4.3l1.3 1.3M12.7 4.3l-1.3 1.3" stroke="var(--amber)" stroke-width="1.6" stroke-linecap="round"/><path d="M7.5 18.5h10.2a3.3 3.3 0 0 0 .3-6.6 5 5 0 0 0-9.5 1.5 2.8 2.8 0 0 0-1 5.1z" fill="var(--muted)" stroke="var(--muted)" stroke-width="1.4" stroke-linejoin="round"/></svg>',
+  cloud: '<svg viewBox="0 0 24 24" fill="none"><path d="M6.5 17.5h11a3.6 3.6 0 0 0 .3-7.2 5.4 5.4 0 0 0-10.3 1.6 3 3 0 0 0-1 5.6z" fill="var(--muted)" stroke="var(--muted)" stroke-width="1.5" stroke-linejoin="round"/></svg>',
+  fog: '<svg viewBox="0 0 24 24" fill="none"><path d="M6.5 12.5h11a3.4 3.4 0 0 0 .3-6.8A5 5 0 0 0 7.9 7.3a2.8 2.8 0 0 0-1.4 5.2z" fill="var(--muted)" opacity=".85"/><path d="M5 16h14M7 19h10" stroke="var(--muted)" stroke-width="1.7" stroke-linecap="round"/></svg>',
+  drizzle: '<svg viewBox="0 0 24 24" fill="none"><path d="M6.5 12.5h11a3.4 3.4 0 0 0 .3-6.8A5 5 0 0 0 7.9 7.3a2.8 2.8 0 0 0-1.4 5.2z" fill="var(--muted)"/><path d="M8 16l-1 2.5M12 16l-1 2.5M16 16l-1 2.5" stroke="var(--teal)" stroke-width="1.8" stroke-linecap="round"/></svg>',
+  rain: '<svg viewBox="0 0 24 24" fill="none"><path d="M6.5 11.5h11a3.4 3.4 0 0 0 .3-6.8A5 5 0 0 0 7.9 6.3a2.8 2.8 0 0 0-1.4 5.2z" fill="var(--muted)"/><path d="M8 14.5l-1.2 4M12 14.5l-1.2 4M16 14.5l-1.2 4" stroke="var(--teal)" stroke-width="1.8" stroke-linecap="round"/></svg>',
+  snow: '<svg viewBox="0 0 24 24" fill="none"><path d="M6.5 12.5h11a3.4 3.4 0 0 0 .3-6.8A5 5 0 0 0 7.9 7.3a2.8 2.8 0 0 0-1.4 5.2z" fill="var(--muted)"/><path d="M8 16v3M6.7 17.5h2.6M16 16v3M14.7 17.5h2.6M12 17v3M10.7 18.5h2.6" stroke="var(--ink)" stroke-width="1.5" stroke-linecap="round"/></svg>',
+  storm: '<svg viewBox="0 0 24 24" fill="none"><path d="M6.5 12.5h11a3.4 3.4 0 0 0 .3-6.8A5 5 0 0 0 7.9 7.3a2.8 2.8 0 0 0-1.4 5.2z" fill="var(--dim)"/><path d="M12.5 13l-2.4 4h2.6l-1.2 3.7 3.6-5h-2.6l1.2-2.7z" fill="var(--amber)"/></svg>',
+};
+
+function wmoInfo(code) {
+  if (WMO[code]) return { label: WMO[code][0], kind: WMO[code][1] };
+  return { label: 'Weather', kind: 'cloud' };
+}
+
+function wxIcon(kind, cls) {
+  const span = h('span', cls || 'wx-icon');
+  span.dataset.kind = kind || 'cloud';
+  span.setAttribute('aria-hidden', 'true');
+  span.innerHTML = WMO_SVG[kind] || WMO_SVG.cloud;
+  return span;
+}
+
+function fmtSunTime(iso) {
+  if (!iso || typeof iso !== 'string') return '—';
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return '—';
+  return d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }).replace(/ /g, '\u00A0');
+}
+
+/* ------------------------------------------------------------------ */
+/* weather card                                                        */
+/* ------------------------------------------------------------------ */
+function renderWeather() {
+  const body = $('#wx-body');
+  const label = $('#wx-label');
+  if (!body) return;
+  clear(body);
+  const w = S.weather;
+  if (!w) {
+    body.appendChild(h('div', 'dim small', S.weatherTried ? 'Weather unavailable' : 'Loading weather…'));
+    return;
+  }
+  if (w.ok === false) {
+    if (label) label.textContent = 'Weather';
+    if (clockEls) {
+      if (clockEls.sunrise) clockEls.sunrise.textContent = '—';
+      if (clockEls.sunset) clockEls.sunset.textContent = '—';
+    }
+    body.appendChild(h('div', 'dim small', 'Weather unavailable'));
+    const err = h('div', 'dim small', w.error || '');
+    body.appendChild(err);
+    return;
+  }
+  const now = w.now || {};
+  const info = wmoInfo(now.code);
+  if (label) label.textContent = 'Weather · ' + (w.city || 'Denver');
+  const upd = $('#wx-updated');
+  if (upd) upd.textContent = w.updated ? 'Updated ' + relTime(w.updated) : '';
+  if (clockEls) {
+    if (clockEls.sunrise) clockEls.sunrise.textContent = fmtSunTime(w.sunrise);
+    if (clockEls.sunset) clockEls.sunset.textContent = fmtSunTime(w.sunset);
+  }
+
+  const hero = h('div', 'wx-hero');
+  const tempWrap = h('div', 'wx-temp');
+  const t = typeof now.temp === 'number' ? Math.round(now.temp) : null;
+  tempWrap.appendChild(document.createTextNode(t === null ? '—' : String(t)));
+  tempWrap.appendChild(h('span', 'wx-unit', '°' + (w.unit || 'F')));
+  const ic = wxIcon(info.kind);
+  const cond = h('div', 'wx-cond');
+  cond.appendChild(h('div', 'wx-cond-name', info.label));
+  hero.appendChild(tempWrap);
+  hero.appendChild(ic);
+  hero.appendChild(cond);
+  body.appendChild(hero);
+
+  const stats = h('div', 'wx-stats');
+  const days = Array.isArray(w.days) ? w.days : [];
+  const today = days[0] || {};
+  const addStat = (k, v) => {
+    const cell = h('div');
+    cell.appendChild(h('span', null, k));
+    cell.appendChild(h('b', null, v));
+    stats.appendChild(cell);
+  };
+  addStat('Feels like', typeof now.feels === 'number' ? Math.round(now.feels) + '°' : '—');
+  addStat('Wind', typeof now.wind === 'number' ? Math.round(now.wind) + ' mph' : '—');
+  addStat('Humidity', typeof now.humidity === 'number' ? Math.round(now.humidity) + '%' : '—');
+  addStat('Hi / Lo', (typeof today.max === 'number' ? Math.round(today.max) + '°' : '—') + ' / ' + (typeof today.min === 'number' ? Math.round(today.min) + '°' : '—'));
+  body.appendChild(stats);
+
+  if (days.length) {
+    const strip = h('div', 'wx-days');
+    days.slice(0, 5).forEach((d) => {
+      const cell = h('div', 'wx-day');
+      let wd = '';
+      try {
+        const dd = new Date(d.date + 'T12:00:00');
+        wd = dd.toLocaleDateString('en-US', { weekday: 'short' });
+      } catch (e) { wd = d.date || ''; }
+      const di = wmoInfo(d.code);
+      cell.title = di.label;
+      cell.appendChild(h('span', 'd', wd));
+      const iconWrap = wxIcon(di.kind, 'ic');
+      cell.appendChild(iconWrap);
+      cell.appendChild(h('span', 'mx', typeof d.max === 'number' ? Math.round(d.max) + '°' : '—'));
+      cell.appendChild(h('span', 'mn', typeof d.min === 'number' ? Math.round(d.min) + '°' : '—'));
+      strip.appendChild(cell);
+    });
+    body.appendChild(strip);
+  }
+}
+
+async function pollWeather() {
+  try {
+    const d = await getJSON('/api/weather');
+    S.weatherTried = true;
+    if (d && d.ok !== false) S.weather = d;
+    else if (!S.weather) S.weather = d;
+    renderWeather();
+  } catch (e) {
+    S.weatherTried = true;
+    if (!S.weather) renderWeather();
+    else renderWeather();
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* art loading                                                         */
+/* ------------------------------------------------------------------ */
+function makeArtBox() {
+  const box = h('div', 'np-art');
+  const img = document.createElement('img');
+  img.alt = '';
+  img.style.display = 'none';
+  const ph = h('span', 'art-placeholder');
+  ph.innerHTML = ICONS.note;
+  box.appendChild(ph);
+  box.appendChild(img);
+  return { box, img, ph };
+}
+
+function renderArt() {
+  const boxes = [];
+  if (refs.homeNp) boxes.push(refs.homeNp.art);
+  if (refs.music) boxes.push(refs.music.art);
+  boxes.forEach((b) => {
+    if (!b) return;
+    if (S.artUrl) {
+      if (b.img.src !== S.artUrl) b.img.src = S.artUrl;
+      b.img.style.display = 'block';
+      b.ph.style.display = 'none';
+    } else {
+      b.img.style.display = 'none';
+      b.ph.style.display = 'flex';
+    }
+  });
+}
+
+async function loadArt(artId) {
+  const token = ++artToken;
+  if (S.artUrl) {
+    try { URL.revokeObjectURL(S.artUrl); } catch (e) { /* ignore */ }
+    S.artUrl = null;
+  }
+  if (artId === null || artId === undefined || artId === '') {
+    renderArt();
+    return;
+  }
+  try {
+    const res = await fetchWithTimeout('/api/art?v=' + encodeURIComponent(String(artId)));
+    if (res.status === 200) {
+      const blob = await res.blob();
+      if (blob && blob.size > 0 && token === artToken) {
+        S.artUrl = URL.createObjectURL(blob);
+      }
+    }
+  } catch (e) { /* placeholder stays */ }
+  if (token === artToken) renderArt();
+}
+
+/* ------------------------------------------------------------------ */
+/* home: now playing                                                   */
+/* ------------------------------------------------------------------ */
+const refs = {};
+
+function buildHomeNP() {
+  const root = $('#home-np');
+  clear(root);
+  const row = h('div', 'np-row');
+  const art = makeArtBox();
+  const meta = h('div', 'np-meta');
+  const title = h('div', 'np-title', 'Loading…');
+  const artist = h('div', 'np-artist', '');
+  meta.appendChild(title);
+  meta.appendChild(artist);
+
+  const actions = h('div', 'np-actions');
+  const prev = h('button', 'roundbtn');
+  prev.type = 'button'; prev.setAttribute('aria-label', 'Previous track');
+  prev.appendChild(icon('prev'));
+  const play = h('button', 'roundbtn primary');
+  play.type = 'button'; play.setAttribute('aria-label', 'Play or pause');
+  play.appendChild(icon('play'));
+  const next = h('button', 'roundbtn');
+  next.type = 'button'; next.setAttribute('aria-label', 'Next track');
+  next.appendChild(icon('next'));
+  actions.appendChild(prev);
+  actions.appendChild(play);
+  actions.appendChild(next);
+
+  prev.addEventListener('click', () => mediaAction('prev'));
+  play.addEventListener('click', () => mediaAction('playpause'));
+  next.addEventListener('click', () => mediaAction('next'));
+
+  row.appendChild(art.box);
+  row.appendChild(meta);
+  row.appendChild(actions);
+
+  const progWrap = h('div', 'np-progress-wrap');
+  const prog = h('div', 'progress thin');
+  const track = h('div', 'progress-track');
+  const fill = h('div', 'progress-fill');
+  track.appendChild(fill);
+  prog.appendChild(track);
+  const times = h('div', 'np-times');
+  const cur = h('span', 'np-cur', '0:00');
+  const dur = h('span', 'np-dur', '0:00');
+  times.appendChild(cur);
+  times.appendChild(dur);
+  progWrap.appendChild(prog);
+  progWrap.appendChild(times);
+
+  const empty = h('div', 'dim small', 'Nothing playing');
+
+  root.appendChild(row);
+  root.appendChild(progWrap);
+  root.appendChild(empty);
+
+  refs.homeNp = { root, row, art, title, artist, play, prev, next, prog, progWrap, fill, cur, dur, empty };
+  renderHomeNP();
+}
+
+function renderHomeNP() {
+  const r = refs.homeNp;
+  if (!r) return;
+  const media = S.media;
+  if (!media) {
+    r.row.hidden = true;
+    r.progWrap.hidden = true;
+    r.empty.hidden = false;
+    if (S.stateFailed && !S.state) r.empty.textContent = 'Agent offline';
+    else if (!S.state) r.empty.textContent = 'Loading…';
+    else r.empty.textContent = 'Nothing playing';
+    return;
+  }
+  r.row.hidden = false;
+  r.progWrap.hidden = false;
+  r.empty.hidden = true;
+  r.title.textContent = media.title || 'Unknown title';
+  r.artist.textContent = media.artist || 'Unknown artist';
+  const labels = progressLabels();
+  r.cur.textContent = labels.curText;
+  r.dur.textContent = labels.durText;
+  clear(r.play);
+  r.play.appendChild(icon(media.playing ? 'pause' : 'play'));
+  r.play.setAttribute('aria-label', media.playing ? 'Pause' : 'Play');
+}
+
+/* ------------------------------------------------------------------ */
+/* home: system glance                                                 */
+/* ------------------------------------------------------------------ */
+function pctClass(p) {
+  if (typeof p !== 'number' || !isFinite(p)) return 'ok';
+  const v = Math.round(p);
+  if (v >= 90) return 'hot';
+  if (v >= 70) return 'warm';
+  return 'ok';
+}
+
+function mkBarLegend() {
+  const wrap = h('div', 'bar-legend');
+  const item = (cls, text) => {
+    const sp = h('span');
+    sp.appendChild(h('i', cls));
+    sp.appendChild(document.createTextNode(text));
+    return sp;
+  };
+  wrap.appendChild(item('ok', 'OK <70%'));
+  wrap.appendChild(item('warm', 'Warm 70–89%'));
+  wrap.appendChild(item('hot', 'High 90%+'));
+  return wrap;
+}
+
+function buildHomeSys() {
+  const root = $('#home-sys');
+  clear(root);
+  const legRoot = $('#home-sys-legend');
+  if (legRoot) {
+    clear(legRoot);
+    legRoot.appendChild(mkBarLegend());
+  }
+  const mkRow = (label) => {
+    const row = h('div', 'glance-row');
+    row.appendChild(h('span', 'g-label', label));
+    const bar = h('div', 'bar ok');
+    const fill = h('i');
+    bar.appendChild(fill);
+    row.appendChild(bar);
+    const val = h('span', 'g-val', '—');
+    row.appendChild(val);
+    root.appendChild(row);
+    return { bar, fill, val };
+  };
+  const cpu = mkRow('CPU');
+  const gpu = mkRow('GPU');
+  const ram = mkRow('RAM');
+  const msg = h('div', 'dim small', '');
+  root.appendChild(msg);
+  refs.homeSys = { cpu, gpu, ram, msg };
+  renderHomeSys();
+}
+
+function renderHomeSys() {
+  const r = refs.homeSys;
+  if (!r) return;
+  const pc = S.state && S.state.pc ? S.state.pc : null;
+  if (!pc) {
+    r.cpu.val.textContent = '—'; r.cpu.fill.style.width = '0%'; r.cpu.bar.className = 'bar ok';
+    r.gpu.val.textContent = '—'; r.gpu.fill.style.width = '0%'; r.gpu.bar.className = 'bar ok';
+    r.ram.val.textContent = '—'; r.ram.fill.style.width = '0%'; r.ram.bar.className = 'bar ok';
+    r.msg.textContent = S.stateFailed ? 'Agent offline' : 'Waiting for agent…';
+    r.msg.hidden = false;
+    return;
+  }
+  r.msg.hidden = true;
+  const cpu = typeof pc.cpu === 'number' ? pc.cpu : null;
+  const gpu = pc.gpu || (Array.isArray(pc.gpus) ? pc.gpus[0] : null);
+  const gpuUtil = gpu && typeof gpu.util === 'number' ? gpu.util : null;
+  const ramPct = pctOf(pc.ramUsedGb, pc.ramTotalGb);
+  const cpuPct = cpu === null ? null : Math.max(0, Math.min(100, cpu));
+  const gpuPct = gpuUtil === null ? null : Math.max(0, Math.min(100, gpuUtil));
+  r.cpu.val.textContent = cpu === null ? '—' : Math.round(cpu) + '%';
+  r.cpu.fill.style.width = cpuPct === null ? '0%' : cpuPct + '%';
+  r.cpu.bar.className = 'bar ' + pctClass(cpuPct);
+  r.gpu.val.textContent = gpuUtil === null ? '—' : Math.round(gpuUtil) + '%';
+  r.gpu.fill.style.width = gpuPct === null ? '0%' : gpuPct + '%';
+  r.gpu.bar.className = 'bar ' + pctClass(gpuPct);
+  r.ram.val.textContent = ramPct === null ? '—' : Math.round(ramPct) + '%';
+  r.ram.fill.style.width = ramPct === null ? '0%' : ramPct + '%';
+  r.ram.bar.className = 'bar ' + pctClass(ramPct);
+}
+
+/* ------------------------------------------------------------------ */
+/* home: fleet glance                                                  */
+/* ------------------------------------------------------------------ */
+function renderHomeFleet() {
+  const root = $('#home-fleet');
+  if (!root) return;
+  clear(root);
+  const countEl = $('#home-fleet-count');
+  const setCount = (t) => { if (countEl) countEl.textContent = t || ''; };
+  const w = S.work;
+  if (!w || w.ok === false || !w.hermes) {
+    setCount('');
+    root.appendChild(h('div', 'dim small', S.work === null ? 'Loading…' : 'Hermes fleet unreachable'));
+    return;
+  }
+  if (w.hermes.online === false) {
+    setCount('');
+    root.appendChild(h('div', 'dim small', 'Hermes not detected'));
+    return;
+  }
+  const agents = Array.isArray(w.hermes.agents) ? w.hermes.agents : [];
+  const sessions = Array.isArray(w.sessions) ? w.sessions : [];
+  const busyCount = sessions.filter((s) => s && s.status === 'busy').length;
+  const busyAgents = agents.filter((a) => a && a.status === 'busy').length;
+  // One global, accurate running-session count for the whole fleet (sessions are not attributable per agent here).
+  setCount('· ' + busyCount + (busyCount === 1 ? ' running session' : ' running sessions') +
+    (busyAgents ? ' · ' + busyAgents + (busyAgents === 1 ? ' agent busy' : ' agents busy') : ''));
+  if (!agents.length) {
+    root.appendChild(h('div', 'dim small', 'No agents reported'));
+    return;
+  }
+  agents.forEach((a) => {
+    const status = a.status || 'offline';
+    const row = h('div', 'fleet-glance-row');
+    const dot = h('span', 'statusdot ' + status);
+    row.appendChild(dot);
+    row.appendChild(h('span', 'name', a.name || 'agent'));
+    row.appendChild(h('span', 'status ' + status, status));
+    row.appendChild(h('span', 'spacer'));
+    row.appendChild(h('span', 'count', relTime(a.lastActive)));
+    root.appendChild(row);
+  });
+}
+
+/* ------------------------------------------------------------------ */
+/* media actions                                                       */
+/* ------------------------------------------------------------------ */
+async function mediaAction(action, query) {
+  try {
+    const r = await postJSON('/api/media/' + action + (query || ''));
+    if (r.status < 400) {
+      if (action === 'seek' && query) {
+        const mm = /ms=(\d+)/.exec(query);
+        if (mm) {
+          S.mediaBasePos = Number(mm[1]) || 0;
+          S.mediaBaseTime = performance.now();
+        }
+      }
+      pollState();
+    }
+  } catch (e) { /* leave UI as-is */ }
+}
+
+/* ------------------------------------------------------------------ */
+/* music page (built once)                                             */
+/* ------------------------------------------------------------------ */
+function buildMusic() {
+  const card = $('#music-card');
+  clear(card);
+  const inner = h('div', 'music-inner');
+  const empty = h('div', 'music-empty', 'Nothing playing — start something on ' + hostName());
+
+  const content = h('div', 'music-content');
+  const artBox = h('div', 'music-art');
+  const img = document.createElement('img');
+  img.alt = '';
+  img.style.display = 'none';
+  const ph = h('span', 'art-placeholder');
+  ph.innerHTML = ICONS.note;
+  artBox.appendChild(ph);
+  artBox.appendChild(img);
+
+  const title = h('div', 'music-title', '');
+  const artist = h('div', 'music-artist', '');
+  const album = h('div', 'music-album', '');
+
+  const transport = h('div', 'music-transport');
+  const prev = h('button', 'roundbtn');
+  prev.type = 'button'; prev.setAttribute('aria-label', 'Previous track'); prev.appendChild(icon('prev'));
+  const play = h('button', 'roundbtn primary');
+  play.type = 'button'; play.setAttribute('aria-label', 'Play or pause'); play.appendChild(icon('play'));
+  const next = h('button', 'roundbtn');
+  next.type = 'button'; next.setAttribute('aria-label', 'Next track'); next.appendChild(icon('next'));
+  transport.appendChild(prev); transport.appendChild(play); transport.appendChild(next);
+
+  const progWrap = h('div', 'music-progress-wrap');
+  const prog = h('div', 'progress');
+  prog.setAttribute('role', 'slider');
+  prog.setAttribute('aria-label', 'Seek');
+  const track = h('div', 'progress-track');
+  const fill = h('div', 'progress-fill');
+  track.appendChild(fill);
+  prog.appendChild(track);
+  const times = h('div', 'music-times');
+  const cur = h('span', null, '0:00');
+  const dur = h('span', null, '0:00');
+  times.appendChild(cur);
+  times.appendChild(dur);
+  progWrap.appendChild(prog);
+  progWrap.appendChild(times);
+
+  const volRow = h('div', 'volume-row');
+  const muteBtn = h('button', 'iconbtn');
+  muteBtn.type = 'button'; muteBtn.setAttribute('aria-label', 'Mute'); muteBtn.appendChild(icon('volume'));
+  const slider = document.createElement('input');
+  slider.type = 'range';
+  slider.className = 'vol-slider';
+  slider.min = '0';
+  slider.max = '100';
+  slider.step = '1';
+  slider.value = '0';
+  slider.setAttribute('aria-label', 'Volume');
+  const volVal = h('span', 'vol-val', '0%');
+  volRow.appendChild(muteBtn);
+  volRow.appendChild(slider);
+  volRow.appendChild(volVal);
+
+  const spectrum = h('div', 'spectrum');
+  spectrum.setAttribute('aria-hidden', 'true');
+  const bars = [];
+  for (let i = 0; i < 24; i++) {
+    const b = h('i');
+    spectrum.appendChild(b);
+    bars.push(b);
+  }
+
+  const pane = h('div', 'music-pane');
+  pane.appendChild(title);
+  pane.appendChild(artist);
+  pane.appendChild(album);
+  pane.appendChild(transport);
+  pane.appendChild(progWrap);
+  pane.appendChild(volRow);
+  pane.appendChild(spectrum);
+
+  content.appendChild(artBox);
+  content.appendChild(pane);
+  inner.appendChild(empty);
+  inner.appendChild(content);
+  card.appendChild(inner);
+
+  prev.addEventListener('click', () => mediaAction('prev'));
+  play.addEventListener('click', () => mediaAction('playpause'));
+  next.addEventListener('click', () => mediaAction('next'));
+
+  // volume
+  let volDebounce = null;
+  const applyVolume = (volume, muted) => {
+    if (typeof volume === 'number' && !S.volDragging) {
+      const v = Math.max(0, Math.min(100, Math.round(volume)));
+      slider.value = String(v);
+      volVal.textContent = v + '%';
+      slider.style.setProperty('--vol', v + '%');
+    }
+    if (typeof muted === 'boolean') {
+      clear(muteBtn);
+      muteBtn.appendChild(icon(muted ? 'mute' : 'volume'));
+      muteBtn.setAttribute('aria-label', muted ? 'Unmute' : 'Mute');
+      muteBtn.dataset.muted = muted ? 'true' : 'false';
+    }
+  };
+
+  const sendVolume = (level) => {
+    postJSON('/api/volume?level=' + Math.round(level)).then((r) => {
+      if (r && r.data && typeof r.data.volume === 'number') {
+        applyVolume(r.data.volume, r.data.muted);
+      }
+      pollState();
+    }).catch(() => {});
+  };
+
+  slider.addEventListener('pointerdown', () => { S.volDragging = true; });
+  slider.addEventListener('input', () => {
+    S.volDragging = true;
+    const v = Math.round(Number(slider.value));
+    volVal.textContent = v + '%';
+    slider.style.setProperty('--vol', v + '%');
+    if (volDebounce) clearTimeout(volDebounce);
+    volDebounce = setTimeout(() => { volDebounce = null; sendVolume(v); }, 150);
+  });
+  const commitVolume = () => {
+    const v = Math.round(Number(slider.value));
+    if (volDebounce) { clearTimeout(volDebounce); volDebounce = null; }
+    sendVolume(v);
+    setTimeout(() => { S.volDragging = false; }, 600);
+  };
+  slider.addEventListener('change', commitVolume);
+  slider.addEventListener('pointerup', () => { if (S.volDragging) { /* change handles commit */ } });
+
+  muteBtn.addEventListener('click', () => {
+    postJSON('/api/volume?op=mute').then((r) => {
+      if (r && r.data) applyVolume(r.data.volume, r.data.muted);
+      pollState();
+    }).catch(() => {});
+  });
+
+  // seek
+  let seeking = false;
+  const durMs = () => (S.media && typeof S.media.durMs === 'number' ? S.media.durMs : 0);
+  const ratioFromEvent = (ev) => {
+    const r = prog.getBoundingClientRect();
+    if (!r.width) return 0;
+    return Math.max(0, Math.min(1, (ev.clientX - r.left) / r.width));
+  };
+  const previewSeek = (ratio) => {
+    fill.style.width = (ratio * 100) + '%';
+    cur.textContent = fmtClock(ratio * durMs());
+  };
+  prog.addEventListener('pointerdown', (ev) => {
+    if (!S.media || durMs() <= 0) return;
+    seeking = true;
+    try { prog.setPointerCapture(ev.pointerId); } catch (e) { /* ignore */ }
+    previewSeek(ratioFromEvent(ev));
+    ev.preventDefault();
+  });
+  prog.addEventListener('pointermove', (ev) => {
+    if (!seeking) return;
+    previewSeek(ratioFromEvent(ev));
+  });
+  const endSeek = (ev) => {
+    if (!seeking) return;
+    seeking = false;
+    try { prog.releasePointerCapture(ev.pointerId); } catch (e) { /* ignore */ }
+    const ratio = ratioFromEvent(ev);
+    const target = Math.round(ratio * durMs());
+    previewSeek(ratio);
+    if (target >= 0) mediaAction('seek', '?ms=' + target);
+  };
+  prog.addEventListener('pointerup', endSeek);
+  prog.addEventListener('pointercancel', () => {
+    seeking = false;
+    tickProgress();
+  });
+
+  refs.music = {
+    card, empty, content, art: { box: artBox, img, ph },
+    title, artist, album, play, prev, next,
+    prog, fill, cur, dur, slider, muteBtn, volVal, applyVolume, spectrum, bars,
+    isSeeking: () => seeking,
+  };
+  renderMusicState();
+}
+
+function setMusicControlsDisabled(disabled) {
+  const r = refs.music;
+  if (!r) return;
+  [r.prev, r.play, r.next, r.slider, r.muteBtn].forEach((el) => {
+    if (el) el.disabled = !!disabled;
+  });
+  if (r.prog) {
+    r.prog.classList.toggle('disabled', !!disabled);
+    r.prog.setAttribute('aria-disabled', disabled ? 'true' : 'false');
+  }
+}
+
+function renderMusicState() {
+  const r = refs.music;
+  if (!r) return;
+  const media = S.media;
+  if (!media) {
+    if (S.mode === 'standalone') {
+      r.empty.hidden = true;
+      r.content.hidden = false;
+      r.title.textContent = 'No media source connected';
+      r.artist.textContent = 'Music controls need the PhoneBox agent on this PC';
+      r.album.textContent = '';
+      clear(r.play);
+      r.play.appendChild(icon('play'));
+      r.fill.style.width = '0%';
+      r.cur.textContent = '0:00';
+      r.dur.textContent = '--:--';
+      setMusicControlsDisabled(true);
+      r.spectrum.classList.remove('on');
+      return;
+    }
+    r.content.hidden = true;
+    r.empty.hidden = false;
+    setMusicControlsDisabled(false);
+    if (S.stateFailed && !S.state) r.empty.textContent = 'Agent offline — start something on ' + hostName();
+    else r.empty.textContent = 'Nothing playing — start something on ' + hostName();
+    r.spectrum.classList.remove('on');
+    return;
+  }
+  r.empty.hidden = true;
+  r.content.hidden = false;
+  setMusicControlsDisabled(false);
+  r.title.textContent = media.title || 'Unknown title';
+  r.artist.textContent = media.artist || 'Unknown artist';
+  r.album.textContent = media.album || '';
+  clear(r.play);
+  r.play.appendChild(icon(media.playing ? 'pause' : 'play'));
+  r.play.setAttribute('aria-label', media.playing ? 'Pause' : 'Play');
+  if (S.state && S.state.audio) {
+    r.applyVolume(S.state.audio.volume, S.state.audio.muted);
+  }
+  tickProgress();
+}
+
+let musicSpectrumOn = false;
+
+async function pollSpectrum() {
+  const r = refs.music;
+  if (!r) return;
+  if (S.page !== 'music' || document.hidden) return;
+  if (!(S.media && S.media.playing)) {
+    if (musicSpectrumOn) {
+      musicSpectrumOn = false;
+      r.spectrum.classList.remove('on');
+    }
+    return;
+  }
+  try {
+    const d = await getJSON('/api/spectrum');
+    if (!d || !Array.isArray(d.b) || !d.b.length) {
+      if (musicSpectrumOn) {
+        musicSpectrumOn = false;
+        r.spectrum.classList.remove('on');
+      }
+      return;
+    }
+    const b = d.b;
+    const n = r.bars.length;
+    for (let i = 0; i < n; i++) {
+      const idx = Math.min(b.length - 1, Math.floor((i / n) * b.length));
+      let v = Number(b[idx]);
+      if (!isFinite(v)) v = 0;
+      v = Math.max(0, Math.min(1, v));
+      r.bars[i].style.height = Math.max(4, Math.round(v * 100)) + '%';
+    }
+    if (!musicSpectrumOn) {
+      musicSpectrumOn = true;
+      r.spectrum.classList.add('on');
+    }
+  } catch (e) { /* spectrum is optional */ }
+}
+
+/* ------------------------------------------------------------------ */
+/* progress tick                                                       */
+/* ------------------------------------------------------------------ */
+function currentPosMs() {
+  const m = S.media;
+  if (!m) return 0;
+  let pos = Number(S.mediaBasePos) || 0;
+  if (m.playing) pos += performance.now() - S.mediaBaseTime;
+  const dur = Number(m.durMs) || 0;
+  if (dur > 0) pos = Math.min(pos, dur);
+  return Math.max(0, pos);
+}
+
+function progressLabels() {
+  const m = S.media;
+  const dur = m && typeof m.durMs === 'number' && isFinite(m.durMs) && m.durMs > 0 ? m.durMs : 0;
+  if (!(dur > 0)) {
+    return { pos: 0, dur: 0, ratio: 0, curText: '0:00', durText: '--:--' };
+  }
+  const pos = Math.max(0, Math.min(currentPosMs(), dur));
+  return { pos, dur, ratio: pos / dur, curText: fmtClock(pos), durText: fmtClock(dur) };
+}
+
+function tickProgress() {
+  const m = S.media;
+  const info = progressLabels();
+  const ratio = info.ratio;
+  if (refs.homeNp && refs.homeNp.fill) {
+    refs.homeNp.fill.style.width = (ratio * 100) + '%';
+    if (m) {
+      refs.homeNp.cur.textContent = info.curText;
+      refs.homeNp.dur.textContent = info.durText;
+    }
+  }
+  if (refs.music && refs.music.fill && m) {
+    if (!refs.music.isSeeking || !refs.music.isSeeking()) {
+      refs.music.fill.style.width = (ratio * 100) + '%';
+      refs.music.cur.textContent = info.curText;
+    }
+    refs.music.dur.textContent = info.durText;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* state handling                                                      */
+/* ------------------------------------------------------------------ */
+function handleState(d) {
+  S.state = d;
+  S.stateFailed = false;
+  const hostBefore = S.host;
+  if (d.host) S.host = d.host;
+  if (d.mode) S.mode = d.mode;
+  if (S.host !== hostBefore) updateHostCopy(); else updateChip();
+  const media = d.media || null;
+  S.media = media;
+  if (media) {
+    S.mediaBasePos = Number(media.posMs) || 0;
+    S.mediaBaseTime = performance.now();
+  }
+  const artId = media ? (media.artId === undefined ? null : media.artId) : null;
+  if (artId !== S.artId) {
+    S.artId = artId;
+    loadArt(artId);
+  }
+  renderHomeNP();
+  renderHomeSys();
+  renderMusicState();
+  renderSystem();
+  if (S.page === 'system' && !document.hidden && d.pc) {
+    const gpu = d.pc.gpu || (Array.isArray(d.pc.gpus) ? d.pc.gpus[0] : null);
+    const ramPct = pctOf(d.pc.ramUsedGb, d.pc.ramTotalGb);
+    if (!S.history.length) S.historyStart = Date.now();
+    S.history.push({
+      cpu: typeof d.pc.cpu === 'number' ? d.pc.cpu : 0,
+      gpu: gpu && typeof gpu.util === 'number' ? gpu.util : 0,
+      ram: ramPct === null ? 0 : ramPct,
+    });
+    if (S.history.length > 60) S.history.shift();
+    drawHistory();
+  }
+  computeMood();
+}
+
+async function pollHealth() {
+  const hostBefore = S.host;
+  try {
+    const d = await getJSON('/api/health');
+    if (d && d.ok && (d.agent || d.mode === 'standalone')) {
+      S.mode = d.mode || 'agent';
+      if (typeof d.host === 'string' && d.host) S.host = d.host;
+      S.failures = 0;
+      S.online = true;
+    } else {
+      S.online = false;
+    }
+  } catch (e) {
+    S.online = false;
+  }
+  if (S.host !== hostBefore) updateHostCopy(); else updateChip();
+}
+
+function startHealthPoll() {
+  const tick = () => {
+    if (document.hidden) return;
+    pollHealth();
+  };
+  tick();
+  setInterval(tick, 10000);
+}
+
+async function pollState() {
+  try {
+    const d = await getJSON('/api/state');
+    if (!d || d.ok === false) throw new Error((d && d.error) || 'agent unreachable');
+    markSuccess();
+    handleState(d);
+  } catch (e) {
+    S.stateFailed = true;
+    markFailure();
+    if (!S.state) {
+      renderHomeNP();
+      renderHomeSys();
+      renderMusicState();
+      renderSystem();
+    }
+    computeMood();
+  }
+}
+
+async function pollWork() {
+  try {
+    const d = await getJSON('/api/work');
+    S.work = d;
+    if (d && d.ok === false) markFailure();
+    else markSuccess();
+  } catch (e) {
+    markFailure();
+    if (!S.work) S.work = { ok: false, sessions: [], hermes: null, error: 'unreachable' };
+  }
+  renderHomeFleet();
+  renderFleet();
+  computeMood();
+}
+
+async function pollTasks() {
+  try {
+    const d = await getJSON('/api/tasks');
+    if (d && typeof d === 'object') {
+      S.tasks = d;
+      renderFleet();
+    }
+  } catch (e) { /* keep last */ }
+}
+
+/* ------------------------------------------------------------------ */
+/* fleet page                                                          */
+/* ------------------------------------------------------------------ */
+function renderFleet() {
+  const grid = $('#fleet-grid');
+  if (!grid) return;
+  clear(grid);
+  const w = S.work;
+  if (!w || w.ok === false || !w.hermes) {
+    const card = h('article', 'card s12');
+    card.appendChild(h('div', 'muted', 'Hermes fleet unreachable'));
+    grid.appendChild(card);
+    return;
+  }
+
+  const hermesOffline = w.hermes.online === false;
+  const agents = Array.isArray(w.hermes.agents) ? w.hermes.agents : [];
+  if (hermesOffline) {
+    const note = h('article', 'card s12 fleet-offline');
+    note.appendChild(h('div', 'fleet-offline-msg', "Hermes isn't connected on this PC — install PhoneBox or Hermes Agent to see the fleet."));
+    grid.appendChild(note);
+  } else {
+    const agentGrid = h('div', 's12 fleet-agents');
+    agents.forEach((a) => {
+      const rawStatus = a.status || 'offline';
+      const status = rawStatus === 'online' ? 'idle' : rawStatus;
+      const card = h('article', 'card agent-card' + (status === 'busy' ? ' busy' : ''));
+      const head = h('div', 'agent-head');
+      head.appendChild(h('span', 'statusdot ' + rawStatus));
+      head.appendChild(h('span', 'agent-name', a.name || 'agent'));
+      head.appendChild(h('span', 'status-pill ' + status, rawStatus));
+      card.appendChild(head);
+      card.appendChild(h('div', 'agent-model' + (a.model ? '' : ' dim'), a.model || 'no model'));
+      const stats = h('div', 'agent-stats');
+      const add = (k, v, muted) => {
+        const cell = h('div');
+        cell.appendChild(h('span', null, k));
+        cell.appendChild(h('b', muted ? 'na' : null, v));
+        stats.appendChild(cell);
+      };
+      add('Tokens', compact(a.tokens));
+      add('Cost', typeof a.cost === 'number' ? '$' + a.cost.toFixed(2) : '—');
+      add('Sessions', typeof a.sessions === 'number' ? a.sessions.toLocaleString('en-US') : '—');
+      const hasActive = typeof a.lastActive === 'number' && isFinite(a.lastActive);
+      add('Last active', hasActive ? relTime(a.lastActive) : 'never active', !hasActive);
+      card.appendChild(stats);
+      agentGrid.appendChild(card);
+    });
+    if (agents.length) grid.appendChild(agentGrid);
+  }
+
+  // sessions
+  const sessCard = h('article', 'card s7');
+  sessCard.appendChild(h('div', 'label', 'Live sessions'));
+  const sessions = Array.isArray(w.sessions) ? w.sessions.slice() : [];
+  sessions.sort((a, b) => {
+    const ab = a && a.status === 'busy' ? 1 : 0;
+    const bb = b && b.status === 'busy' ? 1 : 0;
+    if (bb !== ab) return bb - ab;
+    return ((b && b.heartbeat) || 0) - ((a && a.heartbeat) || 0);
+  });
+  if (!sessions.length) {
+    sessCard.appendChild(h('div', 'dim small', 'No live sessions'));
+  } else {
+    const shown = sessions.slice(0, 12);
+    shown.forEach((s) => {
+      const row = h('div', 'list-row');
+      const main = h('div', 'main');
+      main.appendChild(h('div', 't1', s.project || s.name || s.id || 'session'));
+      const sub = [];
+      if (s.model) sub.push(s.model);
+      sub.push('active ' + relTime(s.heartbeat));
+      main.appendChild(h('div', 't2', sub.join(' · ')));
+      row.appendChild(main);
+      const right = h('div', 'right');
+      const chip = h('span', 'chip ' + (s.status === 'busy' ? 'busy' : 'idle'), s.status || 'idle');
+      right.appendChild(chip);
+      right.appendChild(h('div', 'small dim', compact(s.totalTokens) + ' tok'));
+      row.appendChild(right);
+      sessCard.appendChild(row);
+    });
+    if (sessions.length > shown.length) {
+      sessCard.appendChild(h('div', 'more-line', '+' + (sessions.length - shown.length) + ' more'));
+    }
+  }
+  grid.appendChild(sessCard);
+
+  // tasks
+  const taskCard = h('article', 'card s5');
+  taskCard.appendChild(h('div', 'label', 'Tasks'));
+  const tasks = S.tasks && Array.isArray(S.tasks.tasks) ? S.tasks.tasks : [];
+  if (!tasks.length) {
+    taskCard.appendChild(h('div', 'dim small', 'Board is clear'));
+  } else {
+    const groups = { running: [], ready: [], todo: [], blocked: [] };
+    tasks.forEach((t) => {
+      const st = t && t.status;
+      if (groups[st]) groups[st].push(t);
+      else groups.todo.push(t);
+    });
+    const order = ['running', 'ready', 'todo', 'blocked'];
+    order.forEach((g) => {
+      if (!groups[g].length) return;
+      taskCard.appendChild(h('div', 'task-group-title', g + ' · ' + groups[g].length));
+      groups[g].forEach((t) => {
+        const row = h('div', 'task-row');
+        row.appendChild(h('div', 'task-title', t.title || '(untitled)'));
+        const meta = h('div', 'task-meta');
+        if (t.assignee) meta.appendChild(h('span', 'chip assignee', t.assignee));
+        meta.appendChild(h('span', 'chip ' + g, g));
+        meta.appendChild(h('span', null, '· ' + relTime(t.created_at)));
+        row.appendChild(meta);
+        taskCard.appendChild(row);
+      });
+    });
+  }
+  grid.appendChild(taskCard);
+}
+
+/* ------------------------------------------------------------------ */
+/* system page                                                         */
+/* ------------------------------------------------------------------ */
+function kvRow(k) {
+  const row = h('div', 'kv');
+  row.appendChild(h('span', 'k', k));
+  const v = h('span', 'v', '—');
+  row.appendChild(v);
+  return { row, v };
+}
+
+function buildSystem() {
+  const grid = $('#system-grid');
+  if (!grid) return;
+  clear(grid);
+
+  const sysLegend = mkBarLegend();
+  sysLegend.classList.add('s12', 'sys-legend');
+  grid.appendChild(sysLegend);
+
+  // CPU
+  const cpuCard = h('article', 'card s4');
+  cpuCard.appendChild(h('div', 'label', 'CPU'));
+  const cpuPctWrap = h('div', 'big-pct');
+  const cpuPct = h('span', null, '—');
+  cpuPctWrap.appendChild(cpuPct);
+  cpuPctWrap.appendChild(h('small', null, '%'));
+  cpuCard.appendChild(cpuPctWrap);
+  const cpuBar = h('div', 'bar ok');
+  const cpuFill = h('i');
+  cpuBar.appendChild(cpuFill);
+  cpuCard.appendChild(cpuBar);
+  const cpuName = h('div', 'sub-name', '—');
+  cpuCard.appendChild(cpuName);
+  const cpuTemp = kvRow('Temp');
+  cpuCard.appendChild(cpuTemp.row);
+  grid.appendChild(cpuCard);
+
+  // GPU
+  const gpuCard = h('article', 'card s4');
+  gpuCard.appendChild(h('div', 'label', 'GPU'));
+  const gpuPctWrap = h('div', 'big-pct');
+  const gpuPct = h('span', null, '—');
+  gpuPctWrap.appendChild(gpuPct);
+  gpuPctWrap.appendChild(h('small', null, '%'));
+  gpuCard.appendChild(gpuPctWrap);
+  const gpuBar = h('div', 'bar ok');
+  const gpuFill = h('i');
+  gpuBar.appendChild(gpuFill);
+  gpuCard.appendChild(gpuBar);
+  const gpuName = h('div', 'sub-name', '—');
+  gpuCard.appendChild(gpuName);
+  const gpuTemp = kvRow('Temp');
+  const gpuPower = kvRow('Power');
+  const gpuVram = kvRow('VRAM');
+  const gpuFan = kvRow('Fan');
+  const gpuKv = h('div', 'kv-grid');
+  gpuKv.appendChild(gpuTemp.row);
+  gpuKv.appendChild(gpuPower.row);
+  gpuKv.appendChild(gpuVram.row);
+  gpuKv.appendChild(gpuFan.row);
+  gpuCard.appendChild(gpuKv);
+  grid.appendChild(gpuCard);
+
+  // RAM
+  const ramCard = h('article', 'card s4');
+  ramCard.appendChild(h('div', 'label', 'RAM'));
+  const ramPctWrap = h('div', 'big-pct');
+  const ramPct = h('span', null, '—');
+  ramPctWrap.appendChild(ramPct);
+  ramPctWrap.appendChild(h('small', null, '%'));
+  ramCard.appendChild(ramPctWrap);
+  const ramBar = h('div', 'bar ok');
+  const ramFill = h('i');
+  ramBar.appendChild(ramFill);
+  ramCard.appendChild(ramBar);
+  const ramUsed = kvRow('Used');
+  ramCard.appendChild(ramUsed.row);
+  grid.appendChild(ramCard);
+
+  // Disks
+  const disksCard = h('article', 'card s4');
+  disksCard.appendChild(h('div', 'label', 'Disks'));
+  const disksBox = h('div');
+  disksCard.appendChild(disksBox);
+  grid.appendChild(disksCard);
+
+  // Network
+  const netCard = h('article', 'card s4');
+  netCard.appendChild(h('div', 'label', 'Network'));
+  const netDown = kvRow('Down');
+  const netUp = kvRow('Up');
+  const netPing = kvRow('Ping');
+  netCard.appendChild(netDown.row);
+  netCard.appendChild(netUp.row);
+  netCard.appendChild(netPing.row);
+  grid.appendChild(netCard);
+
+  // Uptime
+  const upCard = h('article', 'card s4');
+  upCard.appendChild(h('div', 'label', 'Uptime'));
+  const upVal = h('div', 'uptime-val', '—');
+  upCard.appendChild(upVal);
+  const upSince = kvRow('Since');
+  upCard.appendChild(upSince.row);
+  grid.appendChild(upCard);
+
+  // History chart
+  const histCard = h('article', 'card s12');
+  histCard.appendChild(h('div', 'label', 'History · last 60 s'));
+  const chartWrap = h('div', 'chart-wrap');
+  const canvas = document.createElement('canvas');
+  chartWrap.appendChild(canvas);
+  histCard.appendChild(chartWrap);
+  const legend = h('div', 'legend');
+  const mkLegend = (cls, text) => {
+    const sp = h('span');
+    sp.appendChild(h('i', cls));
+    sp.appendChild(document.createTextNode(text));
+    return sp;
+  };
+  legend.appendChild(mkLegend('cpu', 'CPU'));
+  legend.appendChild(mkLegend('gpu', 'GPU'));
+  legend.appendChild(mkLegend('ram', 'RAM'));
+  histCard.appendChild(legend);
+  grid.appendChild(histCard);
+
+  refs.sys = {
+    cpuPct, cpuFill, cpuBar, cpuName, cpuTemp,
+    gpuPct, gpuFill, gpuBar, gpuName, gpuTemp, gpuPower, gpuVram, gpuFan,
+    ramPct, ramFill, ramBar, ramUsed,
+    disksBox, netDown, netUp, netPing, upVal, upSince,
+    canvas,
+  };
+  renderSystem();
+  drawHistory();
+}
+
+function renderSystem() {
+  const r = refs.sys;
+  if (!r) return;
+  const st = S.state;
+  const pc = st && st.pc ? st.pc : null;
+  if (!pc) {
+    r.cpuPct.textContent = '—'; r.cpuFill.style.width = '0%'; r.cpuBar.className = 'bar ok';
+    r.cpuName.textContent = S.stateFailed ? 'Agent offline' : 'Waiting for agent…';
+    r.cpuTemp.v.textContent = '—';
+    r.gpuPct.textContent = '—'; r.gpuFill.style.width = '0%'; r.gpuBar.className = 'bar ok';
+    r.gpuName.textContent = '—';
+    r.gpuTemp.v.textContent = '—'; r.gpuPower.v.textContent = '—';
+    r.gpuVram.v.textContent = '—'; r.gpuFan.v.textContent = '—';
+    r.ramPct.textContent = '—'; r.ramFill.style.width = '0%'; r.ramBar.className = 'bar ok';
+    r.ramUsed.v.textContent = '—';
+    clear(r.disksBox);
+    r.disksBox.appendChild(h('div', 'dim small', S.stateFailed ? 'Agent offline' : 'Waiting for agent…'));
+    r.netDown.v.textContent = '—';
+    r.netUp.v.textContent = '—';
+    r.netPing.v.textContent = '—';
+    r.upVal.textContent = '—';
+    r.upSince.v.textContent = '—';
+    return;
+  }
+
+  // CPU
+  const cpu = typeof pc.cpu === 'number' ? pc.cpu : null;
+  const cpuPct = cpu === null ? null : Math.max(0, Math.min(100, cpu));
+  r.cpuPct.textContent = cpu === null ? '—' : String(Math.round(cpu));
+  r.cpuFill.style.width = cpuPct === null ? '0%' : cpuPct + '%';
+  r.cpuBar.className = 'bar ' + pctClass(cpuPct);
+  r.cpuName.textContent = pc.cpuName || 'CPU';
+  r.cpuTemp.v.textContent = typeof pc.cpuTemp === 'number' ? Math.round(pc.cpuTemp) + ' °C' : '—';
+
+  // GPU
+  const gpu = pc.gpu || (Array.isArray(pc.gpus) ? pc.gpus[0] : null);
+  if (gpu) {
+    const util = typeof gpu.util === 'number' ? gpu.util : null;
+    const utilPct = util === null ? null : Math.max(0, Math.min(100, util));
+    r.gpuPct.textContent = util === null ? '—' : String(Math.round(util));
+    r.gpuFill.style.width = utilPct === null ? '0%' : utilPct + '%';
+    r.gpuBar.className = 'bar ' + pctClass(utilPct);
+    r.gpuName.textContent = gpu.name || 'GPU';
+    r.gpuTemp.v.textContent = typeof gpu.temp === 'number' ? Math.round(gpu.temp) + ' °C' : '—';
+    r.gpuPower.v.textContent = (typeof gpu.power === 'number' ? Math.round(gpu.power) : '—') + ' / ' + (typeof gpu.powerLimit === 'number' ? Math.round(gpu.powerLimit) : '—') + ' W';
+    r.gpuVram.v.textContent = (typeof gpu.vramUsed === 'number' ? gpu.vramUsed.toFixed(1) : '—') + ' / ' + (typeof gpu.vramTotal === 'number' ? gpu.vramTotal.toFixed(1) : '—') + ' GB';
+    r.gpuFan.v.textContent = typeof gpu.fan === 'number' ? Math.round(gpu.fan) + '%' : '—';
+  } else {
+    r.gpuPct.textContent = '—'; r.gpuFill.style.width = '0%'; r.gpuBar.className = 'bar ok';
+    r.gpuName.textContent = 'No GPU data';
+    r.gpuTemp.v.textContent = '—'; r.gpuPower.v.textContent = '—';
+    r.gpuVram.v.textContent = '—'; r.gpuFan.v.textContent = '—';
+  }
+
+  // RAM
+  const ramPct = pctOf(pc.ramUsedGb, pc.ramTotalGb);
+  r.ramPct.textContent = ramPct === null ? '—' : String(Math.round(ramPct));
+  r.ramFill.style.width = ramPct === null ? '0%' : ramPct + '%';
+  r.ramBar.className = 'bar ' + pctClass(ramPct);
+  r.ramUsed.v.textContent = (typeof pc.ramUsedGb === 'number' ? pc.ramUsedGb.toFixed(1) : '—') + ' / ' + (typeof pc.ramTotalGb === 'number' ? pc.ramTotalGb.toFixed(1) : '—') + ' GB';
+
+  // Disks
+  clear(r.disksBox);
+  const disks = Array.isArray(pc.disks) ? pc.disks : [];
+  if (!disks.length) {
+    r.disksBox.appendChild(h('div', 'dim small', 'No disk data'));
+  } else {
+    disks.forEach((d) => {
+      const pct = pctOf(d.usedGb, d.totalGb);
+      const wrap = h('div', 'disk-row');
+      const top = h('div', 'disk-top');
+      top.appendChild(h('span', 'dn', d.name || '?'));
+      top.appendChild(h('span', null,
+        (typeof d.usedGb === 'number' ? Math.round(d.usedGb) : '—') + ' / ' +
+        (typeof d.totalGb === 'number' ? Math.round(d.totalGb) : '—') + ' GB · ' +
+        (pct === null ? '—' : Math.round(pct) + '%')));
+      wrap.appendChild(top);
+      const bar = h('div', 'bar ' + pctClass(pct));
+      const fill = h('i');
+      fill.style.width = pct === null ? '0%' : pct + '%';
+      bar.appendChild(fill);
+      wrap.appendChild(bar);
+      r.disksBox.appendChild(wrap);
+    });
+  }
+
+  // Network
+  r.netDown.v.textContent = fmtBytesRate(pc.netDownBps);
+  r.netUp.v.textContent = fmtBytesRate(pc.netUpBps);
+  const ping = st.ping && typeof st.ping.ms === 'number' ? st.ping.ms : null;
+  r.netPing.v.textContent = ping === null ? '—' : Math.round(ping) + ' ms';
+
+  // Uptime
+  r.upVal.textContent = fmtUptime(pc.uptimeSec);
+  if (typeof pc.uptimeSec === 'number' && isFinite(pc.uptimeSec)) {
+    const boot = new Date(Date.now() - Math.max(0, pc.uptimeSec) * 1000);
+    r.upSince.v.textContent = boot.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  } else {
+    r.upSince.v.textContent = '—';
+  }
+}
+
+function drawHistory() {
+  const r = refs.sys;
+  if (!r || !r.canvas) return;
+  const canvas = r.canvas;
+  const rect = canvas.getBoundingClientRect();
+  if (rect.width < 10 || rect.height < 10) return;
+  const dpr = window.devicePixelRatio || 1;
+  const pw = Math.round(rect.width * dpr);
+  const ph = Math.round(rect.height * dpr);
+  if (canvas.width !== pw) canvas.width = pw;
+  if (canvas.height !== ph) canvas.height = ph;
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const w = rect.width;
+  const h = rect.height;
+  ctx.clearRect(0, 0, w, h);
+
+  const padL = 36;
+  const padR = 6;
+  const padT = 8;
+  const padB = 6;
+  const plotW = Math.max(10, w - padL - padR);
+  const plotH = Math.max(10, h - padT - padB);
+  const yFor = (v) => padT + (1 - v / 100) * plotH;
+
+  // gridlines at 0 / 25 / 50 / 75 / 100 with y-axis labels
+  [0, 25, 50, 75, 100].forEach((v) => {
+    const y = Math.round(yFor(v)) + 0.5;
+    ctx.strokeStyle = v === 50 ? 'rgba(255,226,200,.22)' : 'rgba(255,226,200,.13)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(padL, y);
+    ctx.lineTo(w - padR, y);
+    ctx.stroke();
+  });
+  ctx.fillStyle = 'var(--muted)';
+  ctx.font = '600 12px ui-rounded, "Segoe UI", Roboto, system-ui, sans-serif';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('100', 0, yFor(100));
+  ctx.fillText('50', 0, yFor(50));
+  ctx.fillText('0%', 0, yFor(0));
+
+  const data = S.history;
+  if (data.length < 4) {
+    const secs = Math.max(0, Math.floor((Date.now() - (S.historyStart || Date.now())) / 1000));
+    ctx.fillStyle = 'var(--ink)';
+    ctx.font = '600 13px ui-rounded, "Segoe UI", Roboto, system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('collecting… ' + secs + 's', padL + plotW / 2, padT + plotH / 2);
+    return;
+  }
+  const maxPoints = 60;
+  const stepX = data.length > 1 ? plotW / (maxPoints - 1) : 0;
+  const startX = padL + plotW - stepX * (data.length - 1);
+  const series = [
+    { key: 'cpu', color: 'var(--teal)' },
+    { key: 'gpu', color: '#ff9b7e' },
+    { key: 'ram', color: 'var(--amber)' },
+  ];
+  series.forEach((s) => {
+    ctx.strokeStyle = s.color;
+    ctx.lineWidth = 2;
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    data.forEach((pt, i) => {
+      const x = startX + i * stepX;
+      const v = Math.max(0, Math.min(100, Number(pt[s.key]) || 0));
+      const y = yFor(v);
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+  });
+}
+
+/* ------------------------------------------------------------------ */
+/* calendar page                                                       */
+/* ------------------------------------------------------------------ */
+function calEventsMap() {
+  const map = {};
+  const cal = S.calendar;
+  if (!cal) return map;
+  const add = (ev) => {
+    if (!ev || typeof ev.date !== 'string' || typeof ev.title !== 'string') return;
+    if (!map[ev.date]) map[ev.date] = [];
+    map[ev.date].push({ date: ev.date, title: ev.title, time: typeof ev.time === 'string' ? ev.time : null, local: ev.__local === true });
+  };
+  (Array.isArray(cal.local) ? cal.local : []).forEach((ev) => {
+    if (ev && typeof ev.date === 'string' && typeof ev.title === 'string') {
+      add({ date: ev.date, title: ev.title, time: ev.time, __local: true });
+    }
+  });
+  (Array.isArray(cal.agent) ? cal.agent : []).forEach((ev) => {
+    if (ev && typeof ev.date === 'string' && typeof ev.title === 'string') add(ev);
+  });
+  return map;
+}
+
+function fmtEventDate(dateStr) {
+  const d = new Date(dateStr + 'T12:00:00');
+  if (isNaN(d.getTime())) return dateStr;
+  return d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+}
+
+function renderCalendar() {
+  const titleEl = $('#cal-title');
+  const weekEl = $('#cal-weekdays');
+  const gridEl = $('#cal-grid');
+  const upEl = $('#cal-upcoming');
+  if (!gridEl) return;
+  if (!S.calView) {
+    const now = new Date();
+    S.calView = { y: now.getFullYear(), m: now.getMonth() };
+  }
+  const { y, m } = S.calView;
+
+  if (titleEl) {
+    titleEl.textContent = new Date(y, m, 1).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+  }
+  clear(weekEl);
+  ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].forEach((d) => weekEl.appendChild(h('div', null, d)));
+
+  const evMap = calEventsMap();
+  const today = new Date();
+  const todayKey = dateKey(today);
+  const first = new Date(y, m, 1);
+  const offset = (first.getDay() + 6) % 7;
+  const start = new Date(y, m, 1 - offset);
+
+  clear(gridEl);
+  const daysInMonth = new Date(y, m + 1, 0).getDate();
+  const cellCount = Math.ceil((offset + daysInMonth) / 7) * 7;
+  for (let i = 0; i < cellCount; i++) {
+    const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
+    const key = dateKey(d);
+    const cell = h('div', 'cal-cell');
+    if (d.getMonth() !== m) cell.classList.add('other');
+    if (key === todayKey) cell.classList.add('today');
+    const num = h('div', 'cal-num', d.getDate());
+    cell.appendChild(num);
+    const evs = evMap[key] || [];
+    if (evs.length) {
+      const ev = h('div', 'cal-ev', evs[0].title);
+      cell.appendChild(ev);
+      if (evs.length > 1) {
+        cell.appendChild(h('div', 'dim', '+' + (evs.length - 1)));
+      }
+    }
+    cell.title = evs.map((e) => e.title + (e.time ? ' ' + e.time : '')).join(' | ');
+    gridEl.appendChild(cell);
+  }
+
+  // Upcoming (local events >= today, sorted, next 5)
+  clear(upEl);
+  const local = S.calendar && Array.isArray(S.calendar.local) ? S.calendar.local : [];
+  const upcoming = local
+    .filter((e) => e && typeof e.date === 'string' && typeof e.title === 'string' && e.date >= todayKey)
+    .slice()
+    .sort((a, b) => {
+      if (a.date !== b.date) return a.date < b.date ? -1 : 1;
+      const at = a.time || '';
+      const bt = b.time || '';
+      if (at === bt) return 0;
+      if (!at) return -1;
+      if (!bt) return 1;
+      return at < bt ? -1 : 1;
+    })
+    .slice(0, 5);
+  if (!upcoming.length) {
+    upEl.appendChild(h('div', 'dim small', 'No events yet. Add some in events.json.'));
+  } else {
+    upcoming.forEach((ev) => {
+      const row = h('div', 'up-row');
+      const dateLine = fmtEventDate(ev.date) + (ev.time ? ' · ' + ev.time : '');
+      row.appendChild(h('div', 'up-date', dateLine));
+      row.appendChild(h('div', 'up-title', ev.title));
+      upEl.appendChild(row);
+    });
+  }
+}
+
+async function pollCalendar() {
+  try {
+    const d = await getJSON('/api/calendar');
+    if (d && typeof d === 'object') {
+      S.calendar = d;
+      renderCalendar();
+    }
+  } catch (e) { /* keep last */ }
+}
+
+/* ------------------------------------------------------------------ */
+/* hermes tab: chat + dashboard launcher + sessions + cron             */
+/* ------------------------------------------------------------------ */
+const CHAT_PIN_KEY = 'inkwell.chat.pin';
+const CHAT_LOG_KEY = 'inkwell.chat.log';
+let chatPinDigits = '';
+let chatPinSubmitting = false;
+
+function getStoredChatPin() {
+  try { return localStorage.getItem(CHAT_PIN_KEY) || ''; } catch (e) { return ''; }
+}
+
+function fmtHM(t) {
+  const d = new Date(typeof t === 'number' && isFinite(t) ? t : Date.now());
+  return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+}
+
+function scrollChatBottom() {
+  const log = $('#chat-log');
+  if (log) log.scrollTop = log.scrollHeight;
+}
+
+function addBubble(role, text, t, animate) {
+  const log = $('#chat-log');
+  if (!log) return null;
+  const bubble = h('div', 'bubble ' + (role === 'user' ? 'user' : 'hermes') + (animate === false ? ' no-anim' : ''));
+  const body = h('div', 'bubble-text', text);
+  const time = h('div', 'bubble-time', fmtHM(t));
+  bubble.appendChild(body);
+  bubble.appendChild(time);
+  log.appendChild(bubble);
+  scrollChatBottom();
+  return bubble;
+}
+
+function chatDisabled() {
+  return !!(S.chat && S.chat.status && S.chat.status.enabled === false);
+}
+
+function applyChatAvailability() {
+  const disabled = chatDisabled();
+  const card = $('#chat-card');
+  if (card) card.classList.toggle('chat-disabled', disabled);
+  const input = $('#chat-input');
+  const send = $('#chat-send');
+  const chips = $('#chat-chips');
+  const inputRow = document.querySelector('.chat-input-row');
+  const emptyP = document.querySelector('#chat-empty p');
+  if (disabled) {
+    if (input) { input.disabled = true; input.placeholder = 'Hermes Agent not installed'; }
+    if (send) send.disabled = true;
+    if (chips) chips.hidden = true;
+    if (inputRow) inputRow.hidden = true;
+    if (emptyP) {
+      emptyP.textContent = S.chat.status.reason === 'hermes-not-found'
+        ? 'Hermes chat needs Hermes Agent installed on this PC'
+        : 'Hermes chat is disabled';
+    }
+    hidePinOverlay();
+  } else {
+    if (input) input.disabled = false;
+    if (chips) chips.hidden = false;
+    if (inputRow) inputRow.hidden = false;
+    if (emptyP) emptyP.textContent = 'Ask Hermes anything — it runs on ' + hostName() + ' as the default profile.';
+  }
+  return disabled;
+}
+
+function updateChatEmpty() {
+  const empty = $('#chat-empty');
+  const log = $('#chat-log');
+  if (!empty || !log) return;
+  if (chatDisabled()) {
+    empty.hidden = false;
+    return;
+  }
+  const hasBubbles = !!log.querySelector('.bubble');
+  empty.hidden = hasBubbles || S.chat.busy;
+}
+
+function saveChatLog() {
+  try {
+    localStorage.setItem(CHAT_LOG_KEY, JSON.stringify(S.chat.log.slice(-40)));
+  } catch (e) { /* storage unavailable */ }
+}
+
+function pushChatLog(role, text, t) {
+  S.chat.log.push({ role: role === 'user' ? 'user' : 'hermes', text: String(text), t: t });
+  while (S.chat.log.length > 40) {
+    S.chat.log.shift();
+    const log = $('#chat-log');
+    const oldest = log && log.querySelector('.bubble:not(.thinking)');
+    if (oldest) oldest.remove();
+  }
+  saveChatLog();
+  updateChatEmpty();
+}
+
+function appendChatMessage(role, text, t, animate) {
+  const ts = typeof t === 'number' ? t : Date.now();
+  addBubble(role, String(text), ts, animate !== false);
+  pushChatLog(role, String(text), ts);
+}
+
+function loadChatLog() {
+  let entries = [];
+  try {
+    const raw = localStorage.getItem(CHAT_LOG_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        entries = parsed.filter((m) => m && (m.role === 'user' || m.role === 'hermes') && typeof m.text === 'string' && typeof m.t === 'number');
+      }
+    }
+  } catch (e) { entries = []; }
+  entries = entries.slice(-40);
+  const log = $('#chat-log');
+  if (!log) return;
+  Array.from(log.querySelectorAll('.bubble')).forEach((el) => el.remove());
+  S.chat.log = [];
+  entries.forEach((m) => addBubble(m.role, m.text, m.t, false));
+  S.chat.log = entries;
+  updateChatEmpty();
+}
+
+function startThinking() {
+  stopThinking();
+  const log = $('#chat-log');
+  if (!log) return;
+  const bubble = h('div', 'bubble hermes thinking');
+  const dots = h('span', 'thinking-dots');
+  dots.appendChild(h('i'));
+  dots.appendChild(h('i'));
+  dots.appendChild(h('i'));
+  const sec = h('span', 'thinking-sec', '0s');
+  bubble.appendChild(dots);
+  bubble.appendChild(sec);
+  log.appendChild(bubble);
+  scrollChatBottom();
+  S.chat.thinkingEl = bubble;
+  updateChatEmpty();
+  S.chat.thinkingStart = Date.now();
+  S.chat.thinkingTimer = setInterval(() => {
+    const el = S.chat.thinkingEl;
+    if (!el) return;
+    const s = Math.max(0, Math.floor((Date.now() - S.chat.thinkingStart) / 1000));
+    const secEl = el.querySelector('.thinking-sec');
+    if (secEl) secEl.textContent = s + 's';
+  }, 1000);
+}
+
+function stopThinking() {
+  if (S.chat.thinkingTimer) {
+    clearInterval(S.chat.thinkingTimer);
+    S.chat.thinkingTimer = null;
+  }
+  if (S.chat.thinkingEl) {
+    try { S.chat.thinkingEl.remove(); } catch (e) { /* ignore */ }
+    S.chat.thinkingEl = null;
+  }
+  updateChatEmpty();
+}
+
+function updateChatChrome() {
+  const disabled = applyChatAvailability();
+  const status = $('#chat-status');
+  if (status) {
+    if (disabled) {
+      status.dataset.state = 'off';
+      status.textContent = S.chat.status.reason === 'hermes-not-found' ? 'not installed' : 'disabled';
+    } else if (S.chat.busy) {
+      status.dataset.state = 'thinking';
+      status.textContent = 'thinking…';
+    } else {
+      status.dataset.state = 'ready';
+      status.textContent = 'ready';
+    }
+  }
+  const input = $('#chat-input');
+  const send = $('#chat-send');
+  if (input && !disabled) input.placeholder = S.chat.busy ? 'Hermes is thinking…' : 'Ask Hermes anything…';
+  if (send && input) send.disabled = disabled || S.chat.busy || !input.value.trim();
+  const sub = $('#chat-sub');
+  if (sub) {
+    const profile = (CFG.chat && CFG.chat.profile) || 'default';
+    const session = (S.chat.status && S.chat.status.session) || (CFG.chat && CFG.chat.session) || 'inkwell-tablet';
+    sub.textContent = 'profile ' + profile + ' · session ' + session;
+  }
+  renderDashboardUrl();
+}
+
+function renderDashboardUrl() {
+  const url = S.chat.dashboardUrl || CFG.dashboardUrl || '';
+  const card = $('#dash-card');
+  const el = $('#dash-url');
+  if (card) card.hidden = !url;
+  if (!el) return;
+  if (!url) {
+    el.textContent = '';
+    el.title = '';
+    return;
+  }
+  let shown = url;
+  try { shown = new URL(url).host || url; } catch (e) { shown = url; }
+  el.textContent = shown;
+  el.title = url;
+}
+
+function autoGrowChatInput() {
+  const input = $('#chat-input');
+  if (!input) return;
+  input.style.height = 'auto';
+  let line = 22;
+  let pad = 24;
+  try {
+    const cs = getComputedStyle(input);
+    const lh = parseFloat(cs.lineHeight);
+    if (isFinite(lh) && lh > 0) line = lh;
+    pad = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0);
+  } catch (e) { /* ignore */ }
+  const maxH = Math.round(line * 4 + pad);
+  const next = Math.min(input.scrollHeight, maxH);
+  input.style.height = Math.max(Math.round(line + pad), next) + 'px';
+  input.style.overflowY = input.scrollHeight > maxH ? 'auto' : 'hidden';
+}
+
+function setChatBusy(busy) {
+  S.chat.busy = !!busy;
+  updateChatChrome();
+  computeMood();
+}
+
+function renderPinDots() {
+  const dots = document.querySelectorAll('#pin-dots span');
+  dots.forEach((d, i) => d.classList.toggle('filled', i < chatPinDigits.length));
+}
+
+function openPinOverlay() {
+  if (chatDisabled()) return;
+  const ov = $('#pin-overlay');
+  if (!ov) return;
+  chatPinDigits = '';
+  chatPinSubmitting = false;
+  renderPinDots();
+  const err = $('#pin-error');
+  if (err) err.textContent = '';
+  ov.hidden = false;
+}
+
+function hidePinOverlay() {
+  const ov = $('#pin-overlay');
+  if (!ov) return;
+  ov.hidden = true;
+}
+
+function shakePinSheet() {
+  const sheet = $('#pin-sheet');
+  if (!sheet) return;
+  sheet.classList.remove('shake');
+  // force reflow so the animation can restart
+  void sheet.offsetWidth;
+  sheet.classList.add('shake');
+}
+
+async function submitPin() {
+  if (chatPinSubmitting) return;
+  const pin = chatPinDigits;
+  const err = $('#pin-error');
+  chatPinSubmitting = true;
+  let res = null;
+  let data = null;
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 6000);
+  try {
+    res = await fetch('/api/chat/pin', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pin: pin }),
+      cache: 'no-store',
+      signal: ctrl.signal,
+    });
+    try { data = await res.json(); } catch (e) { data = null; }
+  } catch (e) {
+    chatPinSubmitting = false;
+    chatPinDigits = '';
+    renderPinDots();
+    if (err) err.textContent = "Couldn't reach the Inkwell server.";
+    return;
+  } finally {
+    clearTimeout(timer);
+  }
+  if (res && res.ok && data && data.ok) {
+    try { localStorage.setItem(CHAT_PIN_KEY, pin); } catch (e) { /* ignore */ }
+    chatPinSubmitting = false;
+    if (err) err.textContent = '';
+    renderPinDots();
+    hidePinOverlay();
+    return;
+  }
+  chatPinSubmitting = false;
+  chatPinDigits = '';
+  renderPinDots();
+  if (err) err.textContent = 'Wrong PIN';
+  shakePinSheet();
+}
+
+function handlePinKey(key) {
+  if (chatPinSubmitting) return;
+  const err = $('#pin-error');
+  if (key === 'clear') {
+    chatPinDigits = '';
+    if (err) err.textContent = '';
+    renderPinDots();
+    return;
+  }
+  if (key === 'back') {
+    chatPinDigits = chatPinDigits.slice(0, -1);
+    renderPinDots();
+    return;
+  }
+  if (!/^[0-9]$/.test(key)) return;
+  if (chatPinDigits.length >= 6) return;
+  chatPinDigits += key;
+  if (err) err.textContent = '';
+  renderPinDots();
+  if (chatPinDigits.length === 6) submitPin();
+}
+
+function chatErrorText(status, err) {
+  if (status === 401 || err === 'pin') return 'PIN required.';
+  if (status === 429 || err === 'locked') return 'Too many tries — wait a minute.';
+  if (status === 409 || err === 'busy') return 'Still answering, one sec…';
+  if (status === 504 || err === 'timeout') return 'Timed out after 240 s — try again.';
+  if (err === 'too_long') return 'Message is too long.';
+  if (err === 'empty') return 'Message is empty.';
+  return "Hermes couldn't answer right now.";
+}
+
+async function sendChat(textOverride) {
+  if (S.chat.busy || chatDisabled()) return;
+  const input = $('#chat-input');
+  const text = String((textOverride !== undefined ? textOverride : (input ? input.value : '')) || '').trim();
+  if (!text) return;
+  const pin = getStoredChatPin();
+  if (!pin) {
+    openPinOverlay();
+    return;
+  }
+  if (textOverride === undefined && input) input.value = '';
+  if (input) { autoGrowChatInput(); updateChatChrome(); }
+
+  appendChatMessage('user', text, Date.now(), true);
+  startThinking();
+  setChatBusy(true);
+
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 250000);
+  let res = null;
+  let data = null;
+  try {
+    res = await fetch('/api/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message: text, pin: pin }),
+      cache: 'no-store',
+      signal: ctrl.signal,
+    });
+    try { data = await res.json(); } catch (e) { data = null; }
+  } catch (e) {
+    clearTimeout(timer);
+    stopThinking();
+    const msg = (e && e.name === 'AbortError')
+      ? 'Timed out after 240 s — try again.'
+      : "Couldn't reach the Inkwell server.";
+    appendChatMessage('hermes', msg, Date.now(), true);
+    setChatBusy(false);
+    return;
+  }
+  clearTimeout(timer);
+  stopThinking();
+
+  if (res && res.status === 200 && data && data.ok) {
+    const reply = String(data.reply == null ? '' : data.reply) || '(no reply)';
+    appendChatMessage('hermes', reply, Date.now(), true);
+  } else {
+    const err = data && data.error;
+    appendChatMessage('hermes', chatErrorText(res ? res.status : 0, err), Date.now(), true);
+    if ((res && res.status === 401) || err === 'pin') {
+      try { localStorage.removeItem(CHAT_PIN_KEY); } catch (e) { /* ignore */ }
+      openPinOverlay();
+    }
+  }
+  setChatBusy(false);
+  updateChatChrome();
+}
+
+function initChat() {
+  updateHostCopy();
+  const input = $('#chat-input');
+  const send = $('#chat-send');
+  const clearBtn = $('#chat-clear');
+  const pad = $('#pin-pad');
+  const openDash = $('#open-dash');
+
+  if (input) {
+    input.addEventListener('input', () => { autoGrowChatInput(); updateChatChrome(); });
+    input.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing) {
+        ev.preventDefault();
+        if (!S.chat.busy) sendChat();
+      }
+    });
+  }
+  if (send) {
+    send.addEventListener('click', () => { if (!S.chat.busy) sendChat(); });
+  }
+  const chips = document.querySelectorAll('#chat-chips .chip-btn');
+  chips.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (!S.chat.busy) sendChat(btn.textContent || '');
+    });
+  });
+  if (clearBtn) {
+    clearBtn.addEventListener('click', () => {
+      S.chat.log = [];
+      const log = $('#chat-log');
+      if (log) {
+        Array.from(log.querySelectorAll('.bubble:not(.thinking)')).forEach((el) => el.remove());
+      }
+      try { localStorage.removeItem(CHAT_LOG_KEY); } catch (e) { /* ignore */ }
+      updateChatEmpty();
+    });
+  }
+  if (pad) {
+    pad.addEventListener('click', (ev) => {
+      const btn = ev.target && ev.target.closest ? ev.target.closest('button[data-key]') : null;
+      if (!btn) return;
+      handlePinKey(btn.dataset.key || '');
+    });
+  }
+  if (openDash) {
+    openDash.addEventListener('click', () => {
+      const url = S.chat.dashboardUrl || CFG.dashboardUrl || '';
+      if (url) window.open(url, '_blank', 'noopener');
+    });
+  }
+  loadChatLog();
+  autoGrowChatInput();
+  updateChatChrome();
+}
+
+async function pollChatStatus() {
+  try {
+    const d = await getJSON('/api/chat/status');
+    if (d && typeof d === 'object') {
+      S.chat.status = d;
+      if (typeof d.dashboardUrl === 'string') S.chat.dashboardUrl = d.dashboardUrl;
+      updateChatChrome();
+      if (d.enabled === false) {
+        hidePinOverlay();
+      } else if (d.needsPin && !getStoredChatPin()) openPinOverlay();
+      else if (!d.needsPin) hidePinOverlay();
+    }
+  } catch (e) {
+    updateChatChrome();
+  }
+}
+
+function renderSessions(d) {
+  const root = $('#hermes-sessions');
+  if (!root) return;
+  clear(root);
+  if (!d || d.ok === false) {
+    root.appendChild(h('div', 'dim small', 'unavailable'));
+    return;
+  }
+  const sessions = Array.isArray(d.sessions) ? d.sessions : [];
+  if (!sessions.length) {
+    root.appendChild(h('div', 'dim small', 'No sessions yet.'));
+    return;
+  }
+  const shown = sessions.slice(0, 5);
+  shown.forEach((s) => {
+    if (!s || typeof s !== 'object') return;
+    const row = h('div', 'sess-row');
+    const title = h('div', 'sess-title', s.title || '(untitled)');
+    title.title = s.title || '(untitled)';
+    row.appendChild(title);
+    const meta = h('div', 'sess-meta');
+    const src = typeof s.source === 'string' && s.source ? s.source : 'local';
+    meta.appendChild(h('span', 'chip ' + src, src));
+    const count = typeof s.message_count === 'number' ? s.message_count : 0;
+    meta.appendChild(h('span', null, count + ' msgs'));
+    meta.appendChild(h('span', null, relTime(s.last_activity_at)));
+    row.appendChild(meta);
+    root.appendChild(row);
+  });
+  if (sessions.length > shown.length) {
+    root.appendChild(h('div', 'sess-more', 'showing ' + shown.length + ' of ' + sessions.length));
+  }
+}
+
+async function pollSessions() {
+  try {
+    const d = await getJSON('/api/hermes/sessions');
+    renderSessions(d);
+  } catch (e) {
+    renderSessions({ ok: false });
+  }
+}
+
+function renderCron(d) {
+  const root = $('#hermes-cron');
+  if (!root) return;
+  clear(root);
+  if (!d || d.ok === false) {
+    root.appendChild(h('div', 'dim small', 'unavailable'));
+    return;
+  }
+  const jobs = Array.isArray(d.jobs) ? d.jobs : [];
+  if (!jobs.length) {
+    root.appendChild(h('div', 'dim small', 'No cron jobs.'));
+    return;
+  }
+  jobs.forEach((j) => {
+    if (!j || typeof j !== 'object') return;
+    const row = h('div', 'cron-row');
+    row.appendChild(h('span', 'cron-dot ' + (j.enabled ? 'on' : 'off')));
+    const main = h('div', 'cron-main');
+    main.appendChild(h('div', 'cron-name', j.name || '(unnamed)'));
+    main.appendChild(h('div', 'cron-sched small dim', j.schedule || '—'));
+    row.appendChild(main);
+    const st = j.last_status == null ? '' : String(j.last_status);
+    row.appendChild(h('span', 'cron-status ' + (st === 'ok' ? 'ok' : 'other'), st || '—'));
+    root.appendChild(row);
+  });
+}
+
+async function pollCron() {
+  try {
+    const d = await getJSON('/api/hermes/cron');
+    renderCron(d);
+  } catch (e) {
+    renderCron({ ok: false });
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* mascot mood                                                         */
+/* ------------------------------------------------------------------ */
+function mascotContextLine() {
+  const w = S.work;
+  const agents = w && w.hermes && Array.isArray(w.hermes.agents) ? w.hermes.agents : [];
+  const sessions = w && Array.isArray(w.sessions) ? w.sessions : [];
+  const busySessions = sessions.filter((s) => s && s.status === 'busy').length;
+  if (busySessions > 0) return busySessions + (busySessions === 1 ? ' running session.' : ' running sessions.');
+  const busy = agents.filter((a) => a && a.status === 'busy');
+  if (busy.length) return (busy[0].name || 'An agent') + ' is busy.';
+  if (S.media && S.media.playing) return 'Good track.';
+  if (agents.length) return 'All quiet.';
+  return 'Inky on watch.';
+}
+
+function computeMood() {
+  if (!inky) return;
+  if (S.chat && S.chat.busy) {
+    inky.setMood('wow');
+    return;
+  }
+  const st = S.state;
+  const pc = st && st.pc ? st.pc : {};
+  const media = st && st.media;
+  const groove = !!(media && media.playing);
+  const gpu = pc.gpu || (Array.isArray(pc.gpus) ? pc.gpus[0] : null);
+  const hot = !!((gpu && typeof gpu.temp === 'number' && gpu.temp >= 80) ||
+    (typeof pc.cpu === 'number' && pc.cpu >= 90));
+  const agents = S.work && S.work.hermes && Array.isArray(S.work.hermes.agents) ? S.work.hermes.agents : [];
+  const wow = agents.some((a) => a && a.status === 'busy');
+  const idleFor = Date.now() - S.lastInteraction;
+  let mood;
+  if (groove) mood = 'groove';
+  else if (idleFor >= 180000) mood = 'sleep';
+  else if (hot) mood = 'hot';
+  else if (wow) mood = 'wow';
+  else mood = 'idle';
+  inky.setMood(mood);
+}
+
+function onUserInteraction() {
+  S.lastInteraction = Date.now();
+  if (inky) computeMood();
+}
+
+/* ------------------------------------------------------------------ */
+/* pollers / router                                                    */
+/* ------------------------------------------------------------------ */
+let activePollers = [];
+
+function addPoller(fn, ms, immediate) {
+  const p = { fn, ms, timer: null, run: null };
+  p.run = () => {
+    if (document.hidden) return;
+    try {
+      const out = fn();
+      if (out && typeof out.catch === 'function') out.catch(() => {});
+    } catch (e) { /* never let a poller kill the app */ }
+  };
+  activePollers.push(p);
+  if (immediate !== false) p.run();
+  p.timer = setInterval(p.run, ms);
+}
+
+function stopPollers() {
+  activePollers.forEach((p) => { if (p.timer) clearInterval(p.timer); });
+  activePollers = [];
+  if (musicSpectrumOn && refs.music) {
+    musicSpectrumOn = false;
+    refs.music.spectrum.classList.remove('on');
+  }
+}
+
+function setPage(page) {
+  if (PAGES.indexOf(page) === -1) page = 'home';
+  S.page = page;
+  PAGES.forEach((p) => {
+    const sec = document.getElementById('page-' + p);
+    if (sec) sec.hidden = p !== page;
+  });
+  document.querySelectorAll('#tabbar .tab').forEach((a) => {
+    a.classList.toggle('active', a.dataset.tab === page);
+  });
+  try { window.scrollTo(0, 0); } catch (e) { /* ignore */ }
+  stopPollers();
+  if (page === 'home') {
+    addPoller(pollState, 1500);
+    addPoller(pollWork, 8000);
+    addPoller(pollWeather, 300000);
+  } else if (page === 'music') {
+    addPoller(pollState, 1500);
+    addPoller(pollSpectrum, 200);
+  } else if (page === 'fleet') {
+    addPoller(pollWork, 4000);
+    addPoller(pollTasks, 8000);
+  } else if (page === 'hermes') {
+    pollChatStatus();
+    addPoller(pollSessions, 30000);
+    addPoller(pollCron, 30000);
+  } else if (page === 'system') {
+    addPoller(pollState, 1500);
+  } else if (page === 'calendar') {
+    addPoller(pollCalendar, 60000);
+  }
+  if (page === 'system') {
+    if (!S.history.length) S.historyStart = Date.now();
+    renderSystem();
+    setTimeout(drawHistory, 30);
+  }
+  if (page === 'fleet') renderFleet();
+  if (page === 'calendar') renderCalendar();
+  computeMood();
+}
+
+function pageFromHash() {
+  const hsh = (location.hash || '').replace(/^#/, '').toLowerCase();
+  return PAGES.indexOf(hsh) !== -1 ? hsh : 'home';
+}
+
+/* ------------------------------------------------------------------ */
+/* themes + settings sheet                                              */
+/* ------------------------------------------------------------------ */
+const THEMES = ['ember', 'phosphor', 'cyberdeck', 'limewire', 'mainframe'];
+const THEME_KEY = 'inkwell.theme';
+const THEME_META = { ember: '#15110f', phosphor: '#020604', cyberdeck: '#020604', limewire: '#050705', mainframe: '#010402' };
+let settingsReturnFocus = null;
+
+function normalizeTheme(v) {
+  return THEMES.indexOf(v) !== -1 ? v : 'ember';
+}
+
+function applyTheme(name, save) {
+  const t = normalizeTheme(name);
+  document.documentElement.dataset.theme = t;
+  if (save !== false) {
+    try { localStorage.setItem(THEME_KEY, t); } catch (e) { /* ignore */ }
+  }
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta && THEME_META[t]) meta.setAttribute('content', THEME_META[t]);
+  document.querySelectorAll('[data-theme-choice]').forEach((b) => {
+    b.setAttribute('aria-pressed', b.dataset.themeChoice === t ? 'true' : 'false');
+  });
+}
+
+function syncSpeechToggle() {
+  const speech = $('#speech-toggle');
+  if (!speech) return;
+  let on = true;
+  try {
+    const v = localStorage.getItem('inkwell.mascot.speech');
+    if (v === 'true') on = true;
+    else if (v === 'false') on = false;
+  } catch (e) { /* default on */ }
+  speech.checked = on;
+}
+
+function syncLocationField(clearMsg) {
+  const input = $('#location-input');
+  if (!input) return;
+  const name = (CFG.weather && CFG.weather.name) || (S.weather && S.weather.city) || '';
+  input.value = name;
+  const msg = $('#location-msg');
+  if (msg && clearMsg) {
+    msg.textContent = '';
+    msg.className = 'location-msg';
+  }
+}
+
+async function saveLocation() {
+  const input = $('#location-input');
+  const btn = $('#location-save');
+  const msg = $('#location-msg');
+  if (!input || !btn) return;
+  const name = String(input.value || '').trim();
+  const show = (text, cls) => {
+    if (!msg) return;
+    msg.textContent = text;
+    msg.className = 'location-msg' + (cls ? ' ' + cls : '');
+  };
+  if (!name) {
+    show('Enter a city name (e.g. Austin or Austin, TX).', 'err');
+    return;
+  }
+  btn.disabled = true;
+  show('Saving…', '');
+  let res = null;
+  try {
+    res = await postJSONBody('/api/weather/location', { name: name });
+  } catch (e) {
+    res = null;
+  }
+  btn.disabled = false;
+  if (res && res.status === 200 && res.data && res.data.ok) {
+    CFG.weather = Object.assign({}, CFG.weather || {}, { name: res.data.name });
+    input.value = res.data.name;
+    show('Saved — updating weather', 'ok');
+    try { await pollWeather(); } catch (e) { /* weather will refresh on next poll */ }
+    return;
+  }
+  const err = res && res.data && res.data.error;
+  if (res && (res.status === 404 || err === 'not_found')) {
+    show("No match for that place — try 'City, State'.", 'err');
+  } else if (res && (res.status === 400 || err === 'bad_name' || err === 'too_large')) {
+    show('Enter a city name (120 characters max).', 'err');
+  } else if (res && (res.status === 502 || err === 'upstream')) {
+    show('Weather service unreachable — try again.', 'err');
+  } else {
+    show("Couldn't save the location — try again.", 'err');
+  }
+}
+
+function openSettings() {
+  const ov = $('#settings-overlay');
+  if (!ov) return;
+  settingsReturnFocus = document.activeElement;
+  syncSpeechToggle();
+  syncLocationField(true);
+  ov.hidden = false;
+  const closeBtn = $('#settings-close');
+  if (closeBtn) setTimeout(() => { try { closeBtn.focus(); } catch (e) { /* ignore */ } }, 0);
+}
+
+function closeSettings() {
+  const ov = $('#settings-overlay');
+  if (!ov || ov.hidden) return;
+  ov.hidden = true;
+  settingsReturnFocus = null;
+  const target = $('#settings-btn');
+  if (target && typeof target.focus === 'function') {
+    try { target.focus(); } catch (e) { /* ignore */ }
+  }
+}
+
+function setupSettings() {
+  const btn = $('#settings-btn');
+  const ov = $('#settings-overlay');
+  const closeBtn = $('#settings-close');
+  if (!btn || !ov) return;
+  btn.addEventListener('click', openSettings);
+  if (closeBtn) closeBtn.addEventListener('click', closeSettings);
+  ov.addEventListener('click', (ev) => { if (ev.target === ov) closeSettings(); });
+  document.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Escape' && !ov.hidden) {
+      ev.preventDefault();
+      closeSettings();
+    }
+  });
+  document.querySelectorAll('[data-theme-choice]').forEach((tile) => {
+    tile.addEventListener('click', () => { applyTheme(tile.dataset.themeChoice, true); });
+  });
+  const speech = $('#speech-toggle');
+  if (speech) {
+    syncSpeechToggle();
+    speech.addEventListener('change', () => {
+      const val = !!speech.checked;
+      if (inky && typeof inky.setSpeech === 'function') {
+        try { inky.setSpeech(val); } catch (e) {
+          try { localStorage.setItem('inkwell.mascot.speech', val ? 'true' : 'false'); } catch (e2) { /* ignore */ }
+        }
+      } else {
+        try { localStorage.setItem('inkwell.mascot.speech', val ? 'true' : 'false'); } catch (e) { /* ignore */ }
+      }
+    });
+  }
+  applyTheme(document.documentElement.dataset.theme, false);
+  const locBtn = $('#location-save');
+  const locInput = $('#location-input');
+  if (locBtn) locBtn.addEventListener('click', () => { saveLocation(); });
+  if (locInput) {
+    locInput.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Enter') {
+        ev.preventDefault();
+        saveLocation();
+      }
+    });
+  }
+  syncLocationField(false);
+}
+
+/* ------------------------------------------------------------------ */
+/* init                                                                */
+/* ------------------------------------------------------------------ */
+function setupStatic() {
+  clockEls = {
+    hm: $('#clock-hm'),
+    sec: $('#clock-sec'),
+    date: $('#clock-date'),
+    greet: $('#clock-greet'),
+    daypct: $('#clock-daypct'),
+    dayfill: $('#clock-dayfill'),
+    sunrise: $('#clock-sunrise'),
+    sunset: $('#clock-sunset'),
+  };
+  tickClock();
+
+  const fleetCard = $('#home-fleet-card');
+  if (fleetCard) {
+    const go = () => { location.hash = '#fleet'; };
+    fleetCard.addEventListener('click', go);
+    fleetCard.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Enter' || ev.key === ' ') {
+        ev.preventDefault();
+        go();
+      }
+    });
+  }
+
+  const prevBtn = $('#cal-prev');
+  const nextBtn = $('#cal-next');
+  if (prevBtn) {
+    prevBtn.addEventListener('click', () => {
+      if (!S.calView) renderCalendar();
+      S.calView.m--;
+      if (S.calView.m < 0) { S.calView.m = 11; S.calView.y--; }
+      renderCalendar();
+    });
+  }
+  if (nextBtn) {
+    nextBtn.addEventListener('click', () => {
+      if (!S.calView) renderCalendar();
+      S.calView.m++;
+      if (S.calView.m > 11) { S.calView.m = 0; S.calView.y++; }
+      renderCalendar();
+    });
+  }
+}
+
+async function init() {
+  setupStatic();
+  setupSettings();
+  buildHomeNP();
+  buildHomeSys();
+  buildMusic();
+  buildSystem();
+  initChat();
+  renderHomeFleet();
+  renderCalendar();
+
+  window.addEventListener('hashchange', () => setPage(pageFromHash()));
+
+  // interaction tracking (sleep mood)
+  ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart'].forEach((evt) => {
+    window.addEventListener(evt, onUserInteraction, { passive: true });
+  });
+
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) {
+      activePollers.forEach((p) => p.run());
+      pollHealth();
+    }
+  });
+
+  window.addEventListener('resize', () => {
+    if (S.page === 'system') drawHistory();
+  });
+
+  // one lightweight host/agent health poll for every page (chip stays accurate)
+  startHealthPoll();
+
+  // start the router immediately; config fetch below only affects mascot/seconds
+  setPage(pageFromHash());
+
+  // global clock + progress tick
+  setInterval(() => {
+    tickClock();
+    tickProgress();
+  }, 250);
+
+  // mascot
+  try {
+    const cfg = await getJSON('/api/config');
+    if (cfg && typeof cfg === 'object') {
+      CFG = Object.assign({}, CFG, cfg);
+      if (cfg.mascot && typeof cfg.mascot === 'object') {
+        CFG.mascot = Object.assign({ enabled: true, size: 160, speech: true }, cfg.mascot);
+      }
+    }
+  } catch (e) { /* defaults are fine */ }
+  if (S.chat) { renderDashboardUrl(); updateChatChrome(); }
+
+  if (window.Inky && CFG.mascot && CFG.mascot.enabled !== false) {
+    try {
+      inky = window.Inky.mount(document.getElementById('mascot-root'), {
+        size: Number(CFG.mascot.size) || 160,
+        speech: CFG.mascot.speech !== false,
+        host: hostName(),
+      });
+      if (inky && typeof inky.setHost === 'function') inky.setHost(hostName());
+    } catch (e) { inky = null; }
+    if (inky) {
+      setTimeout(() => {
+        if (inky) {
+          try { inky.say(mascotContextLine()); } catch (e) { /* ignore */ }
+        }
+      }, 650);
+    }
+  }
+  tickClock();
+
+  // reduce-motion change also affects mascot internally; compute mood periodically for sleep timer
+  setInterval(computeMood, 5000);
+
+  // service worker
+  if ('serviceWorker' in navigator) {
+    const reg = () => {
+      navigator.serviceWorker.register('/sw.js').catch(() => {});
+    };
+    if (document.readyState === 'complete') reg();
+    else window.addEventListener('load', reg);
+  }
+}
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', init);
+} else {
+  init();
+}

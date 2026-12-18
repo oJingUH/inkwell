@@ -1,0 +1,264 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Inkwell · 04 MAINFRAME (BBS / ANSI)</title>
+<style>
+:root{
+  --g:#2bff7a; --g2:#18a552; --gd:#0e4226; --dim:#8fd8ad; --dimmer:#5aa77b;
+  --panel:#020b06; --text:#c9f5da; --bright:#e9fff2; --amber:#ffb000; --hot:#ff7a45; --mono:"Cascadia Mono","Cascadia Code",Consolas,"Courier New",monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:#000;color:var(--text);font-family:var(--mono);font-size:13px;line-height:1.4}
+.app{position:relative;width:1280px;height:800px;margin:0 auto;overflow:hidden;display:flex;flex-direction:column;padding:0 26px;background:#010402}
+.app::before{content:"";position:absolute;inset:0;pointer-events:none;opacity:.35;background:
+  repeating-linear-gradient(0deg, rgba(43,255,122,.035) 0 1px, transparent 1px 3px)}
+header{height:56px;display:flex;align-items:center;justify-content:space-between;position:relative;z-index:2;border-bottom:3px double var(--g2);margin:0 -26px;padding:0 26px}
+.hl{display:flex;align-items:baseline;gap:14px}
+.logo{font-size:19px;font-weight:700;letter-spacing:.28em;color:var(--bright)}
+.logo span{color:var(--g)}
+.tag{font-size:11px;letter-spacing:.14em;color:var(--dimmer)}
+.hr{display:flex;align-items:baseline;gap:20px;font-size:12px;letter-spacing:.1em;color:var(--dim)}
+.hr b{color:var(--g);font-weight:400}
+.clk{color:var(--bright);font-size:14px;letter-spacing:.12em}
+main{flex:1;display:flex;gap:16px;padding:14px 0 12px;position:relative;z-index:2;min-height:0}
+.grid{flex:1;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:230px 186px 1fr;gap:14px;min-height:0}
+.card{background:var(--panel);border:1px solid var(--gd);border-top:3px double var(--g2);box-shadow:4px 4px 0 #031007;padding:9px 15px 10px;min-height:0;overflow:hidden;display:flex;flex-direction:column;position:relative}
+.ct{display:flex;justify-content:space-between;align-items:center;font-size:11.5px;letter-spacing:.16em;color:var(--g);margin-bottom:5px}
+.ct .t::before{content:"┤ ";color:var(--g2)} .ct .t::after{content:" ├";color:var(--g2)}
+.ct .m{color:var(--dimmer);letter-spacing:.08em}
+/* block bars */
+.blk{font-size:13px;letter-spacing:-1px;white-space:nowrap;line-height:1}
+.blk .f{color:var(--g)} .blk .e{color:#0e3c24}
+.blk.warm .f{color:var(--amber)} .blk.hot .f{color:var(--hot)}
+.blk.sm{font-size:11px;letter-spacing:-.5px}
+/* time */
+.trow{display:flex;flex:1;min-height:0}
+.tl{flex:1;display:flex;flex-direction:column;justify-content:center;gap:3px}
+.clock{font-size:62px;line-height:1;font-weight:700;color:var(--bright);letter-spacing:0}
+.clock small{font-size:21px;color:var(--g);vertical-align:top;margin-left:4px}
+.date{font-size:13.5px;color:var(--text);letter-spacing:.06em}
+.greet{font-size:12.5px;color:var(--g)}
+.greet::after{content:"▌";animation:blink 1.1s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
+.tr{flex:.92;border-left:1px dashed var(--gd);padding-left:16px;display:flex;flex-direction:column;justify-content:center;gap:8px}
+.dayrow{display:flex;justify-content:space-between;align-items:baseline}
+.daylab{font-size:11px;letter-spacing:.2em;color:var(--g)}
+.daypct{font-size:24px;color:var(--bright)}
+.sr{display:flex;justify-content:space-between;font-size:12px;color:var(--dim)}
+.sr b{color:var(--text);font-weight:400}
+/* weather */
+.wtop{display:flex;align-items:center;gap:16px}
+.temp{font-size:50px;line-height:1;font-weight:700;color:var(--bright)}
+.wcond{display:flex;flex-direction:column}
+.wcond b{color:var(--g);font-weight:400;letter-spacing:.14em;font-size:13px}
+.wcond span{color:var(--dim);font-size:11.5px}
+.wm{display:grid;grid-template-columns:repeat(4,1fr);margin-top:8px;border-top:1px dashed var(--gd);border-bottom:1px dashed var(--gd);padding:5px 0}
+.wm div{display:flex;flex-direction:column;gap:1px;padding-left:10px;border-left:1px solid var(--gd)}
+.wm div:first-child{padding-left:0;border-left:none}
+.wm span{font-size:10px;letter-spacing:.16em;color:var(--dimmer)}
+.wm b{font-size:12.5px;font-weight:400;color:var(--bright)}
+.fc{display:grid;grid-template-columns:repeat(5,1fr);margin-top:6px;text-align:center;gap:4px}
+.fc div{display:flex;flex-direction:column;gap:0}
+.fc .d{color:var(--g);font-size:10.5px;letter-spacing:.18em}
+.fc .i{color:var(--g2);font-size:14px;line-height:1.15}
+.fc .t{font-size:12px;color:var(--bright)}
+.fc .t i{color:var(--dim);font-style:normal}
+.fc div.on{background:rgba(43,255,122,.09);box-shadow:inset 0 0 0 1px var(--gd)}
+/* now playing */
+.np{display:flex;gap:14px;align-items:center;flex:1;min-height:0}
+.art{width:108px;height:108px;flex:none;border:1px solid var(--g2);background:
+  repeating-linear-gradient(45deg, rgba(43,255,122,.13) 0 5px, transparent 5px 10px), #03120a;
+  display:flex;align-items:center;justify-content:center;color:var(--g);font-size:30px}
+.npb{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
+.np-title{font-size:16px;font-weight:700;color:var(--bright);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.np-artist{font-size:12.5px;color:var(--g)}
+.np-ctl{display:flex;gap:8px;font-size:12.5px}
+.btn{border:1px solid var(--g2);padding:0 9px;color:var(--text)}
+.btn.play{background:var(--g);color:#02140a;border-color:var(--g);font-weight:700}
+.prow,.vrow{display:flex;align-items:center;gap:8px;font-size:11.5px;color:var(--dim)}
+/* system */
+.sys{flex:1;display:flex;flex-direction:column;justify-content:space-between;min-height:0}
+.srow{display:grid;grid-template-columns:46px 1fr 48px;align-items:center;gap:10px}
+.srow .n{color:var(--g);letter-spacing:.16em;font-size:12px}
+.srow .v{text-align:right;font-size:16px;color:var(--bright)}
+.srow .v.warm{color:var(--amber)} .srow .v.hot{color:var(--hot)}
+.legend{display:flex;gap:14px;font-size:10.5px;letter-spacing:.06em;color:var(--dim);padding-top:2px}
+.legend .ok{color:var(--g)} .legend .warm{color:var(--amber)} .legend .hot{color:var(--hot)}
+/* fleet */
+.fleet{grid-column:1 / -1;padding-bottom:6px}
+.fleet .rows{flex:1;display:grid;grid-template-columns:1fr 1fr;grid-auto-rows:1fr;column-gap:28px;min-height:0}
+.frow{display:flex;align-items:center;gap:7px;font-size:12.5px;white-space:nowrap;border-bottom:1px dotted var(--gd)}
+.led{flex:none;font-size:9px;width:10px;color:var(--amber)} .led.idle{color:var(--g)} .led.off{color:#1e5a37}
+.fname{color:var(--bright);min-width:58px}
+.fstate{font-size:11px;letter-spacing:.1em;min-width:54px}
+.fstate.busy{color:var(--amber)} .fstate.idle{color:var(--g)} .fstate.off{color:var(--dimmer)}
+.flead{flex:1}
+.ftime{color:var(--dim);font-size:11px;text-align:right}
+/* rail */
+.rail{width:212px;flex:none}
+.rlist{display:flex;flex-direction:column;gap:5px;font-size:11.5px}
+.rlist div{display:flex;justify-content:space-between;gap:8px;border-bottom:1px dotted var(--gd);padding-bottom:4px}
+.rlist span{color:var(--dimmer);letter-spacing:.06em}
+.rlist b{font-weight:400;color:var(--text)} .rlist b.g{color:var(--g)}
+.log{margin-top:12px;display:flex;flex-direction:column;gap:5px;font-size:11px;color:var(--dim)}
+.log .lh{font-size:10px;letter-spacing:.2em;color:var(--dimmer);margin-bottom:1px}
+.log div span{color:var(--dimmer);margin-right:6px}
+.rsp{flex:1}
+.say{border:1px solid var(--g2);padding:7px 10px;font-size:12px;color:var(--g);margin-bottom:10px;background:#03110a}
+.say b{color:var(--bright);font-weight:400}
+.rlab{text-align:center;font-size:10.5px;letter-spacing:.24em;color:var(--dimmer);margin-bottom:6px}
+.inky{width:156px;height:156px;margin:0 auto 8px;background:url(inky-mainframe.png) 0 0/1248px 468px no-repeat;image-rendering:pixelated;filter:drop-shadow(0 0 4px rgba(43,255,122,.12))}
+/* nav */
+nav{height:54px;display:flex;align-items:stretch;border-top:3px double var(--g2);position:relative;z-index:2;margin:0 -26px;padding:0 26px;gap:6px}
+nav a{flex:1;display:flex;align-items:center;justify-content:center;gap:8px;color:#9fe3bd;text-decoration:none;font-size:12.5px;letter-spacing:.1em}
+nav a .k{color:var(--dimmer);font-size:11px}
+nav a{box-shadow:inset -1px 0 0 rgba(14,66,38,.7)}
+nav a:last-child{box-shadow:none}
+nav a.on{background:var(--g);color:#02140a;font-weight:700}
+nav a.on .k{color:#02140a}
+.termline{padding:4px 0 0;color:var(--g2);font-size:11px;letter-spacing:.06em;position:relative;z-index:2}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="hl">
+      <div class="logo"><span>(</span> INKWELL <span>)</span></div>
+      <div class="tag">BBS v1.0 · NODE 1 · 2400 BAUD</div>
+    </div>
+    <div class="hr">
+      <span>HOST <b>PHYXEON</b></span>
+      <span>STATUS <b>OK</b></span>
+      <span class="clk">15:35:22</span>
+    </div>
+  </header>
+
+  <main>
+    <div class="grid">
+      <!-- TIME -->
+      <section class="card">
+        <div class="ct"><span class="t">TIME</span><span class="m">local · mst</span></div>
+        <div class="trow">
+          <div class="tl">
+            <div class="clock">15:35<small>:22</small></div>
+            <div class="date">Thursday, December 17</div>
+            <div class="greet">Good afternoon, Squid</div>
+          </div>
+          <div class="tr">
+            <div class="dayrow"><span class="daylab">DAY</span><span class="daypct">89%</span></div>
+            <span class="blk" data-blk="20/22"></span>
+            <div class="sr"><span>SUNRISE</span><b>7:15 AM</b></div>
+            <div class="sr"><span>SUNSET</span><b>4:37 PM</b></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- WEATHER -->
+      <section class="card">
+        <div class="ct"><span class="t">WEATHER · DENVER</span><span class="m">updated 9 min ago</span></div>
+        <div class="wtop">
+          <div class="temp">33°F</div>
+          <div class="wcond"><b>CLEAR</b><span>feels like 24°</span></div>
+        </div>
+        <div class="wm">
+          <div><span>WIND</span><b>6 mph</b></div>
+          <div><span>HUMIDITY</span><b>27%</b></div>
+          <div><span>HI / LO</span><b>54° / 21°</b></div>
+          <div><span>PRESSURE</span><b>1012 mb</b></div>
+        </div>
+        <div class="fc">
+          <div class="on"><span class="d">THU</span><span class="i">☁</span><span class="t">54° <i>21°</i></span></div>
+          <div><span class="d">FRI</span><span class="i">☁</span><span class="t">52° <i>24°</i></span></div>
+          <div><span class="d">SAT</span><span class="i">☁</span><span class="t">62° <i>36°</i></span></div>
+          <div><span class="d">SUN</span><span class="i">☁</span><span class="t">55° <i>40°</i></span></div>
+          <div><span class="d">MON</span><span class="i">☁</span><span class="t">57° <i>34°</i></span></div>
+        </div>
+      </section>
+
+      <!-- NOW PLAYING -->
+      <section class="card">
+        <div class="ct"><span class="t">NOW PLAYING</span><span class="m">spotify</span></div>
+        <div class="np">
+          <div class="art">♪</div>
+          <div class="npb">
+            <div class="np-title">More Escaping Escapades</div>
+            <div class="np-artist">Kio_Plays</div>
+            <div class="np-ctl"><span class="btn">|&lt;</span><span class="btn play">|| PAUSE</span><span class="btn">&gt;|</span></div>
+            <div class="prow"><span>0:42</span><span class="blk sm" data-blk="15/24"></span><span>1:11</span></div>
+            <div class="vrow"><span>VOL</span><span class="blk sm" data-blk="20/20"></span><span>100%</span></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- SYSTEM -->
+      <section class="card">
+        <div class="ct"><span class="t">SYSTEM</span><span class="m">ryzen 9 5900x · rtx 3080</span></div>
+        <div class="sys">
+          <div class="srow"><span class="n">CPU</span><span class="blk" data-blk="5/24"></span><span class="v">21%</span></div>
+          <div class="srow"><span class="n">GPU</span><span class="blk hot" data-blk="24/24"></span><span class="v hot">99%</span></div>
+          <div class="srow"><span class="n">RAM</span><span class="blk warm" data-blk="18/24"></span><span class="v warm">73%</span></div>
+          <div class="legend"><span class="ok">■ OK &lt;70</span><span class="warm">■ WARM 70–89</span><span class="hot">■ HIGH 90+</span><span style="margin-left:auto">gpu 60°c · fan 0%</span></div>
+        </div>
+      </section>
+
+      <!-- FLEET -->
+      <section class="card fleet">
+        <div class="ct"><span class="t">HERMES FLEET</span><span class="m">1 running session · 2 agents busy</span></div>
+        <div class="rows">
+          <div class="frow"><span class="led">■</span><span class="fname">default</span><span class="flead"></span><span class="fstate busy">BUSY</span><span class="ftime">35s</span></div>
+          <div class="frow"><span class="led">■</span><span class="fname">droid</span><span class="flead"></span><span class="fstate busy">BUSY</span><span class="ftime">12s</span></div>
+          <div class="frow"><span class="led idle">■</span><span class="fname">neon</span><span class="flead"></span><span class="fstate idle">IDLE</span><span class="ftime">2m</span></div>
+          <div class="frow"><span class="led off">■</span><span class="fname">sejong</span><span class="flead"></span><span class="fstate off">OFFLINE</span><span class="ftime">17d</span></div>
+          <div class="frow"><span class="led off">■</span><span class="fname">scout</span><span class="flead"></span><span class="fstate off">OFFLINE</span><span class="ftime">89d</span></div>
+          <div class="frow"><span class="led off">■</span><span class="fname">sentry</span><span class="flead"></span><span class="fstate off">OFFLINE</span><span class="ftime">—</span></div>
+          <div class="frow"><span class="led off">■</span><span class="fname">brosef</span><span class="flead"></span><span class="fstate off">OFFLINE</span><span class="ftime">—</span></div>
+          <div class="frow"><span class="led off">■</span><span class="fname">mint</span><span class="flead"></span><span class="fstate off">OFFLINE</span><span class="ftime">—</span></div>
+          <div class="frow"><span class="led off">■</span><span class="fname">scribe</span><span class="flead"></span><span class="fstate off">OFFLINE</span><span class="ftime">—</span></div>
+          <div class="frow"><span class="led off">■</span><span class="fname">steward</span><span class="flead"></span><span class="fstate off">OFFLINE</span><span class="ftime">—</span></div>
+        </div>
+      </section>
+    </div>
+
+    <!-- RAIL -->
+    <aside class="card rail">
+      <div class="ct"><span class="t">ASSISTANT</span><span class="m">inky</span></div>
+      <div class="rlist">
+        <div><span>SESSIONS</span><b class="g">1 running</b></div>
+        <div><span>CRON</span><b class="g">7 ok</b></div>
+        <div><span>NEXT</span><b>06:00 routine</b></div>
+        <div><span>AGENTS</span><b>2 busy · 1 idle</b></div>
+      </div>
+      <div class="log">
+        <div class="lh">INKY LOG</div>
+        <div><span>14:32</span> default · chat turn</div>
+        <div><span>13:58</span> neon · inkwell ui</div>
+        <div><span>13:40</span> droid · apk build</div>
+        <div><span>06:00</span> cron · morning routine</div>
+      </div>
+      <div class="rsp"></div>
+      <div class="say"><b>&gt;</b> default is BUSY</div>
+      <div class="rlab">— INKY —</div>
+      <div class="inky"></div>
+    </aside>
+  </main>
+
+  <div class="termline">SQUID@PHYXEON ~ $ inkwell --page home --theme mainframe <span style="color:var(--g)">▌</span></div>
+
+  <nav>
+    <a class="on"><span class="k">[F1]</span>HOME</a>
+    <a><span class="k">[F2]</span>MUSIC</a>
+    <a><span class="k">[F3]</span>FLEET</a>
+    <a><span class="k">[F4]</span>HERMES</a>
+    <a><span class="k">[F5]</span>SYSTEM</a>
+    <a><span class="k">[F6]</span>CALENDAR</a>
+  </nav>
+</div>
+<script>
+  document.querySelectorAll('[data-blk]').forEach(function(el){
+    var p = el.getAttribute('data-blk').split('/'); var n = +p[0], t = +p[1];
+    for (var i = 0; i < t; i++) { var s = document.createElement('span'); s.className = i < n ? 'f' : 'e'; s.textContent = '█'; el.appendChild(s); }
+  });
+</script>
+</body>
+</html>

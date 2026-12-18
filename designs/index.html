@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Inkwell · neon green / black — 4 directions</title>
+<style>
+  :root{ --bg:#060906; --card:#0c120c; --line:rgba(198,255,46,.18); --lime:#c6ff2e; --text:#e9f5e4; --muted:#93a892; --mono:"Cascadia Mono",Consolas,monospace; }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--text);font-family:"Segoe UI Variable Display","Segoe UI",system-ui,sans-serif}
+  .wrap{max-width:1240px;margin:0 auto;padding:26px 22px 60px}
+  header.top{display:flex;align-items:baseline;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:6px}
+  h1{font-size:22px;font-weight:800;letter-spacing:.16em;margin:0}
+  h1 span{color:var(--lime)}
+  .sub{color:var(--muted);font-size:13px}
+  .hint{font:500 11px var(--mono);letter-spacing:.12em;color:var(--lime);text-transform:uppercase}
+  .grid{display:grid;grid-template-columns:1fr;gap:26px;margin-top:20px}
+  @media (min-width:1050px){ .grid{grid-template-columns:1fr 1fr} }
+  .comp{background:var(--card);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+  .comp .meta{padding:14px 16px 12px;display:flex;gap:12px;align-items:flex-start}
+  .num{font:800 12px var(--mono);letter-spacing:.1em;color:#07130a;background:var(--lime);border-radius:6px;padding:4px 7px;margin-top:2px}
+  .comp h2{font-size:15px;margin:0 0 3px;letter-spacing:.06em;font-weight:800}
+  .comp .tag{font-size:12.5px;color:var(--muted);margin:0 0 6px}
+  .comp ul{margin:0;padding-left:16px;font-size:12px;color:#c4d6c2;line-height:1.5}
+  .comp ul li::marker{color:var(--lime)}
+  .open{margin-left:auto;font:600 11px var(--mono);letter-spacing:.08em;color:var(--lime);text-decoration:none;border:1px solid var(--line);border-radius:8px;padding:6px 9px;white-space:nowrap}
+  .open:hover{background:rgba(198,255,46,.1)}
+  .frame{position:relative;aspect-ratio:1280/800;background:#000;border-top:1px solid var(--line);overflow:hidden}
+  .frame iframe{position:absolute;left:0;top:0;width:1280px;height:800px;border:0;transform-origin:0 0;pointer-events:none}
+  footer{margin-top:28px;color:var(--muted);font-size:12.5px;line-height:1.6}
+  footer b{color:var(--text)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div>
+      <h1>INKWELL <span>// neon green on black</span></h1>
+      <div class="sub">Four retro-hacker directions for the tablet dashboard. Same data, same layout system — four different characters.</div>
+    </div>
+    <div class="hint">click “open” for full size ↗</div>
+  </header>
+
+  <div class="grid">
+    <div class="comp">
+      <div class="meta">
+        <div class="num">01</div>
+        <div>
+          <h2>PHOSPHOR</h2>
+          <p class="tag">Green-phosphor CRT terminal. The classic.</p>
+          <ul>
+            <li>Monochrome green, scanlines, faint vignette</li>
+            <li>ASCII cells as bars, dotted leaders, blinking cursor</li>
+            <li>Amber/coral only where something needs attention</li>
+          </ul>
+        </div>
+        <a class="open" href="01-phosphor.html" target="_blank">OPEN ↗</a>
+      </div>
+      <div class="frame"><iframe src="01-phosphor.html" loading="lazy" tabindex="-1"></iframe></div>
+    </div>
+
+    <div class="comp">
+      <div class="meta">
+        <div class="num">02</div>
+        <div>
+          <h2>CYBERDECK</h2>
+          <p class="tag">Angular HUD console — chamfered plates, slanted nav.</p>
+          <ul>
+            <li>Cut-corner cards, 40px grid, bracket chips</li>
+            <li>Thin light numerals, segmented meters, tick-tape vibe</li>
+            <li>Most “sci-fi cockpit”, least “home computer”</li>
+          </ul>
+        </div>
+        <a class="open" href="02-cyberdeck.html" target="_blank">OPEN ↗</a>
+      </div>
+      <div class="frame"><iframe src="02-cyberdeck.html" loading="lazy" tabindex="-1"></iframe></div>
+    </div>
+
+    <div class="comp">
+      <div class="meta">
+        <div class="num">03</div>
+        <div>
+          <h2>LIMEWIRE</h2>
+          <p class="tag">Bold modern lime — high energy, easiest to read.</p>
+          <ul>
+            <li>Heavy sans numerals + lime pills, rounded cards</li>
+            <li>Pixel LED squares, chunky meters, big clock</li>
+            <li>Feels like a 2026 app that happens to be neon green</li>
+          </ul>
+        </div>
+        <a class="open" href="03-limewire.html" target="_blank">OPEN ↗</a>
+      </div>
+      <div class="frame"><iframe src="03-limewire.html" loading="lazy" tabindex="-1"></iframe></div>
+    </div>
+
+    <div class="comp">
+      <div class="meta">
+        <div class="num">04</div>
+        <div>
+          <h2>MAINFRAME</h2>
+          <p class="tag">BBS / ANSI box-art — hard borders, function-key nav.</p>
+          <ul>
+            <li>Double-rule panel headers, dotted rules, block-mono bars</li>
+            <li>[F1] HOME … [F6] CALENDAR nav, shell prompt footer</li>
+            <li>Most nostalgic; reads like a 1989 dial-up service</li>
+          </ul>
+        </div>
+        <a class="open" href="04-mainframe.html" target="_blank">OPEN ↗</a>
+      </div>
+      <div class="frame"><iframe src="04-mainframe.html" loading="lazy" tabindex="-1"></iframe></div>
+    </div>
+  </div>
+
+  <footer>
+    <b>How to choose:</b> they can be mixed — e.g. Limewire’s type scale with Phosphor’s scanline/glow, or Mainframe’s F-key nav on Cyberdeck cards.
+    All four keep the same six-tab structure, the ASSISTANT rail with Inky re-tinted to the palette, and the same green/amber/coral status logic
+    (green = ok, amber = busy/warm, coral = high). The real app can take whichever you pick (or a blend) once you point at one.
+  </footer>
+</div>
+<script>
+  function fit(){
+    document.querySelectorAll('.frame').forEach(function(f){
+      var s = f.clientWidth / 1280;
+      var fr = f.querySelector('iframe');
+      if (fr) fr.style.transform = 'scale(' + s + ')';
+    });
+  }
+  addEventListener('resize', fit); addEventListener('load', fit); fit();
+  new ResizeObserver(fit).observe(document.querySelector('.grid'));
+</script>
+</body>
+</html>

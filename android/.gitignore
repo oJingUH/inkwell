@@ -1,0 +1,11 @@
+# Release signing keystore — never commit (see keystore/README.md)
+keystore/*.jks
+
+# Build intermediates / outputs
+build/
+dist/
+inkwell.apk
+inkwell.apk.idsig
+
+# Local verification artifacts
+verify/ship/*.log

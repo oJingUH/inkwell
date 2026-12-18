@@ -1,0 +1,328 @@
+<!doctype html>
+<html lang="en" data-theme="ember">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#15110f">
+  <script>
+  (function(){try{var t=localStorage.getItem("inkwell.theme");if(["ember","phosphor","cyberdeck","limewire","mainframe"].indexOf(t)===-1)t="ember";document.documentElement.dataset.theme=t;}catch(e){document.documentElement.dataset.theme="ember";}})();
+  </script>
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Inkwell">
+  <title>Inkwell</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" type="image/png" href="/icons/icon-192.png">
+  <link rel="apple-touch-icon" href="/icons/icon-192.png">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body data-host="this pc">
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="wordmark">INKWELL</div>
+      <div class="topbar-right">
+        <div class="hostchip" id="hostchip" data-live="false">
+          <span class="dot" aria-hidden="true">●</span><span id="hostlabel">connecting…</span>
+        </div>
+        <button class="gearbtn" id="settings-btn" type="button" aria-label="Settings" aria-haspopup="dialog" aria-controls="settings-overlay">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1.03 1.56V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1.11-1.56 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.56-1.03H3a2 2 0 1 1 0-4h.09a1.7 1.7 0 0 0 1.56-1.11 1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34H9a1.7 1.7 0 0 0 1.03-1.56V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1.03 1.56 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87V9c.14.66.7 1.18 1.38 1.3H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1.03z"/></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main">
+    <div class="content">
+    <!-- ============ HOME ============ -->
+    <section class="page" id="page-home" data-page="home">
+      <div class="grid">
+        <article class="card s7 clock-card">
+          <div class="label">Time</div>
+          <div class="clock-body">
+            <div class="clock-main">
+              <div class="clock-time">
+                <span id="clock-hm">--:--</span><span id="clock-sec" class="clock-sec"></span>
+              </div>
+              <div class="clock-date" id="clock-date">&nbsp;</div>
+              <div class="clock-greet" id="clock-greet">&nbsp;</div>
+            </div>
+            <div class="clock-side">
+              <div class="clock-day">
+                <div class="clock-side-head"><span>Day</span><b id="clock-daypct" class="num">0%</b></div>
+                <div class="bar day-bar"><i id="clock-dayfill"></i></div>
+              </div>
+              <div class="clock-sun">
+                <div class="sun-row"><span class="sun-k">Sunrise</span><span class="sun-v num" id="clock-sunrise">—</span></div>
+                <div class="sun-row"><span class="sun-k">Sunset</span><span class="sun-v num" id="clock-sunset">—</span></div>
+              </div>
+            </div>
+          </div>
+        </article>
+
+        <article class="card s5 weather-card">
+          <div class="card-head">
+            <div class="label" id="wx-label">Weather</div>
+            <div class="card-meta num" id="wx-updated"></div>
+          </div>
+          <div id="wx-body" class="wx-body"><div class="dim small">Loading weather…</div></div>
+        </article>
+
+        <article class="card s7 np-card">
+          <div class="label">Now playing</div>
+          <div id="home-np"><div class="dim small">Loading…</div></div>
+        </article>
+
+        <article class="card s5 sys-glance-card">
+          <div class="sys-head">
+            <div class="label">System at a glance</div>
+            <div id="home-sys-legend"></div>
+          </div>
+          <div id="home-sys"><div class="dim small">Loading…</div></div>
+        </article>
+
+        <article class="card s12 fleet-glance-card" id="home-fleet-card" role="link" tabindex="0" title="Open fleet">
+          <div class="label fleet-label">Hermes fleet<span id="home-fleet-count" class="fleet-count"></span></div>
+          <div id="home-fleet"><div class="dim small">Loading…</div></div>
+        </article>
+      </div>
+    </section>
+
+    <!-- ============ MUSIC ============ -->
+    <section class="page" id="page-music" data-page="music" hidden>
+      <div class="grid">
+        <article class="card s12 music-card" id="music-card"></article>
+      </div>
+    </section>
+
+    <!-- ============ FLEET ============ -->
+    <section class="page" id="page-fleet" data-page="fleet" hidden>
+      <div class="grid" id="fleet-grid"></div>
+    </section>
+
+    <!-- ============ HERMES ============ -->
+    <section class="page" id="page-hermes" data-page="hermes" hidden>
+      <div class="grid">
+        <div class="hermes-main s7">
+          <article class="card chat-card" id="chat-card">
+            <div class="chat-head">
+              <div class="chat-head-left">
+                <div class="label">Ask Hermes</div>
+                <div class="chat-sub" id="chat-sub">profile default · session inkwell-tablet</div>
+              </div>
+              <div class="chat-head-right">
+                <button class="link-btn" id="chat-clear" type="button">clear</button>
+                <span class="chat-status" id="chat-status" data-state="ready">ready</span>
+              </div>
+            </div>
+            <div class="chat-log" id="chat-log" aria-live="polite">
+              <div class="chat-empty" id="chat-empty">
+                <span class="chat-empty-glyph" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5h16A1.5 1.5 0 0 1 21.5 7v8.5A1.5 1.5 0 0 1 20 17h-9.5L6 20.5V17H4a1.5 1.5 0 0 1-1.5-1.5V7A1.5 1.5 0 0 1 4 5.5z"/><path d="M8 9.5h8"/><path d="M8 12.5h5"/></svg>
+                </span>
+                <p id="chat-empty-p">Ask Hermes anything — it runs on this PC as the default profile.</p>
+              </div>
+            </div>
+            <div class="chat-chips" id="chat-chips">
+              <button type="button" class="chip-btn">What's running right now?</button>
+              <button type="button" class="chip-btn">How's the PC doing?</button>
+              <button type="button" class="chip-btn">What's on my board?</button>
+            </div>
+            <div class="chat-input-row">
+              <textarea id="chat-input" rows="1" placeholder="Ask Hermes anything…" aria-label="Message Hermes"></textarea>
+              <button id="chat-send" class="sendbtn" type="button" aria-label="Send message" disabled>
+                <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M13 6l6 6-6 6"/></svg>
+              </button>
+            </div>
+            <div class="pin-overlay" id="pin-overlay" hidden>
+              <div class="pin-sheet" id="pin-sheet">
+                <div class="pin-title">Enter PIN</div>
+                <div class="pin-dots" id="pin-dots" aria-label="PIN entry">
+                  <span></span><span></span><span></span><span></span><span></span><span></span>
+                </div>
+                <div class="pin-error" id="pin-error"></div>
+                <div class="pin-pad" id="pin-pad">
+                  <button type="button" data-key="1">1</button>
+                  <button type="button" data-key="2">2</button>
+                  <button type="button" data-key="3">3</button>
+                  <button type="button" data-key="4">4</button>
+                  <button type="button" data-key="5">5</button>
+                  <button type="button" data-key="6">6</button>
+                  <button type="button" data-key="7">7</button>
+                  <button type="button" data-key="8">8</button>
+                  <button type="button" data-key="9">9</button>
+                  <button type="button" class="pin-fn" data-key="clear">clear</button>
+                  <button type="button" data-key="0">0</button>
+                  <button type="button" class="pin-fn" data-key="back" aria-label="Backspace">⌫</button>
+                </div>
+              </div>
+            </div>
+          </article>
+          <div class="chat-note" id="chat-note">Runs the real Hermes agent on this PC as profile 'default'.</div>
+        </div>
+        <div class="hermes-side s5">
+          <article class="card dash-card" id="dash-card" hidden>
+            <div class="label">Hermes dashboard</div>
+            <div class="dash-url" id="dash-url">—</div>
+            <button class="btn-amber" id="open-dash" type="button">Open Hermes dashboard ↗</button>
+            <div class="dash-cap">Full Hermes dashboard (chat history, kanban, settings). Needs Tailscale on this device + one Nous sign-in.</div>
+          </article>
+          <article class="card cron-card">
+            <div class="label">Cron jobs</div>
+            <div id="hermes-cron"><div class="dim small">Loading…</div></div>
+          </article>
+          <article class="card sess-card">
+            <div class="label">Recent sessions</div>
+            <div id="hermes-sessions"><div class="dim small">Loading…</div></div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ SYSTEM ============ -->
+    <section class="page" id="page-system" data-page="system" hidden>
+      <div class="grid" id="system-grid"></div>
+    </section>
+
+    <!-- ============ CALENDAR ============ -->
+    <section class="page" id="page-calendar" data-page="calendar" hidden>
+      <div class="grid">
+        <article class="card s7 cal-card">
+          <div class="cal-head">
+            <button class="iconbtn" id="cal-prev" type="button" aria-label="Previous month">
+              <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>
+            </button>
+            <div class="cal-title" id="cal-title">&nbsp;</div>
+            <button class="iconbtn" id="cal-next" type="button" aria-label="Next month">
+              <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg>
+            </button>
+          </div>
+          <div class="cal-weekdays" id="cal-weekdays"></div>
+          <div class="cal-grid" id="cal-grid"></div>
+        </article>
+        <article class="card s5 cal-upcard">
+          <div class="label">Upcoming</div>
+          <div id="cal-upcoming"></div>
+        </article>
+      </div>
+    </section>
+    </div>
+    <aside class="rail" aria-label="Assistant">
+      <div class="rail-head"><span class="label">Assistant</span></div>
+    </aside>
+  </main>
+
+  <nav class="tabbar" id="tabbar" data-host="this pc" aria-label="Primary">
+    <a href="#home" data-tab="home" class="tab">
+      <span class="pill">
+        <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11.5L12 4l9 7.5"/><path d="M5.5 10v9.5h13V10"/><path d="M10 19.5v-5h4v5"/></svg>
+        <span class="tab-label">Home</span>
+      </span>
+    </a>
+    <a href="#music" data-tab="music" class="tab">
+      <span class="pill">
+        <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/></svg>
+        <span class="tab-label">Music</span>
+      </span>
+    </a>
+    <a href="#fleet" data-tab="fleet" class="tab">
+      <span class="pill">
+        <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="7.5" width="16" height="12" rx="3.5"/><path d="M12 3v4.5"/><path d="M9 13h.01"/><path d="M15 13h.01"/><path d="M9.5 16.5h5"/></svg>
+        <span class="tab-label">Fleet</span>
+      </span>
+    </a>
+    <a href="#hermes" data-tab="hermes" class="tab">
+      <span class="pill">
+        <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5h16A1.5 1.5 0 0 1 21.5 7v8.5A1.5 1.5 0 0 1 20 17h-9.5L6 20.5V17H4a1.5 1.5 0 0 1-1.5-1.5V7A1.5 1.5 0 0 1 4 5.5z"/><path d="M8 9.5h8"/><path d="M8 12.5h5"/></svg>
+        <span class="tab-label">Hermes</span>
+      </span>
+    </a>
+    <a href="#system" data-tab="system" class="tab">
+      <span class="pill">
+        <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3 8 4-16 3 8h4"/></svg>
+        <span class="tab-label">System</span>
+      </span>
+    </a>
+    <a href="#calendar" data-tab="calendar" class="tab">
+      <span class="pill">
+        <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18"/><path d="M8 3v4"/><path d="M16 3v4"/></svg>
+        <span class="tab-label">Calendar</span>
+      </span>
+    </a>
+  </nav>
+
+  <div id="mascot-root"></div>
+
+  <div class="sheet-overlay" id="settings-overlay" hidden>
+    <div class="sheet" id="settings-sheet" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+      <div class="sheet-head">
+        <div class="sheet-title" id="settings-title">Settings</div>
+        <button type="button" class="sheet-close" id="settings-close" aria-label="Close settings">✕</button>
+      </div>
+      <div class="sheet-section">Appearance</div>
+      <div class="theme-grid" role="group" aria-label="Theme">
+        <button type="button" class="theme-tile" data-theme-choice="ember" aria-pressed="true">
+          <span class="tp" data-preview-theme="ember" aria-hidden="true">
+            <span class="tp-card"><span class="tp-line"></span><span class="tp-line short"></span><span class="tp-bar"><i></i></span></span>
+            <span class="tp-swatch"></span>
+          </span>
+          <span class="tt-name">Ember</span>
+          <span class="tt-tag">Warm · default</span>
+        </button>
+        <button type="button" class="theme-tile" data-theme-choice="phosphor" aria-pressed="false">
+          <span class="tp" data-preview-theme="phosphor" aria-hidden="true">
+            <span class="tp-card"><span class="tp-line"></span><span class="tp-line short"></span><span class="tp-bar"><i></i></span></span>
+            <span class="tp-swatch"></span>
+          </span>
+          <span class="tt-name">Phosphor</span>
+          <span class="tt-tag">CRT terminal</span>
+        </button>
+        <button type="button" class="theme-tile" data-theme-choice="cyberdeck" aria-pressed="false">
+          <span class="tp" data-preview-theme="cyberdeck" aria-hidden="true">
+            <span class="tp-card"><span class="tp-line"></span><span class="tp-line short"></span><span class="tp-bar"><i></i></span></span>
+            <span class="tp-swatch"></span>
+          </span>
+          <span class="tt-name">Cyberdeck</span>
+          <span class="tt-tag">Angular HUD</span>
+        </button>
+        <button type="button" class="theme-tile" data-theme-choice="limewire" aria-pressed="false">
+          <span class="tp" data-preview-theme="limewire" aria-hidden="true">
+            <span class="tp-card"><span class="tp-line"></span><span class="tp-line short"></span><span class="tp-bar"><i></i></span></span>
+            <span class="tp-swatch"></span>
+          </span>
+          <span class="tt-name">Limewire</span>
+          <span class="tt-tag">Bold modern lime</span>
+        </button>
+        <button type="button" class="theme-tile" data-theme-choice="mainframe" aria-pressed="false">
+          <span class="tp" data-preview-theme="mainframe" aria-hidden="true">
+            <span class="tp-card"><span class="tp-line"></span><span class="tp-line short"></span><span class="tp-bar"><i></i></span></span>
+            <span class="tp-swatch"></span>
+          </span>
+          <span class="tt-name">Mainframe</span>
+          <span class="tt-tag">BBS / ANSI</span>
+        </button>
+      </div>
+      <div class="sheet-section">Behaviour</div>
+      <div class="behavior-row">
+        <div>
+          <div class="behavior-label">Mascot speech bubbles</div>
+          <div class="behavior-sub">Inky's remarks on tap and mood changes (double-tap Inky also toggles this).</div>
+        </div>
+        <label class="switch" aria-label="Mascot speech bubbles">
+          <input type="checkbox" id="speech-toggle" checked>
+          <span class="switch-track" aria-hidden="true"></span>
+        </label>
+      </div>
+      <div class="sheet-section">Location</div>
+      <div class="location-row">
+        <input id="location-input" class="location-input" type="text" maxlength="120" placeholder="City or City, State" autocomplete="off" spellcheck="false" aria-label="Weather location">
+        <button type="button" class="location-save" id="location-save">Save</button>
+      </div>
+      <div class="location-msg" id="location-msg" role="status" aria-live="polite"></div>
+    </div>
+  </div>
+
+  <script src="/mascot.js"></script>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

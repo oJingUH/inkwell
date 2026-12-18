@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Inkwell · 03 LIMEWIRE (bold lime on black)</title>
+<style>
+:root{
+  --lime:#c6ff2e; --l2:#9be63a; --l3:#5f9e2a; --line:rgba(198,255,46,.16); --line2:rgba(198,255,46,.3);
+  --card:#0b120b; --card2:#0f180f; --text:#eaf7e2; --muted:#9db598; --dim:#7f9a7c;
+  --warn:#ffb347; --mono:"Cascadia Mono","Cascadia Code",Consolas,monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:#000;color:var(--text);font-family:"Segoe UI Variable Display","Segoe UI",system-ui,sans-serif;font-size:13px}
+.app{position:relative;width:1280px;height:800px;margin:0 auto;overflow:hidden;display:flex;flex-direction:column;padding:0 28px;background:#050705}
+.app::before{content:"";position:absolute;inset:0;pointer-events:none;background:
+  radial-gradient(900px 420px at 18% -6%, rgba(198,255,46,.10), transparent 70%),
+  radial-gradient(700px 500px at 100% 100%, rgba(198,255,46,.05), transparent 70%)}
+header{height:62px;display:flex;align-items:center;justify-content:space-between;position:relative;z-index:2}
+.hl{display:flex;align-items:center;gap:12px}
+.pix{display:grid;grid-template-columns:repeat(3,5px);gap:2px}
+.pix i{width:5px;height:5px;background:var(--lime);opacity:.35} .pix i:nth-child(2n){opacity:1} .pix i:nth-child(5){opacity:1;background:#fff}
+.logo{font-size:21px;font-weight:800;letter-spacing:.2em;color:#fff}
+.hr{display:flex;align-items:center;gap:18px}
+.pill{display:flex;align-items:center;gap:8px;height:32px;padding:0 14px;border:1px solid var(--line2);border-radius:999px;font:600 11px/1 var(--mono);letter-spacing:.18em;color:var(--lime)}
+.pill i{width:7px;height:7px;border-radius:50%;background:var(--lime);box-shadow:0 0 8px rgba(198,255,46,.7)}
+.hclk{font:700 16px/1 var(--mono);letter-spacing:.06em;color:var(--text);font-variant-numeric:tabular-nums}
+main{flex:1;display:flex;gap:18px;padding:4px 0 16px;position:relative;z-index:2;min-height:0}
+.grid{flex:1;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:232px 188px 1fr;gap:16px;min-height:0}
+.card{background:linear-gradient(180deg, var(--card2), var(--card));border:1px solid var(--line);border-radius:18px;padding:16px 18px;min-height:0;overflow:hidden;display:flex;flex-direction:column;position:relative}
+.card::before{content:"";position:absolute;left:18px;right:18px;top:0;height:1px;background:linear-gradient(90deg, transparent, rgba(198,255,46,.35), transparent)}
+.ct{display:flex;justify-content:space-between;align-items:center;font:600 11px/1 var(--mono);letter-spacing:.16em;color:var(--lime);margin-bottom:10px}
+.ct .m{color:var(--dim);letter-spacing:.06em;font-weight:400}
+.mono{font-family:var(--mono)}
+/* bars */
+.bar{height:8px;border-radius:999px;background:#182418;overflow:hidden;flex:1}
+.bar i{display:block;height:100%;border-radius:999px;background:var(--lime)}
+.bar i.warn{background:var(--warn)} .bar i.hot{background:#ff7a45}
+.bar.lg{height:10px}
+/* time */
+.trow{display:flex;flex:1;min-height:0}
+.tl{flex:1.05;display:flex;flex-direction:column;justify-content:center;gap:4px}
+.clock{font-size:70px;font-weight:800;letter-spacing:-2px;line-height:1;color:#fff;font-variant-numeric:tabular-nums}
+.clock small{font-size:22px;font-weight:700;color:var(--lime);letter-spacing:0;margin-left:4px;vertical-align:top}
+.date{font-size:14px;color:var(--text);font-weight:500}
+.greet{font-size:13px;color:var(--lime);font-weight:600}
+.tr{flex:.9;border-left:1px solid var(--line);padding-left:18px;display:flex;flex-direction:column;justify-content:center;gap:9px}
+.dayrow{display:flex;justify-content:space-between;align-items:baseline}
+.daylab{font:600 11px/1 var(--mono);letter-spacing:.16em;color:var(--lime)}
+.daypct{font-size:28px;font-weight:800;color:#fff}
+.sr{display:flex;justify-content:space-between;font-size:12.5px;color:var(--muted)}
+.sr b{color:var(--text);font-weight:600;font-variant-numeric:tabular-nums}
+/* weather */
+.wtop{display:flex;align-items:center;gap:16px}
+.temp{font-size:54px;font-weight:800;letter-spacing:-1px;line-height:1;color:#fff}
+.wcond{display:flex;flex-direction:column;gap:2px}
+.wcond b{font:700 13px/1 var(--mono);letter-spacing:.14em;color:var(--lime)}
+.wcond span{font-size:12px;color:var(--muted)}
+.wm{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:9px}
+.wm div{background:#0d150d;border:1px solid var(--line);border-radius:12px;padding:7px 10px;display:flex;flex-direction:column;gap:2px}
+.wm span{font:500 10px/1 var(--mono);letter-spacing:.14em;color:var(--dim)}
+.wm b{font-size:14px;font-weight:700;color:#fff}
+.fc{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-top:10px}
+.fc div{display:flex;flex-direction:column;align-items:center;gap:0;padding:3px 0 2px;border-radius:12px;border:1px solid transparent}
+.fc div.on{background:rgba(198,255,46,.10);border-color:var(--line2)}
+.fc .d{font:600 10px/1 var(--mono);letter-spacing:.16em;color:var(--lime)}
+.fc .i{font-size:15px;line-height:1.2;color:var(--l2)}
+.fc .t{font-size:12.5px;font-weight:600;color:#fff}
+.fc .t i{color:var(--dim);font-style:normal;font-weight:500}
+/* now playing */
+.np{display:flex;gap:16px;align-items:center;flex:1;min-height:0}
+.art{width:114px;height:114px;flex:none;border-radius:16px;background:
+  radial-gradient(circle at 35% 30%, rgba(198,255,46,.35), transparent 55%),
+  repeating-linear-gradient(45deg, rgba(198,255,46,.12) 0 6px, transparent 6px 12px), #101a10;
+  border:1px solid var(--line2);display:flex;align-items:center;justify-content:center;font-size:34px;color:var(--lime)}
+.npb{flex:1;min-width:0;display:flex;flex-direction:column;gap:7px}
+.np-title{font-size:17px;font-weight:700;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.np-artist{font-size:13px;color:var(--lime);font-weight:600}
+.np-ctl{display:flex;align-items:center;gap:10px}
+.cbtn{width:36px;height:36px;border-radius:50%;border:1px solid var(--line2);background:transparent;color:var(--text);font-size:13px;display:flex;align-items:center;justify-content:center}
+.cbtn.play{width:46px;height:46px;background:var(--lime);border:none;color:#07130a;font-size:16px;font-weight:800;box-shadow:0 0 22px rgba(198,255,46,.35)}
+.prow{display:flex;align-items:center;gap:10px;font:500 11.5px/1 var(--mono);color:var(--muted);font-variant-numeric:tabular-nums}
+.vrow{display:flex;align-items:center;gap:10px;font:500 11px/1 var(--mono);color:var(--dim)}
+.vrow .bar{height:6px}
+/* system */
+.sys{display:flex;flex-direction:column;justify-content:space-between;flex:1;min-height:0}
+.srow{display:grid;grid-template-columns:46px 1fr 52px;align-items:center;gap:12px}
+.srow .n{font:700 11.5px/1 var(--mono);letter-spacing:.16em;color:var(--lime)}
+.srow .v{text-align:right;font-size:18px;font-weight:800;color:#fff;font-variant-numeric:tabular-nums}
+.srow .v.warn{color:var(--warn)}
+.legend{display:flex;gap:14px;font:500 10.5px/1 var(--mono);letter-spacing:.06em;color:var(--dim)}
+.legend i{display:inline-block;width:7px;height:7px;border-radius:2px;margin-right:5px;vertical-align:0}
+/* fleet */
+.fleet{grid-column:1 / -1}
+.fleet .rows{display:grid;grid-template-columns:1fr 1fr;column-gap:28px;flex:1;min-height:0}
+.frow{display:flex;align-items:center;gap:9px;border-bottom:1px solid rgba(198,255,46,.08);font-size:12.5px;white-space:nowrap}
+.led{width:8px;height:8px;border-radius:2px;flex:none;background:var(--warn)}
+.led.idle{background:var(--lime)} .led.off{background:#2c482c}
+.fname{font-weight:700;color:#fff;min-width:58px;font-size:12.5px}
+.fstate{font:700 10px/1.4 var(--mono);letter-spacing:.12em;padding:1px 6px;border-radius:5px}
+.fstate.busy{background:var(--warn);color:#1a1103}
+.fstate.idle{border:1px solid var(--line2);color:var(--lime)}
+.fstate.off{color:var(--dim)}
+.flead{flex:1}
+.ftime{color:var(--muted);font:500 11px/1 var(--mono);text-align:right}
+/* rail */
+.rail{width:218px;flex:none}
+.rlist{display:flex;flex-direction:column;gap:6px;font-size:12px}
+.rlist div{display:flex;justify-content:space-between;background:#0d150d;border:1px solid var(--line);border-radius:10px;padding:6px 10px}
+.rlist span{font:500 10px/1.4 var(--mono);letter-spacing:.12em;color:var(--dim)}
+.rlist b{font-weight:700;color:var(--text);font-size:12px} .rlist b.g{color:var(--lime)}
+.rsp{flex:1}
+.recent{display:flex;flex-direction:column;gap:5px;margin-top:10px;font:500 11px/1.3 var(--mono);color:var(--dim)}
+.recent div{display:flex;gap:8px;white-space:nowrap;overflow:hidden}
+.recent b{color:var(--muted);font-weight:600}
+.say{border:1px solid var(--line2);background:rgba(198,255,46,.08);border-radius:14px;padding:9px 12px;font-size:12.5px;color:var(--lime);font-weight:600;margin-bottom:10px}
+.say b{color:var(--warn);font-weight:700}
+.inky{width:164px;height:164px;margin:0 auto 6px;background:url(inky-lime.png) 0 0/1312px 492px no-repeat;image-rendering:pixelated;filter:drop-shadow(0 0 10px rgba(198,255,46,.2))}
+/* nav */
+nav{height:62px;display:flex;align-items:center;gap:6px;border-top:1px solid var(--line);position:relative;z-index:2;margin:0 -28px;padding:0 28px}
+nav a{flex:1;height:44px;display:flex;align-items:center;justify-content:center;gap:8px;color:var(--muted);text-decoration:none;font-size:12.5px;font-weight:600;border-radius:999px;letter-spacing:.02em}
+nav a .ic{font-size:14px}
+nav a.on{background:var(--lime);color:#07130a;font-weight:800;box-shadow:0 0 26px rgba(198,255,46,.28)}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="hl">
+      <div class="pix"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+      <div class="logo">INKWELL</div>
+    </div>
+    <div class="hr">
+      <div class="hclk">15:35:22</div>
+      <div class="pill"><i></i>PHYXEON</div>
+    </div>
+  </header>
+
+  <main>
+    <div class="grid">
+      <!-- TIME -->
+      <section class="card">
+        <div class="ct"><span>TIME</span><span class="m">local · mst</span></div>
+        <div class="trow">
+          <div class="tl">
+            <div class="clock">15:35<small>:22</small></div>
+            <div class="date">Thursday, December 17</div>
+            <div class="greet">Good afternoon, Squid</div>
+          </div>
+          <div class="tr">
+            <div class="dayrow"><span class="daylab">DAY</span><span class="daypct">89%</span></div>
+            <div class="bar lg"><i style="width:89%"></i></div>
+            <div class="sr"><span>Sunrise</span><b>7:15 AM</b></div>
+            <div class="sr"><span>Sunset</span><b>4:37 PM</b></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- WEATHER -->
+      <section class="card">
+        <div class="ct"><span>WEATHER · DENVER</span><span class="m">updated 9 min ago</span></div>
+        <div class="wtop">
+          <div class="temp">33°F</div>
+          <div class="wcond"><b>CLEAR</b><span>feels like 24°</span></div>
+        </div>
+        <div class="wm">
+          <div><span>WIND</span><b>6 mph</b></div>
+          <div><span>HUMIDITY</span><b>27%</b></div>
+          <div><span>HI / LO</span><b>54° / 21°</b></div>
+          <div><span>PRESSURE</span><b>1012 mb</b></div>
+        </div>
+        <div class="fc">
+          <div class="on"><span class="d">THU</span><span class="i">☁</span><span class="t">54° <i>21°</i></span></div>
+          <div><span class="d">FRI</span><span class="i">☁</span><span class="t">52° <i>24°</i></span></div>
+          <div><span class="d">SAT</span><span class="i">☁</span><span class="t">62° <i>36°</i></span></div>
+          <div><span class="d">SUN</span><span class="i">☁</span><span class="t">55° <i>40°</i></span></div>
+          <div><span class="d">MON</span><span class="i">☁</span><span class="t">57° <i>34°</i></span></div>
+        </div>
+      </section>
+
+      <!-- NOW PLAYING -->
+      <section class="card">
+        <div class="ct"><span>NOW PLAYING</span><span class="m">spotify</span></div>
+        <div class="np">
+          <div class="art">♫</div>
+          <div class="npb">
+            <div class="np-title">More Escaping Escapades</div>
+            <div class="np-artist">Kio_Plays</div>
+            <div class="np-ctl"><button class="cbtn">⏮</button><button class="cbtn play">⏸</button><button class="cbtn">⏭</button></div>
+            <div class="prow"><span>0:42</span><div class="bar"><i style="width:59%"></i></div><span>1:11</span></div>
+            <div class="vrow"><span>VOL</span><div class="bar"><i style="width:100%"></i></div><span>100%</span></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- SYSTEM -->
+      <section class="card">
+        <div class="ct"><span>SYSTEM</span><span class="m">ryzen 9 5900x · rtx 3080</span></div>
+        <div class="sys">
+          <div class="srow"><span class="n">CPU</span><div class="bar"><i style="width:21%"></i></div><span class="v">21%</span></div>
+          <div class="srow"><span class="n">GPU</span><div class="bar"><i class="hot" style="width:99%"></i></div><span class="v warn">99%</span></div>
+          <div class="srow"><span class="n">RAM</span><div class="bar"><i class="warn" style="width:73%"></i></div><span class="v warn">73%</span></div>
+          <div class="legend">
+            <span><i style="background:var(--lime)"></i>OK &lt;70</span>
+            <span><i style="background:var(--warn)"></i>WARM 70–89</span>
+            <span><i style="background:#ff7a45"></i>HIGH 90+</span>
+            <span style="margin-left:auto">gpu 60°c · fan 0%</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- FLEET -->
+      <section class="card fleet">
+        <div class="ct"><span>HERMES FLEET</span><span class="m">1 running session · 2 agents busy</span></div>
+        <div class="rows">
+          <div class="frow"><span class="led"></span><span class="fname">default</span><span class="fstate busy">BUSY</span><span class="flead"></span><span class="ftime">35s</span></div>
+          <div class="frow"><span class="led"></span><span class="fname">droid</span><span class="fstate busy">BUSY</span><span class="flead"></span><span class="ftime">12s</span></div>
+          <div class="frow"><span class="led idle"></span><span class="fname">neon</span><span class="fstate idle">IDLE</span><span class="flead"></span><span class="ftime">2m</span></div>
+          <div class="frow"><span class="led off"></span><span class="fname">sejong</span><span class="fstate off">OFFLINE</span><span class="flead"></span><span class="ftime">17d</span></div>
+          <div class="frow"><span class="led off"></span><span class="fname">scout</span><span class="fstate off">OFFLINE</span><span class="flead"></span><span class="ftime">89d</span></div>
+          <div class="frow"><span class="led off"></span><span class="fname">sentry</span><span class="fstate off">OFFLINE</span><span class="flead"></span><span class="ftime">—</span></div>
+          <div class="frow"><span class="led off"></span><span class="fname">brosef</span><span class="fstate off">OFFLINE</span><span class="flead"></span><span class="ftime">—</span></div>
+          <div class="frow"><span class="led off"></span><span class="fname">mint</span><span class="fstate off">OFFLINE</span><span class="flead"></span><span class="ftime">—</span></div>
+          <div class="frow"><span class="led off"></span><span class="fname">scribe</span><span class="fstate off">OFFLINE</span><span class="flead"></span><span class="ftime">—</span></div>
+          <div class="frow"><span class="led off"></span><span class="fname">steward</span><span class="fstate off">OFFLINE</span><span class="flead"></span><span class="ftime">—</span></div>
+        </div>
+      </section>
+    </div>
+
+    <!-- RAIL -->
+    <aside class="card rail">
+      <div class="ct"><span>ASSISTANT</span><span class="m">inky</span></div>
+      <div class="rlist">
+        <div><span>SESSIONS</span><b class="g">1 running</b></div>
+        <div><span>CRON</span><b class="g">7 ok</b></div>
+        <div><span>NEXT</span><b>06:00 routine</b></div>
+        <div><span>AGENTS</span><b>2 busy · 1 idle</b></div>
+      </div>
+      <div class="recent">
+        <div><b>14:32</b> default · chat turn</div>
+        <div><b>13:58</b> neon · inkwell ui</div>
+        <div><b>13:40</b> droid · apk build</div>
+      </div>
+      <div class="rsp"></div>
+      <div class="say"><b>default</b> is BUSY</div>
+      <div class="inky"></div>
+    </aside>
+  </main>
+
+  <nav>
+    <a class="on"><span class="ic">▣</span>Home</a>
+    <a><span class="ic">♪</span>Music</a>
+    <a><span class="ic">◈</span>Fleet</a>
+    <a><span class="ic">▸</span>Hermes</a>
+    <a><span class="ic">▤</span>System</a>
+    <a><span class="ic">▦</span>Calendar</a>
+  </nav>
+</div>
+</body>
+</html>

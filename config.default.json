@@ -1,0 +1,25 @@
+{
+  "port": 8787,
+  "unit": "F",
+  "showSeconds": true,
+  "mascot": {
+    "enabled": true,
+    "size": 160,
+    "speech": true
+  },
+  "dashboardUrl": "",
+  "weather": {
+    "name": "Denver, CO",
+    "lat": 39.739,
+    "lon": -104.985,
+    "unit": "F"
+  },
+  "chat": {
+    "enabled": true,
+    "profile": "default",
+    "session": "inkwell-tablet",
+    "pin": "",
+    "timeoutSec": 240,
+    "maxMessageChars": 2000
+  }
+}

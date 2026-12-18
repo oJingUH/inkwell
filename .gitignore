@@ -1,0 +1,15 @@
+config.json
+events.json
+inkwell.pid
+verify/
+dist/
+__pycache__/
+*.pyc
+*.log
+installer/.cache/
+android/build/
+android/*.apk*
+android/keystore/
+andriod/verify/
+android/verify/
+.DS_Store
