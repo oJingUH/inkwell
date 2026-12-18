@@ -124,7 +124,6 @@ On first run Inkwell creates `config.json` from `config.default.json`:
 - Android app: see `android/`.
 - Windows installer: `python installer/build.py` (uses Inno Setup 6; bundles embeddable Python 3.12.7
   and writes `dist/Inkwell-Setup-1.2.0.exe`).
-- Design specs and build notes: `docs/dev/`.
 - The local collector and server are stdlib-only; no pip packages required at runtime.
 
 ## Credits / licence
