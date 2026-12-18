@@ -12,7 +12,8 @@ phone, or desktop. It shows:
 - **Home** — big clock and date, local weather with a 5-day strip, now playing, system at a glance,
   and the Hermes fleet summary.
 - **Music** — large album art, transport controls, seek bar, volume and a live spectrum (needs the
-  optional PhoneBox agent on the same PC).
+  optional PhoneBox agent on the same PC; the spectrum animates whenever a track plays — live bands when
+  available, a gentle animated fallback otherwise).
 - **Fleet** — Hermes agents, live sessions and tasks.
 - **Hermes** — chat with Hermes Agent (PIN protected), recent sessions, cron jobs and a dashboard link.
 - **System** — CPU, GPU, RAM, disks, network, uptime and a 60-second history chart.
@@ -34,7 +35,7 @@ Everything you download is on the
 
 ### 1. On your PC (Windows 10/11)
 
-1. Download **`Inkwell-Setup-1.3.2.exe`** and run it.
+1. Download **`Inkwell-Setup-1.3.3.exe`** and run it.
    If Windows shows *"Windows protected your PC"*, click **More info → Run anyway** (the installer is not
    code-signed, so SmartScreen warns about every unknown app).
 2. Click through the installer. It installs only for your user (no admin prompt) and keeps
@@ -46,7 +47,7 @@ Everything you download is on the
    your chat PIN:
 
    ```
-   [inkwell] Inkwell v1.3.2 listening on 0.0.0.0:8787 (mode: standalone)
+   [inkwell] Inkwell v1.3.3 listening on 0.0.0.0:8787 (mode: standalone)
    [inkwell] Open on this PC: http://localhost:8787
    [inkwell] On your tablet/phone (same Wi-Fi): http://192.168.1.20:8787
    [inkwell] chat PIN: 123456 (also in config.json)
@@ -59,7 +60,7 @@ Everything you download is on the
 
 **Android app (recommended):**
 
-1. Download **`inkwell-1.3.2.apk`** from the same Releases page.
+1. Download **`inkwell-1.3.3.apk`** from the same Releases page.
 2. Open the downloaded file. Android will ask to allow installing from this source — allow it, then tap
    **Install**.
 3. Open **Inkwell**. On first launch it shows **Connect to Inkwell** — type the address from step 1.5
@@ -128,6 +129,7 @@ isn't installed.
 ## Using it
 
 Six tabs along the bottom: **Home · Music · Fleet · Hermes · System · Calendar**.
+Swipe left or right anywhere (except controls/sliders/chat input) to move between tabs.
 
 - **Gear button** (top right) opens **Settings**: Appearance, Companion, Behaviour, Hermes chat PIN, Location (see step 3 above).
 - **Companions** — your buddy hangs out in the assistant rail: tap for a boop, double-tap for speech
@@ -234,7 +236,7 @@ prefer an Edge/Chrome app window, or `--pidfile FILE` to record the server PID.
 - Run from source: `python server.py --port 8790` (everything is in `server.py` and `public/`).
 - Android app: see [`android/`](android/).
 - Windows installer: `python installer/build.py` (uses Inno Setup 6; bundles embeddable Python 3.12.7
-  and writes `dist/Inkwell-Setup-1.3.2.exe`).
+  and writes `dist/Inkwell-Setup-1.3.3.exe`).
 - The local collector and server are stdlib-only; no pip packages required at runtime.
 
 ## Credits / licence

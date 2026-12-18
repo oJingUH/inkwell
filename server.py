@@ -24,7 +24,7 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-VERSION = "1.3.2"
+VERSION = "1.3.3"
 ROOT = Path(__file__).resolve().parent
 PUBLIC = (ROOT / "public").resolve()
 AGENT = (os.environ.get("INKWELL_AGENT_URL") or "http://127.0.0.1:8765").rstrip("/")
@@ -1440,8 +1440,8 @@ class Handler(BaseHTTPRequestHandler):
         ctype = MIME.get(ext, "application/octet-stream")
         if ext in NO_STORE_EXT:
             cache = "no-store"
-        elif rel.startswith("assets/") or rel.startswith("icons/"):
-            cache = "public, max-age=86400"
+        elif rel.startswith("assets/") or rel.startswith("icons/") or rel == "manifest.webmanifest":
+            cache = "no-cache"
         else:
             cache = "no-store"
         try:
@@ -1513,6 +1513,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json({"shown": False, "active": False, "fps": 0, "b": None, "ok": True})
             try:
                 _, data = agent_json("/api/spectrum", timeout=1.5)
+                if not isinstance(data, dict):
+                    return self.send_json({"shown": False, "active": False, "fps": 0, "b": None, "ok": False})
                 return self.send_json(data)
             except Exception as e:
                 return self.send_json({"shown": False, "active": False, "fps": 0, "b": None, "ok": False, "error": "agent unreachable", "detail": str(e)})

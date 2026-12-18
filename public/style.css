@@ -156,7 +156,7 @@ main {
   column-gap: 16px;
   align-items: start;
 }
-.content { min-width: 0; }
+.content { min-width: 0; touch-action: pan-y; }
 .rail {
   min-width: 0;
   align-self: stretch;
@@ -754,14 +754,26 @@ input[type="range"].vol-slider::-moz-range-thumb {
   transition: opacity .3s ease;
 }
 .spectrum.on { opacity: 1; }
+.spectrum.on i { min-height: 4%; }
+.spectrum.pulse { opacity: .85; }
 .spectrum i {
   flex: 1 1 0;
   min-width: 2px;
   height: 4%;
   border-radius: 3px 3px 2px 2px;
   background: linear-gradient(180deg, var(--accent), var(--amber));
-  transition: height .12s linear;
+  transition: height .16s ease-out;
 }
+@keyframes pageSlideLeft {
+  from { opacity: 0; transform: translateX(16px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes pageSlideRight {
+  from { opacity: 0; transform: translateX(-16px); }
+  to { opacity: 1; transform: none; }
+}
+.page.slide-left { animation: pageSlideLeft .17s ease-out; }
+.page.slide-right { animation: pageSlideRight .17s ease-out; }
 .music-empty {
   padding: 56px 12px;
   text-align: center;
@@ -1540,6 +1552,7 @@ body.mascot-front .inky-wrap { z-index: 130; }
   .inky-zzz span:nth-child(2) { transform: translate(6px, -10px); }
   .inky-zzz span:nth-child(3) { transform: translate(12px, -20px); }
   .statusdot.busy { animation: none !important; }
+  .page.slide-left, .page.slide-right { animation: none !important; }
 }
 
 @media (max-width: 420px) {

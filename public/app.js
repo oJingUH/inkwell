@@ -932,7 +932,7 @@ function renderMusicState() {
       r.cur.textContent = '0:00';
       r.dur.textContent = '--:--';
       setMusicControlsDisabled(true);
-      r.spectrum.classList.remove('on');
+      r.spectrum.classList.remove('on', 'pulse');
       return;
     }
     r.content.hidden = true;
@@ -940,7 +940,7 @@ function renderMusicState() {
     setMusicControlsDisabled(false);
     if (S.stateFailed && !S.state) r.empty.textContent = 'Agent offline — start something on ' + hostName();
     else r.empty.textContent = 'Nothing playing — start something on ' + hostName();
-    r.spectrum.classList.remove('on');
+    r.spectrum.classList.remove('on', 'pulse');
     return;
   }
   r.empty.hidden = true;
@@ -959,41 +959,110 @@ function renderMusicState() {
 }
 
 let musicSpectrumOn = false;
+let musicSpectrumPainted = false;
+const SPECTRUM_BARS = 24;
+const spectrumCurrent = new Array(SPECTRUM_BARS).fill(0);
+const reduceMotion = (typeof window.matchMedia === 'function')
+  ? window.matchMedia('(prefers-reduced-motion: reduce)')
+  : { matches: false };
+
+function spectrumFallbackTarget(i, t) {
+  const x = i / (SPECTRUM_BARS - 1);
+  const bass = 0.42 * Math.pow(1 - x, 1.15);
+  const hump = 0.34 * Math.exp(-Math.pow((i - 8.5) / 3.4, 2));
+  const taper = 0.18 * (1 - 0.55 * x);
+  const env = bass + hump + taper;
+  const drift = 0.5
+    + 0.26 * Math.sin(t * 2 * Math.PI * 0.21 + i * 0.83)
+    + 0.15 * Math.sin(t * 2 * Math.PI * 0.37 + i * 1.71)
+    + 0.09 * Math.sin(t * 2 * Math.PI * 0.13 + i * 2.9);
+  const beat = 0.80 + 0.20 * Math.pow(0.5 + 0.5 * Math.sin(t * 2 * Math.PI * 0.9), 2);
+  return Math.max(0.05, Math.min(1, env * Math.max(0.25, drift) * beat * 1.55));
+}
+
+function applySpectrumBars(targets, lerp) {
+  const r = refs.music;
+  if (!r) return;
+  for (let i = 0; i < r.bars.length && i < SPECTRUM_BARS; i++) {
+    const tgt = Math.max(0, Math.min(1, targets[i]));
+    const cur = spectrumCurrent[i] + (tgt - spectrumCurrent[i]) * lerp;
+    spectrumCurrent[i] = cur;
+    r.bars[i].style.height = Math.max(4, Math.round(cur * 100)) + '%';
+  }
+}
+
+function showSpectrum(pulse) {
+  const r = refs.music;
+  if (!r) return;
+  r.spectrum.classList.add('on');
+  r.spectrum.classList.toggle('pulse', !!pulse);
+  musicSpectrumOn = true;
+}
+
+function hideSpectrum() {
+  const r = refs.music;
+  if (r) r.spectrum.classList.remove('on', 'pulse');
+  musicSpectrumOn = false;
+  musicSpectrumPainted = false;
+}
+
+function spectrumCoerce(b) {
+  if (!Array.isArray(b) || !b.length) return null;
+  const vals = new Array(b.length);
+  let max = 0;
+  for (let i = 0; i < b.length; i++) {
+    let v = Number(b[i]);
+    if (!isFinite(v)) v = 0;
+    v = Math.max(0, Math.min(1, v));
+    vals[i] = v;
+    if (v > max) max = v;
+  }
+  return { vals, max };
+}
 
 async function pollSpectrum() {
   const r = refs.music;
   if (!r) return;
   if (S.page !== 'music' || document.hidden) return;
   if (!(S.media && S.media.playing)) {
-    if (musicSpectrumOn) {
-      musicSpectrumOn = false;
-      r.spectrum.classList.remove('on');
-    }
+    if (musicSpectrumOn) hideSpectrum();
     return;
   }
+  if (reduceMotion.matches) {
+    if (!musicSpectrumPainted) {
+      const targets = new Array(SPECTRUM_BARS);
+      for (let i = 0; i < SPECTRUM_BARS; i++) {
+        targets[i] = spectrumFallbackTarget(i, 1.7);
+        spectrumCurrent[i] = targets[i];
+      }
+      applySpectrumBars(targets, 1);
+      musicSpectrumPainted = true;
+    }
+    showSpectrum(true);
+    return;
+  }
+  musicSpectrumPainted = false;
+  let parsed = null;
   try {
     const d = await getJSON('/api/spectrum');
-    if (!d || !Array.isArray(d.b) || !d.b.length) {
-      if (musicSpectrumOn) {
-        musicSpectrumOn = false;
-        r.spectrum.classList.remove('on');
-      }
-      return;
+    if (d && typeof d === 'object') parsed = spectrumCoerce(d.b);
+  } catch (e) { parsed = null; }
+  if (S.page !== 'music' || document.hidden || !(S.media && S.media.playing)) return;
+  const targets = new Array(SPECTRUM_BARS);
+  if (parsed && parsed.vals.length >= 8 && parsed.max > 0.02) {
+    const vals = parsed.vals;
+    const m = vals.length;
+    for (let i = 0; i < SPECTRUM_BARS; i++) {
+      targets[i] = vals[Math.min(m - 1, Math.floor((i / SPECTRUM_BARS) * m))];
     }
-    const b = d.b;
-    const n = r.bars.length;
-    for (let i = 0; i < n; i++) {
-      const idx = Math.min(b.length - 1, Math.floor((i / n) * b.length));
-      let v = Number(b[idx]);
-      if (!isFinite(v)) v = 0;
-      v = Math.max(0, Math.min(1, v));
-      r.bars[i].style.height = Math.max(4, Math.round(v * 100)) + '%';
-    }
-    if (!musicSpectrumOn) {
-      musicSpectrumOn = true;
-      r.spectrum.classList.add('on');
-    }
-  } catch (e) { /* spectrum is optional */ }
+    showSpectrum(false);
+    applySpectrumBars(targets, 0.55);
+  } else {
+    const t = performance.now() / 1000;
+    for (let i = 0; i < SPECTRUM_BARS; i++) targets[i] = spectrumFallbackTarget(i, t);
+    showSpectrum(true);
+    applySpectrumBars(targets, 0.5);
+  }
 }
 
 /* ------------------------------------------------------------------ */
@@ -2338,10 +2407,11 @@ function stopPollers() {
   activePollers.forEach((p) => { if (p.timer) clearInterval(p.timer); });
   activePollers = [];
   if (musicSpectrumOn && refs.music) {
-    musicSpectrumOn = false;
-    refs.music.spectrum.classList.remove('on');
+    hideSpectrum();
   }
 }
+
+let pendingPageSlide = 0;
 
 function setPage(page) {
   if (PAGES.indexOf(page) === -1) page = 'home';
@@ -2381,12 +2451,117 @@ function setPage(page) {
   }
   if (page === 'fleet') renderFleet();
   if (page === 'calendar') renderCalendar();
+  const slideDir = pendingPageSlide;
+  pendingPageSlide = 0;
+  if (slideDir) {
+    const sec = document.getElementById('page-' + page);
+    if (sec && !(reduceMotion && reduceMotion.matches)) {
+      const cls = slideDir > 0 ? 'slide-left' : 'slide-right';
+      sec.classList.remove('slide-left', 'slide-right');
+      void sec.offsetWidth;
+      sec.classList.add(cls);
+      setTimeout(() => sec.classList.remove(cls), 220);
+    }
+  }
   computeMood();
 }
 
 function pageFromHash() {
   const hsh = (location.hash || '').replace(/^#/, '').toLowerCase();
   return PAGES.indexOf(hsh) !== -1 ? hsh : 'home';
+}
+
+/* ------------------------------------------------------------------ */
+/* swipe navigation (touch only)                                       */
+/* ------------------------------------------------------------------ */
+const SWIPE_IGNORE = '.sheet-overlay, #mascot-root, .inky-wrap, .tabbar, input, textarea, select, [contenteditable], #pin-pad, .music-progress-wrap, .volume-row, [data-no-swipe], .sheet, dialog';
+const activeTouchPointers = new Set();
+let swipe = null;
+let suppressClickUntil = 0;
+
+function swipeIgnored(target) {
+  if (!(target instanceof Element)) return false;
+  if (target.closest(SWIPE_IGNORE)) return true;
+  let el = target;
+  while (el && el !== document.body && el !== document.documentElement) {
+    if (el.scrollWidth > el.clientWidth + 4) {
+      const ox = getComputedStyle(el).overflowX;
+      if (ox === 'auto' || ox === 'scroll') return true;
+    }
+    el = el.parentElement;
+  }
+  return false;
+}
+
+function onSwipePointerDown(ev) {
+  if (ev.pointerType !== 'touch') return;
+  activeTouchPointers.add(ev.pointerId);
+  if (activeTouchPointers.size > 1) { swipe = null; return; }
+  if (swipe) return;
+  if (swipeIgnored(ev.target)) return;
+  swipe = {
+    id: ev.pointerId,
+    x: ev.clientX,
+    y: ev.clientY,
+    lx: ev.clientX,
+    ly: ev.clientY,
+    t: performance.now(),
+  };
+}
+
+function onSwipePointerMove(ev) {
+  if (!swipe || ev.pointerId !== swipe.id) return;
+  if (Number.isFinite(ev.clientX) && Number.isFinite(ev.clientY)) {
+    swipe.lx = ev.clientX;
+    swipe.ly = ev.clientY;
+  }
+}
+
+function onSwipePointerUp(ev) {
+  if (ev.pointerType === 'touch') activeTouchPointers.delete(ev.pointerId);
+  if (!swipe || ev.pointerId !== swipe.id) {
+    if (ev.pointerId === swipe?.id) swipe = null;
+    return;
+  }
+  const g = swipe;
+  swipe = null;
+  const endX = (Number.isFinite(ev.clientX) && (ev.clientX !== 0 || ev.clientY !== 0)) ? ev.clientX : g.lx;
+  const endY = (Number.isFinite(ev.clientY) && (ev.clientX !== 0 || ev.clientY !== 0)) ? ev.clientY : g.ly;
+  const dt = performance.now() - g.t;
+  const dx = endX - g.x;
+  const dy = endY - g.y;
+  if (dt > 700) return;
+  if (Math.abs(dx) < 64) return;
+  if (Math.abs(dx) < 1.6 * Math.abs(dy)) return;
+  suppressClickUntil = performance.now() + 450;
+  const idx = PAGES.indexOf(S.page);
+  if (idx === -1) return;
+  const dir = dx < 0 ? 1 : -1;
+  const next = idx + dir;
+  if (next < 0 || next >= PAGES.length) return;
+  pendingPageSlide = dir;
+  const page = PAGES[next];
+  const targetHash = '#' + page;
+  if (location.hash === targetHash) setPage(page);
+  else location.hash = targetHash;
+}
+
+function onSwipePointerCancel(ev) {
+  if (ev.pointerType === 'touch') activeTouchPointers.delete(ev.pointerId);
+  if (swipe && ev.pointerId === swipe.id) swipe = null;
+}
+
+function setupSwipe() {
+  document.addEventListener('pointerdown', onSwipePointerDown, { passive: true });
+  document.addEventListener('pointermove', onSwipePointerMove, { passive: true });
+  document.addEventListener('pointerup', onSwipePointerUp, { passive: true });
+  document.addEventListener('pointercancel', onSwipePointerCancel, { passive: true });
+  document.addEventListener('click', (ev) => {
+    if (performance.now() < suppressClickUntil) {
+      ev.preventDefault();
+      ev.stopPropagation();
+    }
+  }, true);
 }
 
 /* ------------------------------------------------------------------ */
@@ -2830,6 +3005,7 @@ async function init() {
   renderCalendar();
 
   window.addEventListener('hashchange', () => setPage(pageFromHash()));
+  setupSwipe();
 
   // interaction tracking (sleep mood)
   ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart'].forEach((evt) => {

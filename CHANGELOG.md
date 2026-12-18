@@ -1,5 +1,23 @@
 # Changelog
 
+## v1.3.3 — 2026-12-18
+
+Swipe between tabs — and the Music visualizer never goes blank again.
+
+- **Swipe navigation** — touch swipe left/right moves through Home → Music → Fleet → Hermes → System →
+  Calendar (clamped at both ends). Mouse/pen drags never switch tabs; gestures starting on controls,
+  sliders, the mascot, the tab bar, sheets, inputs, the chat column or horizontal scrollers are ignored.
+  A swipe does not fire a click/boop/seek on whatever was underneath.
+- **Visualizer fallback** — the Music spectrum now survives the PhoneBox agent returning 48 zeros,
+  `b: null`, short arrays, HTTP errors or no response: it enters a subtle animated ambient *pulse* mode
+  (`.spectrum.pulse`) instead of going blank, with live-band smoothing when real bands arrive.
+  `prefers-reduced-motion` paints one static frame. Bars have a visible minimum height.
+- **`/api/spectrum` hardening** — non-dict agent answers are replaced with the safe fallback object.
+- **Stale sprite cache fix** — `/assets/*` and `/icons/*` (and the manifest) are served with
+  `Cache-Control: no-cache` instead of `max-age=86400`, so updated sprites show right after an update.
+- **Shell cache v14** — service worker cache bumped for the new client code.
+- **Windows installer** — rebuilt as `dist/Inkwell-Setup-1.3.3.exe`; Android build `inkwell-1.3.3.apk`.
+
 ## v1.3.2 — 2026-12-18
 
 Companions keep their own colours in every theme — and Inky is now green by default.
