@@ -351,6 +351,14 @@
           <span class="switch-track" aria-hidden="true"></span>
         </label>
       </div>
+      <div class="sheet-section">Hermes chat PIN</div>
+      <div class="pin-row">
+        <input id="pin-current" class="pin-input" type="password" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="Current PIN" aria-label="Current chat PIN">
+        <input id="pin-new" class="pin-input" type="password" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="New PIN (6 digits)" aria-label="New PIN (6 digits)">
+        <button type="button" class="pin-save" id="pin-save">Save</button>
+      </div>
+      <div class="location-msg" id="pin-msg" role="status" aria-live="polite"></div>
+      <div class="behavior-sub">Used by the chat keypad on the Hermes tab. The default PIN is printed at startup and stored in config.json.</div>
       <div class="sheet-section">Location</div>
       <div class="location-row">
         <input id="location-input" class="location-input" type="text" maxlength="120" placeholder="City or City, State" autocomplete="off" spellcheck="false" aria-label="Weather location">

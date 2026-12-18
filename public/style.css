@@ -2363,19 +2363,65 @@ html[data-theme="mainframe"] .theme-tile { border-radius: 0; }
 .location-save:hover { filter: brightness(1.08); }
 .location-save:disabled { opacity: .6; cursor: default; }
 .location-save:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* ---------- Hermes chat PIN setting ---------- */
+.pin-row { display: flex; gap: 10px; align-items: stretch; flex-wrap: wrap; }
+.pin-input {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 44px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid var(--edge-strong);
+  background: var(--card2);
+  color: var(--ink);
+  font: inherit;
+  font-size: 16px;
+  letter-spacing: 2px;
+}
+.pin-input::placeholder { color: var(--muted); opacity: 1; letter-spacing: normal; }
+.pin-input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-color: var(--accent); }
+.pin-save {
+  flex: 0 0 auto;
+  height: 44px;
+  padding: 0 18px;
+  border-radius: 10px;
+  border: 1px solid var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.pin-save:hover { filter: brightness(1.08); }
+.pin-save:disabled { opacity: .6; cursor: default; }
+.pin-save:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (max-width: 560px) {
+  .pin-input { flex: 1 1 140px; }
+}
 .location-msg { margin-top: 8px; min-height: 18px; font-size: 12px; color: var(--muted); }
 .location-msg.ok { color: var(--teal); }
 .location-msg.err { color: var(--coral); }
 
 html[data-theme="phosphor"] .location-input,
-html[data-theme="phosphor"] .location-save { border-radius: 2px; }
+html[data-theme="phosphor"] .location-save,
+html[data-theme="phosphor"] .pin-input,
+html[data-theme="phosphor"] .pin-save { border-radius: 2px; }
 html[data-theme="cyberdeck"] .location-input,
-html[data-theme="cyberdeck"] .location-save { border-radius: 0; }
+html[data-theme="cyberdeck"] .location-save,
+html[data-theme="cyberdeck"] .pin-input,
+html[data-theme="cyberdeck"] .pin-save { border-radius: 0; }
 html[data-theme="limewire"] .location-input,
-html[data-theme="limewire"] .location-save { border-radius: 999px; }
-html[data-theme="limewire"] .location-input { padding: 0 16px; }
+html[data-theme="limewire"] .location-save,
+html[data-theme="limewire"] .pin-input,
+html[data-theme="limewire"] .pin-save { border-radius: 999px; }
+html[data-theme="limewire"] .location-input,
+html[data-theme="limewire"] .pin-input { padding: 0 16px; }
 html[data-theme="mainframe"] .location-input,
-html[data-theme="mainframe"] .location-save { border-radius: 0; }
+html[data-theme="mainframe"] .location-save,
+html[data-theme="mainframe"] .pin-input,
+html[data-theme="mainframe"] .pin-save { border-radius: 0; }
 
 /* ---------- disabled media / chat states ---------- */
 .roundbtn:disabled,

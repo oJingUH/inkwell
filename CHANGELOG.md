@@ -1,5 +1,20 @@
 # Changelog
 
+## v1.3.1 — 2026-12-18
+
+Change the Hermes chat PIN from Settings — no more editing `config.json`.
+
+- **Settings → Hermes chat PIN** — current PIN + new 6-digit PIN + **Save**, with inline
+  saving/success/error states and Enter-key submit. On success the new PIN is remembered in the browser.
+- **`POST /api/chat/pin/change`** — validates the current PIN (constant-time compare), throttles wrong
+  attempts per IP (same lockout as chat), validates the new PIN, refuses a no-op PIN, and writes
+  `chat.pin` to `config.json` atomically before reloading config. PINs and request bodies are never logged.
+- **Stale-PIN recovery** — a chat send rejected with 401 clears the stored PIN and opens the keypad so you
+  can enter the new one.
+- **Shell cache v12** — service worker cache bumped for the new Settings markup (6-digit PIN validation).
+- **Windows installer** — rebuilt as `dist/Inkwell-Setup-1.3.1.exe`; Android build `inkwell-1.3.1.apk`;
+  README updated.
+
 ## v1.3.0 — 2026-12-18
 
 Companions release: the mascot is now an interactive little buddy, and you pick from five characters.

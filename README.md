@@ -34,7 +34,7 @@ Everything you download is on the
 
 ### 1. On your PC (Windows 10/11)
 
-1. Download **`Inkwell-Setup-1.3.0.exe`** and run it.
+1. Download **`Inkwell-Setup-1.3.1.exe`** and run it.
    If Windows shows *"Windows protected your PC"*, click **More info → Run anyway** (the installer is not
    code-signed, so SmartScreen warns about every unknown app).
 2. Click through the installer. It installs only for your user (no admin prompt) and keeps
@@ -46,7 +46,7 @@ Everything you download is on the
    your chat PIN:
 
    ```
-   [inkwell] Inkwell v1.3.0 listening on 0.0.0.0:8787 (mode: standalone)
+   [inkwell] Inkwell v1.3.1 listening on 0.0.0.0:8787 (mode: standalone)
    [inkwell] Open on this PC: http://localhost:8787
    [inkwell] On your tablet/phone (same Wi-Fi): http://192.168.1.20:8787
    [inkwell] chat PIN: 123456 (also in config.json)
@@ -59,7 +59,7 @@ Everything you download is on the
 
 **Android app (recommended):**
 
-1. Download **`inkwell-1.3.0.apk`** from the same Releases page.
+1. Download **`inkwell-1.3.1.apk`** from the same Releases page.
 2. Open the downloaded file. Android will ask to allow installing from this source — allow it, then tap
    **Install**.
 3. Open **Inkwell**. On first launch it shows **Connect to Inkwell** — type the address from step 1.5
@@ -77,8 +77,9 @@ Tap the **gear** (top right) → **Settings**:
 
 - **Appearance** — pick one of five themes (Ember, Phosphor, Cyberdeck, Limewire, Mainframe).
 - **Companion** — choose your buddy: Inky, Mochi, Bloop, Watt or Pip (remembered per device).
-- **Location** — type your city (`Austin` or `Denver, CO`) and hit **Save**; weather updates right away.
 - **Behaviour** — turn companion speech bubbles and companion sounds on or off.
+- **Hermes chat PIN** — enter the current PIN and a new 6-digit PIN, then hit **Save**; change it without touching `config.json`.
+- **Location** — type your city (`Austin` or `Denver, CO`) and hit **Save**; weather updates right away.
 
 ### Removing it
 
@@ -106,7 +107,8 @@ automatically if present on the same PC.
 - **Hermes Agent** — if the `hermes` CLI is installed, the Hermes tab gets live chat, sessions and cron.
   On first run Inkwell generates a random 6-digit PIN, prints it once in the console
   (`[inkwell] chat PIN: 123456 (also in config.json)`) and writes it to `config.json` under `chat.pin`.
-  Enter it once on the keypad; the browser remembers it on that device.
+  Enter it once on the keypad; the browser remembers it on that device. You can change the PIN any time in
+  Settings → **Hermes chat PIN** (enter the current PIN, then the new one).
 - **Hermes dashboard link (optional, off by default)** — the Hermes tab can show an *Open Hermes dashboard*
   card pointing at `dashboardUrl` in `config.json`. It is **hidden when empty**, which is the default.
   If you set it to a Tailscale address (e.g. `https://my-pc.tail1234.ts.net/`), that link only opens on a
@@ -127,7 +129,7 @@ isn't installed.
 
 Six tabs along the bottom: **Home · Music · Fleet · Hermes · System · Calendar**.
 
-- **Gear button** (top right) opens **Settings**: Appearance, Companion, Behaviour, Location (see step 3 above).
+- **Gear button** (top right) opens **Settings**: Appearance, Companion, Behaviour, Hermes chat PIN, Location (see step 3 above).
 - **Companions** — your buddy hangs out in the assistant rail: tap for a boop, double-tap for speech
   bubbles, hold to pet, drag to move.
 - **Themes** are remembered per device; **chat PIN** is remembered per browser.
@@ -189,7 +191,8 @@ On first run Inkwell creates `config.json` from `config.default.json` (in the in
 - `mascot.enabled` / `size` / `speech` — Inky on/off, sprite size, speech bubbles.
 - `dashboardUrl` — optional link for the Hermes dashboard card (hidden when empty).
 - `weather.name/lat/lon` — location used by `/api/weather`; updated by Settings → Location.
-- `chat.*` — Hermes chat enable flag, profile, named session, PIN, timeout and max message length.
+- `chat.*` — Hermes chat enable flag, profile, named session, PIN, timeout and max message length. The PIN
+  can also be changed from Settings → **Hermes chat PIN**.
 - `events.json` — calendar events: `[{"date":"2026-12-25","title":"Dinner","time":"18:00"}]`.
 
 ## Troubleshooting
@@ -205,7 +208,8 @@ On first run Inkwell creates `config.json` from `config.default.json` (in the in
   app installed and signed in to the same tailnet; otherwise use an address the device can reach directly
   (e.g. `http://192.168.1.20:9119`). Inkwell itself does not need Tailscale — see *Tailscale is not
   required* above.
-- **Forgot the PIN** — it's in `config.json` under `chat.pin`.
+- **Forgot the PIN — it's in `config.json` under `chat.pin`; if you know it you can change it in Settings →
+  Hermes chat PIN**.
 - **Themes won't change** — reload the page once (Ctrl+F5); the service worker caches the app shell.
 - **Weather unavailable** — Inkwell needs internet access to open-meteo.com.
 - **Windows warns about the installer or the APK** — they're unsigned / sideloaded, so Windows
@@ -229,7 +233,7 @@ prefer an Edge/Chrome app window, or `--pidfile FILE` to record the server PID.
 - Run from source: `python server.py --port 8790` (everything is in `server.py` and `public/`).
 - Android app: see [`android/`](android/).
 - Windows installer: `python installer/build.py` (uses Inno Setup 6; bundles embeddable Python 3.12.7
-  and writes `dist/Inkwell-Setup-1.3.0.exe`).
+  and writes `dist/Inkwell-Setup-1.3.1.exe`).
 - The local collector and server are stdlib-only; no pip packages required at runtime.
 
 ## Credits / licence

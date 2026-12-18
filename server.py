@@ -24,7 +24,7 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-VERSION = "1.3.0"
+VERSION = "1.3.1"
 ROOT = Path(__file__).resolve().parent
 PUBLIC = (ROOT / "public").resolve()
 AGENT = (os.environ.get("INKWELL_AGENT_URL") or "http://127.0.0.1:8765").rstrip("/")
@@ -1234,6 +1234,38 @@ def handle_pin(data):
     return {"ok": False, "error": "pin"}, 401
 
 
+def handle_pin_change(data, ip):
+    global CONFIG
+    if not isinstance(data, dict):
+        data = {}
+    current = str(data.get("current") or "").strip()
+    new = str(data.get("new") or "").strip()
+    if ip_locked(ip):
+        return {"ok": False, "error": "locked"}, 429
+    if not (new.isdigit() and len(new) == 6):
+        return {"ok": False, "error": "bad_pin"}, 400
+    configured = chat_pin_value()
+    if configured and not hmac.compare_digest(current.encode("utf-8"), configured.encode("utf-8")):
+        record_bad(ip)
+        return {"ok": False, "error": "pin"}, 401
+    if (configured and new == configured) or (current and new == current):
+        return {"ok": False, "error": "same_pin"}, 400
+    raw = read_raw_config()
+    if raw is None:
+        raw = copy.deepcopy(CONFIG)
+    chat = raw.get("chat")
+    chat = dict(chat) if isinstance(chat, dict) else {}
+    chat["pin"] = new
+    raw["chat"] = chat
+    try:
+        write_config_atomic(raw)
+    except Exception:
+        return {"ok": False, "error": "write_failed"}, 500
+    CONFIG = load_config()
+    clear_attempts(ip)
+    return {"ok": True}, 200
+
+
 def handle_hermes_sessions():
     local = os.environ.get("LOCALAPPDATA") or os.path.expandvars(r"%LOCALAPPDATA%")
     db = Path(local) / "hermes" / "state.db"
@@ -1540,7 +1572,7 @@ class Handler(BaseHTTPRequestHandler):
             payload, status = handle_weather_location(name)
             return self.send_json(payload, status)
 
-        if path in ("/api/chat", "/api/chat/pin"):
+        if path in ("/api/chat", "/api/chat/pin", "/api/chat/pin/change"):
             if ln > MAX_BODY:
                 if ln <= 1_000_000:
                     try:
@@ -1567,6 +1599,9 @@ class Handler(BaseHTTPRequestHandler):
                 payload, status = handle_pin(data)
                 return self.send_json(payload, status)
             ip = self.client_address[0] if self.client_address else "?"
+            if path == "/api/chat/pin/change":
+                payload, status = handle_pin_change(data, ip)
+                return self.send_json(payload, status)
             payload, status = handle_chat(data, ip)
             return self.send_json(payload, status)
 

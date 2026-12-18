@@ -2612,6 +2612,53 @@ async function saveLocation() {
   }
 }
 
+async function savePin() {
+  const curInput = $('#pin-current');
+  const newInput = $('#pin-new');
+  const btn = $('#pin-save');
+  const msg = $('#pin-msg');
+  if (!curInput || !newInput || !btn) return;
+  const current = String(curInput.value || '').trim();
+  const newPin = String(newInput.value || '').trim();
+  const show = (text, cls) => {
+    if (!msg) return;
+    msg.textContent = text;
+    msg.className = 'location-msg' + (cls ? ' ' + cls : '');
+  };
+  if (!/^\d{6}$/.test(newPin)) {
+    show('New PIN must be 6 digits.', 'err');
+    return;
+  }
+  btn.disabled = true;
+  show('Saving…', '');
+  let res = null;
+  try {
+    res = await postJSONBody('/api/chat/pin/change', { current: current, new: newPin });
+  } catch (e) {
+    res = null;
+  }
+  btn.disabled = false;
+  if (res && res.status === 200 && res.data && res.data.ok) {
+    try { localStorage.setItem(CHAT_PIN_KEY, newPin); } catch (e) { /* ignore */ }
+    curInput.value = '';
+    newInput.value = '';
+    show('PIN updated — use the new PIN for chat.', 'ok');
+    return;
+  }
+  const err = res && res.data && res.data.error;
+  if (res && (res.status === 401 || err === 'pin')) {
+    show("Current PIN doesn't match.", 'err');
+  } else if (res && err === 'bad_pin') {
+    show('New PIN must be 6 digits.', 'err');
+  } else if (res && err === 'same_pin') {
+    show('Choose a PIN different from the current one.', 'err');
+  } else if (res && (res.status === 429 || err === 'locked')) {
+    show('Too many attempts — wait a minute and try again.', 'err');
+  } else {
+    show("Couldn't update the PIN — try again.", 'err');
+  }
+}
+
 function openSettings() {
   const ov = $('#settings-overlay');
   if (!ov) return;
@@ -2619,6 +2666,15 @@ function openSettings() {
   syncSpeechToggle();
   syncSoundToggle();
   syncLocationField(true);
+  const pinCur = $('#pin-current');
+  const pinNew = $('#pin-new');
+  const pinMsg = $('#pin-msg');
+  if (pinCur) pinCur.value = '';
+  if (pinNew) pinNew.value = '';
+  if (pinMsg) {
+    pinMsg.textContent = '';
+    pinMsg.className = 'location-msg';
+  }
   ov.hidden = false;
   updateCharTiles();
   positionMascotForSheet();
@@ -2698,6 +2754,19 @@ function setupSettings() {
     });
   }
   syncLocationField(false);
+  const pinBtn = $('#pin-save');
+  const pinCur = $('#pin-current');
+  const pinNew = $('#pin-new');
+  if (pinBtn) pinBtn.addEventListener('click', () => { savePin(); });
+  [pinCur, pinNew].forEach((el) => {
+    if (!el) return;
+    el.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Enter') {
+        ev.preventDefault();
+        savePin();
+      }
+    });
+  });
 }
 
 /* ------------------------------------------------------------------ */
