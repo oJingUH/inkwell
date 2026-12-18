@@ -136,6 +136,8 @@ Six tabs along the bottom: **Home · Music · Fleet · Hermes · System · Calen
 
 Five little pixel characters keep you company. All of them have moods, lines and a tiny voice:
 
+![The Inkwell companions](docs/screenshots/companion-lineup.png)
+
 - **Inky** — the squid. Squishy, cheerful, slightly obsessed with boops.
 - **Mochi** — the ginger cat. Aloof until you pet it, then purrs forever.
 - **Bloop** — the slime. Low-key, wobbly, happy to just be here.
