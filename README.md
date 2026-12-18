@@ -11,8 +11,8 @@ phone, or desktop. It shows:
 
 - **Home** — big clock and date, local weather with a 5-day strip, now playing, system at a glance,
   and the Hermes fleet summary.
-- **Music** — large album art, transport controls, seek bar, volume and a live spectrum (media cards need
-  the optional PhoneBox agent on the same PC).
+- **Music** — large album art, transport controls, seek bar, volume and a live spectrum (needs the
+  optional PhoneBox agent on the same PC).
 - **Fleet** — Hermes agents, live sessions and tasks.
 - **Hermes** — chat with Hermes Agent (PIN protected), recent sessions, cron jobs and a dashboard link.
 - **System** — CPU, GPU, RAM, disks, network, uptime and a 60-second history chart.
@@ -23,62 +23,104 @@ mascot who lives on every page.
 
 There is **no account, no cloud, no build step**. The server is plain Python standard library.
 
-## Quick start
+## Install
 
-### Windows
+**You need:** a Windows 10/11 PC and (optionally) an Android phone or tablet on the same Wi-Fi. That's it —
+the installer includes its own Python. No Windows PC? See [Run from source](#run-from-source-macos--linux--unix).
 
-1. Download `Inkwell-Setup-1.2.0.exe` from the **Releases** page.
-2. Run it — it installs for your user only (no admin needed) and opens the dashboard in your browser.
-3. If **Windows Firewall** asks, click **Allow** so tablets on your Wi-Fi can connect.
-4. Inkwell starts with Windows (Startup shortcut). Use the Start Menu / Desktop shortcut to open it again.
+Everything you download is on the
+**[Releases page](https://github.com/oJingUH/inkwell/releases/latest)**.
 
-### Android tablet or phone
+### 1. On your PC (Windows 10/11)
 
-1. Install `inkwell-x.y.apk` from **Releases** and open it.
-2. Type the address Inkwell shows in its console, e.g. `http://192.168.1.20:8787`, then tap **Connect**.
-3. USB alternative: run `adb reverse tcp:8787 tcp:8787` on the PC and use `http://127.0.0.1:8787`.
+1. Download **`Inkwell-Setup-1.2.0.exe`** and run it.
+   If Windows shows *"Windows protected your PC"*, click **More info → Run anyway** (the installer is not
+   code-signed, so SmartScreen warns about every unknown app).
+2. Click through the installer. It installs only for your user (no admin prompt) and keeps
+   **"Start Inkwell with Windows"** ticked by default.
+3. When it finishes, Inkwell starts and your browser opens the dashboard at **http://localhost:8787**.
+   If the browser doesn't open, use **Start Menu → Inkwell**.
+4. If **Windows Firewall** asks, click **Allow** (private networks) so your tablet can reach the PC.
+5. A black Inkwell console window shows the two things you need next — the address for your tablet and
+   your chat PIN:
 
-### macOS / Linux / manual run
+   ```
+   [inkwell] Inkwell v1.2.0 listening on 0.0.0.0:8787 (mode: standalone)
+   [inkwell] Open on this PC: http://localhost:8787
+   [inkwell] On your tablet/phone (same Wi-Fi): http://192.168.1.20:8787
+   [inkwell] chat PIN: 123456 (also in config.json)
+   ```
 
-```bash
-python3 server.py --open
-```
+   Leave that window open (you can minimise it). Closing it stops Inkwell until you open it again from
+   the Start Menu.
 
-Only Python 3.9+ is needed — everything is stdlib. Pass `--port 8790` to use another port,
-`--app` to prefer an Edge/Chrome app window, or `--pidfile FILE` to record the server PID.
+### 2. On your tablet or phone
+
+**Android app (recommended):**
+
+1. Download **`inkwell-1.2.0.apk`** from the same Releases page.
+2. Open the downloaded file. Android will ask to allow installing from this source — allow it, then tap
+   **Install**.
+3. Open **Inkwell**. On first launch it shows **Connect to Inkwell** — type the address from step 1.5
+   above (e.g. `http://192.168.1.20:8787`) and tap **Connect**. The dashboard opens fullscreen.
+
+*Prefer USB?* Plug the device into the PC, run `adb reverse tcp:8787 tcp:8787` on the PC (adb comes with
+Android platform-tools), and enter `http://127.0.0.1:8787` in the app.
+
+**Any other device (iPad, laptop, another browser):** open the same `http://<your-pc-ip>:8787` address in
+its browser. The Android app is just a fullscreen wrapper around that page.
+
+### 3. Make it yours
+
+Tap the **gear** (top right) → **Settings**:
+
+- **Appearance** — pick one of five themes (Ember, Phosphor, Cyberdeck, Limewire, Mainframe).
+- **Location** — type your city (`Austin` or `Denver, CO`) and hit **Save**; weather updates right away.
+- **Behaviour** — turn Inky's speech bubbles on or off.
+
+### Removing it
+
+- **Windows:** Settings → Apps → **Inkwell** → Uninstall. This stops the server and removes the app,
+  the shortcuts, and the startup entry. (Your `config.json` and calendar `events.json` live in
+  `%LOCALAPPDATA%\Inkwell` — uninstall removes them too.)
+- **Android:** uninstall the Inkwell app as usual.
+
+## Optional extras
+
+Inkwell works with **nothing else installed**. Two optional companions add more cards; both are detected
+automatically if present on the same PC.
+
+| Card / feature | Needs PhoneBox agent? | Needs Hermes Agent? |
+|---|---|---|
+| Clock, Weather, Calendar, themes | No | No |
+| System stats (CPU/RAM/GPU/disks/uptime) | No — built-in local collector | No |
+| Music / Now Playing / volume / spectrum | **Yes** | No |
+| Fleet / Hermes sessions & cron | Yes | For live data |
+| Hermes chat (PIN protected) | No | **Yes** (`hermes` CLI in PATH) |
+
+- **PhoneBox** — runs a small local agent on `http://127.0.0.1:8765`; Inkwell picks it up automatically
+  when it's running. (Override the URL with the `INKWELL_AGENT_URL` environment variable.)
+- **Hermes Agent** — if the `hermes` CLI is installed, the Hermes tab gets live chat, sessions and cron.
+  On first run Inkwell generates a random 6-digit PIN, prints it once in the console
+  (`[inkwell] chat PIN: 123456 (also in config.json)`) and writes it to `config.json` under `chat.pin`.
+  Enter it once on the keypad; the browser remembers it on that device.
+
+Without them, System still shows real local numbers (GPU details via `nvidia-smi` when present), Music
+shows quiet empty states, Fleet says "Hermes not detected", and the chat card explains that Hermes Agent
+isn't installed.
 
 ## Using it
 
 Six tabs along the bottom: **Home · Music · Fleet · Hermes · System · Calendar**.
 
-- **Gear button** (top right) opens **Settings**:
-  - **Appearance** — pick one of five themes; applied instantly and remembered per device.
-  - **Behaviour** — toggle Inky's speech bubbles.
-  - **Location** — type a city (`Austin` or `Austin, TX`) and hit **Save**; weather updates right away.
-- **Hermes chat PIN** — on first run Inkwell generates a random 6-digit PIN, prints it once in the console
-  (`[inkwell] chat PIN: 123456 (also in config.json)`) and writes it to `config.json` under `chat.pin`.
-  Enter it once on the keypad; the browser remembers it on that device.
-
-### Standalone vs PhoneBox-bridged mode
-
-Inkwell works with **nothing else installed** (standalone). If the optional PhoneBox agent is running on
-`http://127.0.0.1:8765`, Inkwell automatically uses it instead.
-
-| Card / feature | Needs PhoneBox agent? | Needs Hermes Agent? |
-|---|---|---|
-| Clock, Weather, Calendar | No | No |
-| System stats (CPU/RAM/GPU/disks/uptime) | No — local collector | No |
-| Fleet / Hermes sessions & cron | Yes | For live data |
-| Hermes chat | No | Yes (`hermes` CLI) |
-| Music / Now Playing / volume | Yes | No |
-
-Without the agent, System shows real local numbers (CPU, RAM, disks, GPU via nvidia-smi if present),
-Media shows quiet empty states, and Fleet says Hermes isn't connected. Override the agent URL with the
-`INKWELL_AGENT_URL` environment variable.
+- **Gear button** (top right) opens **Settings**: Appearance, Behaviour, Location (see step 3 above).
+- **Inky**, the pixel squid in the assistant rail: double-tap to toggle speech.
+- **Themes** are remembered per device; **chat PIN** is remembered per browser.
 
 ## Configuration
 
-On first run Inkwell creates `config.json` from `config.default.json`:
+On first run Inkwell creates `config.json` from `config.default.json` (in the install folder, or next to
+`server.py` when running from source), with a fresh random PIN:
 
 ```json
 {
@@ -103,7 +145,7 @@ On first run Inkwell creates `config.json` from `config.default.json`:
 - `unit` / `weather.unit` — temperature display unit (`F` or `C`).
 - `showSeconds` — ticking seconds on the home clock.
 - `mascot.enabled` / `size` / `speech` — Inky on/off, sprite size, speech bubbles.
-- `dashboardUrl` — optional link for the Hermes dashboard button.
+- `dashboardUrl` — optional link for the Hermes dashboard card (hidden when empty).
 - `weather.name/lat/lon` — location used by `/api/weather`; updated by Settings → Location.
 - `chat.*` — Hermes chat enable flag, profile, named session, PIN, timeout and max message length.
 - `events.json` — calendar events: `[{"date":"2026-12-25","title":"Dinner","time":"18:00"}]`.
@@ -112,16 +154,33 @@ On first run Inkwell creates `config.json` from `config.default.json`:
 
 - **Tablet can't connect** — make sure the tablet is on the same Wi-Fi and the PC's firewall allows Python
   (or Inkwell) on private networks. The console prints the exact URL to type.
-- **Wrong IP / address changed** — check the address printed at startup; home routers can reassign IPs.
+- **Address changed / wrong IP** — check the address printed at startup; home routers can reassign IPs.
+  In the Android app, if the dashboard stops loading the error screen lets you edit the address and retry.
 - **Port already in use** — run `python server.py --port 8788` (or change `"port"` in `config.json`).
-- **Forgot the PIN** — it's in `config.json` under `chat.pin`; the console also prints it when generated.
+- **Nothing plays / Music is empty** — that needs the optional PhoneBox agent (see above).
+- **Forgot the PIN** — it's in `config.json` under `chat.pin`.
 - **Themes won't change** — reload the page once (Ctrl+F5); the service worker caches the app shell.
 - **Weather unavailable** — Inkwell needs internet access to open-meteo.com.
+- **Windows warns about the installer or the APK** — they're unsigned / sideloaded, so Windows
+  SmartScreen and Android's "unknown apps" prompt are expected. Choose *More info → Run anyway* on Windows
+  and *Allow* on Android.
+
+## Run from source (macOS / Linux / Unix)
+
+```bash
+git clone https://github.com/oJingUH/inkwell.git
+cd inkwell
+python3 server.py --open
+```
+
+Open **http://localhost:8787** (or the address printed at startup for other devices on your network).
+Only Python 3.9+ is needed — everything is stdlib. Pass `--port 8790` to use another port, `--app` to
+prefer an Edge/Chrome app window, or `--pidfile FILE` to record the server PID.
 
 ## Development
 
 - Run from source: `python server.py --port 8790` (everything is in `server.py` and `public/`).
-- Android app: see `android/`.
+- Android app: see [`android/`](android/).
 - Windows installer: `python installer/build.py` (uses Inno Setup 6; bundles embeddable Python 3.12.7
   and writes `dist/Inkwell-Setup-1.2.0.exe`).
 - The local collector and server are stdlib-only; no pip packages required at runtime.

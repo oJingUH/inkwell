@@ -1678,6 +1678,19 @@ def find_app_browser():
     return None, None
 
 
+def is_inkwell_running(port, timeout=1.5):
+    """True when GET /api/health on localhost:port answers with Inkwell's shape."""
+    url = f"http://127.0.0.1:{port}/api/health"
+    try:
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        req = urllib.request.Request(url, headers={"Accept": "application/json"})
+        with opener.open(req, timeout=timeout) as r:
+            data = json.loads(r.read().decode("utf-8", errors="replace"))
+        return isinstance(data, dict) and data.get("ok") is True and bool(data.get("version"))
+    except Exception:
+        return False
+
+
 def open_dashboard(port, prefer_app=False):
     url = f"http://localhost:{port}"
     if prefer_app:
@@ -1694,9 +1707,12 @@ def open_dashboard(port, prefer_app=False):
             except Exception:
                 pass
     try:
-        webbrowser.open(url)
+        if webbrowser.open(url):
+            print(f"[inkwell] opened browser → {url}", flush=True)
+        else:
+            print(f"[inkwell] attempted to open browser → {url}", flush=True)
     except Exception:
-        pass
+        print(f"[inkwell] could not open browser → {url}", flush=True)
 
 
 def write_pidfile(path):
@@ -1751,6 +1767,11 @@ def main():
         pass
 
     if not port_available(PORT):
+        if is_inkwell_running(PORT):
+            print(f"[inkwell] Inkwell is already running on port {PORT}", flush=True)
+            if args.open or args.app:
+                open_dashboard(PORT, prefer_app=args.app)
+            sys.exit(0)
         print(f"[inkwell] port {PORT} is already in use — another Inkwell or app is bound to it.", flush=True)
         print(f"[inkwell] stop the other process or run: python server.py --port {PORT + 1}", flush=True)
         sys.exit(1)
