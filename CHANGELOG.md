@@ -1,5 +1,26 @@
 # Changelog
 
+## v1.7.0 — 2026-12-18
+
+Pet assistant — Ask Inky, server timers/reminders and smart barks.
+
+- **Ask Inky panel** — a speech-bubble button in the habitat tools opens a compact ask bar in the
+  Assistant rail (`#rail-ask`, Esc closes it). `askPet()` parses timer/reminder phrases, cancel and
+  help intents, answers weather / time / next event / mail / summary / music locally, and falls back
+  to Hermes chat (`style:'pet'`, 40 s timeout, PIN-aware, cleaned 220-char replies) in a companion bubble.
+- **Timers & reminders API** — `GET /api/timers`, `POST /api/timers` and `POST /api/timers/cancel`
+  backed by `timers.json` (thread-safe, prunes >24 h expired, max 20, 5 s–24 h / 7-day bounds).
+- **Timer chips + firing** — live `mm:ss` chips in the rail (soonest 4, cancellable) with server-clock
+  skew correction, 10 s polling while visible, alert bubble (`Timer's up!` / `⏰ label!`), WebAudio
+  chime (muted with companion sounds), mood flash and a persisted fired-id guard.
+- **Smart barks** — throttled remarks (5 s throttle, 120 s global and per-rule cooldowns, quiet hours
+  23:00–07:00, speech + `Smart barks` setting): rain/snow, high RAM, full disk, sunrise/sunset, full
+  moon and agent-finished. New Settings → Behaviour checkbox (`#set-barks`).
+- **`/api/chat` pet style** — optional `"style":"pet"` appends a plain-text two-sentence instruction to
+  the Hermes prompt server-side.
+- **Shell cache v19** — service worker cache bumped; versions bumped to 1.7.0 (`Inkwell-Setup-1.7.0.exe`,
+  `inkwell-1.7.0.apk`, Android version code 10).
+
 ## v1.6.0 — 2026-12-18
 
 Lunar phase panel — the Home weather card now swipes between Weather and Moon.

@@ -237,11 +237,17 @@
       <div class="habitat" id="habitat" aria-hidden="true">
         <div class="habitat-tint"></div>
         <div class="habitat-tools">
+          <button type="button" class="hab-tool" id="hab-ask" title="Ask Inky" aria-label="Ask Inky" aria-expanded="false"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5h16A1.5 1.5 0 0 1 21.5 7v8.5A1.5 1.5 0 0 1 20 17h-9.5L6 20.5V17H4a1.5 1.5 0 0 1-1.5-1.5V7A1.5 1.5 0 0 1 4 5.5z"/><path d="M8 9.5h8"/><path d="M8 12.5h5"/></svg></button>
           <button type="button" class="hab-tool" id="hab-toy" title="Throw a toy" aria-label="Throw a toy"><img src="/assets/habitat/toy-ball.png" width="32" height="32" alt=""></button>
           <button type="button" class="hab-tool" id="hab-treat" title="Give a treat" aria-label="Give a treat"><img src="/assets/habitat/treat.png" width="32" height="32" alt=""></button>
         </div>
         <div class="habitat-weather" id="habitat-weather"></div>
       </div>
+      <form class="rail-ask" id="rail-ask" hidden>
+        <input id="rail-ask-input" type="text" placeholder="Ask Inky…" autocomplete="off" maxlength="200" aria-label="Ask Inky">
+        <button type="submit" id="rail-ask-send" aria-label="Send" title="Send">↵</button>
+      </form>
+      <div class="rail-timers" id="rail-timers" hidden></div>
       <div class="rail-head"><span class="label">Assistant</span></div>
     </aside>
   </main>
@@ -372,6 +378,16 @@
         </div>
         <label class="switch" aria-label="Companion speech bubbles">
           <input type="checkbox" id="speech-toggle" checked>
+          <span class="switch-track" aria-hidden="true"></span>
+        </label>
+      </div>
+      <div class="behavior-row">
+        <div>
+          <div class="behavior-label">Smart barks</div>
+          <div class="behavior-sub">Occasional weather, system and fleet remarks from your companion.</div>
+        </div>
+        <label class="switch" aria-label="Smart barks">
+          <input type="checkbox" id="set-barks" checked>
           <span class="switch-track" aria-hidden="true"></span>
         </label>
       </div>

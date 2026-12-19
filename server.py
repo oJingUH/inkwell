@@ -30,7 +30,7 @@ from email.utils import parsedate_to_datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-VERSION = "1.6.0"
+VERSION = "1.7.0"
 ROOT = Path(__file__).resolve().parent
 PUBLIC = (ROOT / "public").resolve()
 AGENT = (os.environ.get("INKWELL_AGENT_URL") or "http://127.0.0.1:8765").rstrip("/")
@@ -93,6 +93,7 @@ NO_STORE_EXT = {".html", ".js", ".css"}
 # ----------------------------------------------------------------------------
 CONFIG_PATH = ROOT / "config.json"
 EVENTS_PATH = ROOT / "events.json"
+TIMERS_PATH = ROOT / "timers.json"
 
 
 def load_config():
@@ -2242,6 +2243,149 @@ def handle_mail():
 
 
 # ----------------------------------------------------------------------------
+# /api/timers — pet timers & reminders (timers.json)
+# ----------------------------------------------------------------------------
+TIMERS_LOCK = threading.Lock()
+_TIMER_SEQ = 0
+MAX_TIMERS = 20
+TIMER_MIN_SEC = 5
+TIMER_MAX_SEC = 86400
+TIMER_MAX_AHEAD_MS = 7 * 86400000
+
+
+def _load_timers_locked():
+    try:
+        if TIMERS_PATH.exists():
+            raw = json.loads(TIMERS_PATH.read_text(encoding="utf-8"))
+            if isinstance(raw, dict) and isinstance(raw.get("timers"), list):
+                out = []
+                for t in raw["timers"]:
+                    if not isinstance(t, dict):
+                        continue
+                    due = t.get("dueAt")
+                    if not isinstance(due, (int, float)) or isinstance(due, bool):
+                        continue
+                    out.append({
+                        "id": str(t.get("id") or ""),
+                        "kind": "timer" if t.get("kind") == "timer" else "remind",
+                        "label": str(t.get("label") or "")[:80],
+                        "dueAt": int(due),
+                        "createdAt": int(t.get("createdAt") or 0) if isinstance(t.get("createdAt"), (int, float)) else 0,
+                    })
+                return [t for t in out if t["id"]]
+    except Exception as e:
+        print(f"[timers] ignoring bad timers.json: {e}", flush=True)
+    return []
+
+
+def _save_timers_locked(timers):
+    data = json.dumps({"timers": timers}, indent=2, ensure_ascii=False) + "\n"
+    tmp = TIMERS_PATH.with_name(TIMERS_PATH.name + ".tmp")
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(data)
+        try:
+            f.flush()
+            os.fsync(f.fileno())
+        except Exception:
+            pass
+    os.replace(tmp, TIMERS_PATH)
+
+
+def _timers_payload_locked(timers):
+    timers.sort(key=lambda t: t["dueAt"])
+    return sorted(timers, key=lambda t: t["dueAt"])
+
+
+def handle_timers_get():
+    now = now_ms()
+    with TIMERS_LOCK:
+        timers = _load_timers_locked()
+        kept = [t for t in timers if t["dueAt"] >= now - 86400000]
+        if len(kept) != len(timers):
+            try:
+                _save_timers_locked(kept)
+            except Exception as e:
+                print(f"[timers] prune save failed: {e}", flush=True)
+        timers = sorted(kept, key=lambda t: t["dueAt"])
+    return {"ok": True, "now": now, "timers": timers}
+
+
+def handle_timers_post(data):
+    global _TIMER_SEQ
+    try:
+        if not isinstance(data, dict):
+            data = {}
+        raw_kind = data.get("kind")
+        kind = "timer" if raw_kind in (None, "", "timer") else "remind"
+        default_label = "Timer" if kind == "timer" else "Reminder"
+        raw_label = data.get("label")
+        label = raw_label.strip() if isinstance(raw_label, str) else ""
+        label = label[:80] or default_label
+
+        now = now_ms()
+        has_in = "inSec" in data and data.get("inSec") is not None
+        has_due = "dueAt" in data and data.get("dueAt") is not None
+        if has_in == has_due:
+            return {"ok": False, "error": "bad_due"}, 400
+        if has_in:
+            in_sec = data.get("inSec")
+            if isinstance(in_sec, bool) or not isinstance(in_sec, (int, float)) or not math.isfinite(in_sec):
+                return {"ok": False, "error": "bad_due"}, 400
+            if in_sec < TIMER_MIN_SEC or in_sec > TIMER_MAX_SEC:
+                return {"ok": False, "error": "bad_due"}, 400
+            due_at = now + int(round(in_sec * 1000))
+        else:
+            due_at = data.get("dueAt")
+            if isinstance(due_at, bool) or not isinstance(due_at, (int, float)) or not math.isfinite(due_at):
+                return {"ok": False, "error": "bad_due"}, 400
+            due_at = int(round(due_at))
+            if due_at < now + 5000 or due_at > now + TIMER_MAX_AHEAD_MS:
+                return {"ok": False, "error": "bad_due"}, 400
+
+        with TIMERS_LOCK:
+            timers = [t for t in _load_timers_locked() if t["dueAt"] >= now - 86400000]
+            if len(timers) >= MAX_TIMERS:
+                return {"ok": False, "error": "too_many"}, 400
+            _TIMER_SEQ += 1
+            timer = {
+                "id": f"t{now}-{_TIMER_SEQ}",
+                "kind": kind,
+                "label": label,
+                "dueAt": due_at,
+                "createdAt": now,
+            }
+            timers.append(timer)
+            timers = _timers_payload_locked(timers)
+            _save_timers_locked(timers)
+        return {"ok": True, "timer": timer, "timers": timers}, 200
+    except Exception as e:
+        print(f"[timers] post failed: {e}", flush=True)
+        return {"ok": False, "error": "server_error"}, 500
+
+
+def handle_timers_cancel(data):
+    try:
+        if not isinstance(data, dict):
+            data = {}
+        tid = data.get("id")
+        clear_all = tid is None or tid == "*" or tid == ""
+        with TIMERS_LOCK:
+            timers = _load_timers_locked()
+            if clear_all:
+                kept = []
+            else:
+                sid = str(tid)
+                kept = [t for t in timers if t["id"] != sid]
+            kept = sorted(kept, key=lambda t: t["dueAt"])
+            if len(kept) != len(timers):
+                _save_timers_locked(kept)
+        return {"ok": True, "timers": kept}, 200
+    except Exception as e:
+        print(f"[timers] cancel failed: {e}", flush=True)
+        return {"ok": False, "error": "server_error"}, 500
+
+
+# ----------------------------------------------------------------------------
 # /api/calendar
 # ----------------------------------------------------------------------------
 def handle_calendar():
@@ -2565,6 +2709,8 @@ def handle_chat(data, ip):
         max_chars = 2000
     if len(msg) > max_chars:
         return {"ok": False, "error": "too_long"}, 400
+    if data.get("style") == "pet":
+        msg = msg + "\n\n[Answer in at most two short sentences, plain text, no markdown, no lists.]"
 
     if not CHAT_LOCK.acquire(blocking=False):
         return {"ok": False, "error": "busy"}, 409
@@ -2855,6 +3001,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/mail":
             return self.send_json(handle_mail())
 
+        if path == "/api/timers":
+            return self.send_json(handle_timers_get())
+
         if path == "/api/announcements":
             since = None
             try:
@@ -2956,7 +3105,7 @@ class Handler(BaseHTTPRequestHandler):
             payload, status = handle_weather_location(name)
             return self.send_json(payload, status)
 
-        if path in ("/api/chat", "/api/chat/pin", "/api/chat/pin/change", "/api/google/config", "/api/google/connect", "/api/google/disconnect", "/api/announcements/ack"):
+        if path in ("/api/chat", "/api/chat/pin", "/api/chat/pin/change", "/api/google/config", "/api/google/connect", "/api/google/disconnect", "/api/announcements/ack", "/api/timers", "/api/timers/cancel"):
             if ln > MAX_BODY:
                 if ln <= 1_000_000:
                     try:
@@ -2989,6 +3138,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(payload, status)
             if path == "/api/announcements/ack":
                 return self.send_json({"ok": True}, 200)
+            if path == "/api/timers":
+                payload, status = handle_timers_post(data)
+                return self.send_json(payload, status)
+            if path == "/api/timers/cancel":
+                payload, status = handle_timers_cancel(data)
+                return self.send_json(payload, status)
             if path == "/api/chat/pin":
                 payload, status = handle_pin(data)
                 return self.send_json(payload, status)

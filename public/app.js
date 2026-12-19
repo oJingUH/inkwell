@@ -18,6 +18,9 @@ const S = {
   calendar: null,
   mail: null,
   googleStatus: null,
+  timers: [],
+  timersSkew: 0,
+  askBusy: false,
   online: null, // null=connecting, true=live, false=offline
   failures: 0,
   host: null,
@@ -667,6 +670,7 @@ async function pollWeather() {
     else renderWeather();
     updateHabitat();
   }
+  try { checkBarks(); } catch (e) { /* ignore */ }
 }
 
 /* ------------------------------------------------------------------ */
@@ -1437,6 +1441,7 @@ async function pollState() {
     }
     computeMood();
   }
+  try { checkBarks(); } catch (e) { /* ignore */ }
 }
 
 async function pollWork() {
@@ -1452,6 +1457,7 @@ async function pollWork() {
   renderHomeFleet();
   renderFleet();
   computeMood();
+  try { checkBarks(); } catch (e) { /* ignore */ }
 }
 
 async function pollTasks() {
@@ -3554,6 +3560,20 @@ function setupSettings() {
       try { localStorage.setItem('inkwell.mascot.sound', val ? 'true' : 'false'); } catch (e) { /* ignore */ }
     });
   }
+  const barks = $('#set-barks');
+  if (barks) {
+    const syncBarksToggle = () => {
+      let on = true;
+      const v = petLSGet(BARKS_PREFS_KEY, '');
+      if (v === 'false' || v === '0') on = false;
+      else if (v === 'true' || v === '1') on = true;
+      barks.checked = on;
+    };
+    syncBarksToggle();
+    barks.addEventListener('change', () => {
+      petLSSet(BARKS_PREFS_KEY, barks.checked ? '1' : '0');
+    });
+  }
   window.addEventListener('resize', () => { if (!$('#settings-overlay').hidden) positionMascotForSheet(); });
   applyTheme(document.documentElement.dataset.theme, false);
   const locBtn = $('#location-save');
@@ -3683,6 +3703,755 @@ async function pollAnnouncements() {
 }
 
 /* ------------------------------------------------------------------ */
+/* pet assistant: ask · timers · smart barks                            */
+/* ------------------------------------------------------------------ */
+const TIMER_FIRED_KEY = 'inkwell.timers.fired';
+const BARKS_LAST_KEY = 'inkwell.barks.last';
+const BARKS_PREFS_KEY = 'inkwell.mascot.barks';
+let askInFlight = false;
+let firedTimers = null;
+let timerAudioCtx = null;
+let barksPrevAgents = null;
+let barksLastThrottle = 0;
+
+function petLSGet(key, fallback) {
+  try {
+    const v = localStorage.getItem(key);
+    return v === null ? fallback : v;
+  } catch (e) { return fallback; }
+}
+
+function petLSSet(key, val) {
+  try { localStorage.setItem(key, val); } catch (e) { /* ignore */ }
+}
+
+function petController() {
+  return (typeof window !== 'undefined' && window.inky) || inky;
+}
+
+function petSay(text, ms) {
+  const ctl = petController();
+  if (!ctl) return;
+  const dur = typeof ms === 'number' && ms > 0 ? ms : 4500;
+  try {
+    if (typeof ctl.alert === 'function') ctl.alert(String(text), dur);
+    else if (typeof ctl.say === 'function') ctl.say(String(text), dur);
+  } catch (e) { /* ignore */ }
+}
+
+function loadFiredTimers() {
+  if (firedTimers) return firedTimers;
+  try {
+    const a = JSON.parse(petLSGet(TIMER_FIRED_KEY, '[]'));
+    firedTimers = new Set(Array.isArray(a) ? a.filter((x) => typeof x === 'string') : []);
+  } catch (e) {
+    firedTimers = new Set();
+  }
+  return firedTimers;
+}
+
+function rememberFiredTimer(id) {
+  const set = loadFiredTimers();
+  set.add(id);
+  const last = Array.from(set).slice(-20);
+  firedTimers = new Set(last);
+  petLSSet(TIMER_FIRED_KEY, JSON.stringify(last));
+}
+
+const TIMER_UNITS = {
+  s: 1, sec: 1, secs: 1, second: 1, seconds: 1,
+  m: 60, min: 60, mins: 60, minute: 60, minutes: 60,
+  h: 3600, hr: 3600, hrs: 3600, hour: 3600, hours: 3600,
+};
+
+function parseTimerIntent(text) {
+  if (typeof text !== 'string') return null;
+  const raw = text.trim().replace(/\s+/g, ' ');
+  if (!raw) return null;
+  const s = raw.toLowerCase();
+  const clampSec = (n) => Math.max(5, Math.min(86400, n));
+  const cleanLabel = (t) => {
+    if (typeof t !== 'string') return '';
+    return t.trim().replace(/^to\s+/i, '').replace(/[.!?,;:\s]+$/, '').trim();
+  };
+  const toSec = (num, unit, defaultMult) => {
+    const n = parseFloat(num);
+    if (!isFinite(n)) return null;
+    const mult = unit ? (TIMER_UNITS[unit.toLowerCase()] || defaultMult) : defaultMult;
+    return clampSec(Math.round(n * mult));
+  };
+  const U = '(seconds?|secs?|s|minutes?|mins?|m|hours?|hrs?|h)';
+
+  // nap / sleep (no unit -> minutes)
+  let m = new RegExp('^(?:nap|sleep)\\s+(?:for\\s+)?(\\d+(?:\\.\\d+)?)\\s*' + U + '?$', 'i').exec(s);
+  if (m) {
+    const sec = toSec(m[1], m[2], 60);
+    if (sec !== null) return { kind: 'timer', label: 'Nap', inSec: sec };
+  }
+
+  // timer 10 / timer 10 min / set a timer for 5 minutes / timer for 90 seconds (no unit -> seconds)
+  m = new RegExp('^(?:set\\s+(?:a\\s+)?timer|timer)\\s+(?:for\\s+)?(\\d+(?:\\.\\d+)?)\\s*' + U + '?$', 'i').exec(s);
+  if (m) {
+    const sec = toSec(m[1], m[2], 1);
+    if (sec !== null) return { kind: 'timer', label: 'Timer', inSec: sec };
+  }
+
+  // remind me in 20 min to stretch (no unit -> minutes)
+  m = new RegExp('^remind\\s+me\\s+in\\s+(\\d+(?:\\.\\d+)?)\\s*' + U + '?(?:\\s+(?:to\\s+)?(.*))?$', 'i').exec(s);
+  if (m) {
+    const sec = toSec(m[1], m[2], 60);
+    if (sec !== null) {
+      const label = cleanLabel(m[3]) || 'Reminder';
+      return { kind: 'remind', label: label, inSec: sec };
+    }
+  }
+
+  // remind me at 4:30 to ... / at 4pm to ... / at 16:00 ...
+  m = /^remind\s+me\s+at\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)?(?:\s+(?:to\s+)?(.*))?$/i.exec(s);
+  if (m) {
+    let hh = Number(m[1]);
+    const mm = m[2] !== undefined ? Number(m[2]) : 0;
+    const ap = m[3] ? m[3].toLowerCase() : '';
+    if (ap) {
+      if (hh < 1 || hh > 12) return null;
+      hh = (hh % 12) + (ap === 'pm' ? 12 : 0);
+    }
+    if (hh > 23 || mm > 59) return null;
+    const now = new Date();
+    let target = new Date(now.getFullYear(), now.getMonth(), now.getDate(), hh, mm, 0, 0);
+    if (target.getTime() <= now.getTime()) {
+      target = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, hh, mm, 0, 0);
+    }
+    const inSec = clampSec(Math.round((target.getTime() - now.getTime()) / 1000));
+    const label = cleanLabel(m[4]) || 'Reminder';
+    return { kind: 'remind', label: label, inSec: inSec };
+  }
+  return null;
+}
+
+function fmtTimerDur(sec) {
+  const s = Math.max(0, Math.round(Number(sec) || 0));
+  if (s >= 3600 && s % 3600 === 0) return (s / 3600) + ' h';
+  if (s >= 3600) return Math.floor(s / 3600) + ' h ' + Math.round((s % 3600) / 60) + ' min';
+  if (s >= 60 && s % 60 === 0) return (s / 60) + ' min';
+  if (s >= 60) return Math.floor(s / 60) + ' min ' + Math.round(s % 60) + ' sec';
+  return s + ' sec';
+}
+
+function fmtTimerLeft(ms) {
+  const total = Math.max(0, Math.ceil((Number(ms) || 0) / 1000));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  if (h >= 1) return h + ':' + String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
+  return String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
+}
+
+function fmtHourShort(timeStr) {
+  const d = new Date(String(timeStr) + ':00');
+  if (isNaN(d.getTime())) return '';
+  const h = d.getHours();
+  return (h % 12 || 12) + ' ' + (h >= 12 ? 'PM' : 'AM');
+}
+
+function hourlyNext3() {
+  const w = S.weather;
+  if (!w || w.ok === false || !Array.isArray(w.hourly)) return [];
+  const now = Date.now();
+  return w.hourly
+    .filter((x) => {
+      if (!x || typeof x.time !== 'string') return false;
+      const t = new Date(x.time + ':00').getTime();
+      return !isNaN(t) && t >= now;
+    })
+    .sort((a, b) => new Date(a.time + ':00').getTime() - new Date(b.time + ':00').getTime())
+    .slice(0, 3);
+}
+
+function rainRule() {
+  const next = hourlyNext3();
+  if (!next.length) return null;
+  let best = null;
+  next.forEach((x) => {
+    if (x && typeof x.precip === 'number' && isFinite(x.precip)) {
+      if (!best || x.precip > best.precip) best = x;
+    }
+  });
+  if (!best) return null;
+  const snow = next.some((x) => {
+    const c = Number(x && x.code);
+    return (c >= 71 && c <= 77) || c === 85 || c === 86;
+  });
+  // server.py fetch_weather supplies precipitation_probability (0-100)
+  if (best.precip >= 45) return { type: snow ? 'snow' : 'rain', hour: best.time, precip: best.precip };
+  return null;
+}
+
+function nextEventLine() {
+  const list = calUpcoming();
+  if (!list.length) return 'Nothing on the calendar.';
+  const ev = list[0];
+  const now = Date.now();
+  let when = '';
+  if (ev.time) when = fmtTime12(ev.time);
+  else if (ev.allDay) when = 'all day';
+  else when = fmtEventDate(ev.date);
+  const diff = ev.startMs - now;
+  let rel;
+  if (diff <= 0) rel = (ev.allDay && ev.date === dateKey(new Date())) ? 'today' : 'now';
+  else if (diff < 3600000) rel = 'in ' + Math.max(1, Math.round(diff / 60000)) + ' min';
+  else if (diff < 86400000) rel = 'in ' + Math.round(diff / 3600000) + ' hr';
+  else rel = 'in ' + Math.round(diff / 86400000) + ' d';
+  return 'Next up: ' + ev.title + (ev.time && when ? ', ' + when : '') + ' — ' + rel + '.';
+}
+
+function petSummaryText() {
+  const w = S.weather;
+  let out = '';
+  if (w && w.ok !== false && w.now && typeof w.now.temp === 'number') {
+    const info = wmoInfo(w.now.code);
+    out += Math.round(w.now.temp) + '° and ' + String(info.label || 'clear').toLowerCase() + '. ';
+  } else {
+    out += 'No weather data. ';
+  }
+  out += nextEventLine() + ' ';
+  const extra = [];
+  if (S.mail && typeof S.mail === 'object') {
+    const n = typeof S.mail.unread === 'number' && isFinite(S.mail.unread) ? S.mail.unread : 0;
+    extra.push(n.toLocaleString('en-US') + ' unread mail.');
+  }
+  if (Array.isArray(S.timers) && S.timers.length) {
+    extra.push(S.timers.length + (S.timers.length === 1 ? ' timer' : ' timers') + ' running.');
+  }
+  if (extra.length) out += extra.join(' ');
+  return out.trim().replace(/\s+/g, ' ');
+}
+
+function petWeatherText() {
+  const w = S.weather;
+  if (!w || w.ok === false || !w.now || typeof w.now.temp !== 'number') return 'No weather data yet.';
+  const info = wmoInfo(w.now.code);
+  const nowT = Math.round(w.now.temp);
+  const feels = typeof w.now.feels === 'number' ? ' (feels ' + Math.round(w.now.feels) + '°)' : '';
+  const today = Array.isArray(w.days) && w.days[0] ? w.days[0] : {};
+  const hi = typeof today.max === 'number' ? 'High ' + Math.round(today.max) + '°' : '';
+  const lo = typeof today.min === 'number' ? 'low ' + Math.round(today.min) + '°' : '';
+  let out = nowT + '°' + feels + ' — ' + String(info.label || 'weather').toLowerCase() + '.';
+  const hl = [hi, lo].filter(Boolean).join(', ');
+  if (hl) out += ' ' + hl + '.';
+  const r = rainRule();
+  if (r && r.hour) {
+    out += ' ' + (r.type === 'snow' ? 'Snow' : 'Rain') + ' possible around ' + fmtHourShort(r.hour) + '.';
+  }
+  return out;
+}
+
+function petMailText() {
+  const m = S.mail && typeof S.mail === 'object' ? S.mail : null;
+  if (!m) return '0 unread.';
+  const n = typeof m.unread === 'number' && isFinite(m.unread) ? m.unread : 0;
+  const items = Array.isArray(m.items) ? m.items : [];
+  const it = items.length ? items[0] : null;
+  if (!it || typeof it !== 'object') return n.toLocaleString('en-US') + ' unread.';
+  const sender = it.from || it.fromAddress || '(unknown)';
+  const subject = it.subject || it.snippet || '(no subject)';
+  return n.toLocaleString('en-US') + ' unread. Newest: ' + sender + ' — ' + subject + '.';
+}
+
+function petTimeText() {
+  const d = new Date();
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mm = String(d.getMinutes()).padStart(2, '0');
+  const day = d.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+  return "It's " + hh + ':' + mm + ' on ' + day + '.';
+}
+
+function cleanPetReply(text) {
+  let t = String(text == null ? '' : text);
+  t = t.replace(/```+/g, ' ').replace(/`+/g, '');
+  t = t.replace(/\*\*|__/g, '');
+  t = t.split(/\r?\n/).map((ln) => ln.replace(/^\s*(?:#{1,6}\s+|[-*+]\s+|\d+\.\s+)/, '')).join(' ');
+  t = t.replace(/\s+/g, ' ').trim();
+  if (t.length > 220) t = t.slice(0, 219).replace(/\s+$/, '') + '…';
+  return t;
+}
+
+async function askHermes(raw, form, input, sendBtn) {
+  if (askInFlight) return;
+  const pin = getStoredChatPin();
+  if (!pin) {
+    openPinOverlay();
+    petSay('I need the PIN first — unlock me and ask again.', 6000);
+    return;
+  }
+  askInFlight = true;
+  S.askBusy = true;
+  if (form) form.classList.add('asking');
+  if (input) { input.disabled = true; input.value = ''; }
+  if (sendBtn) sendBtn.disabled = true;
+  petSay('… thinking …', 40000);
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 40000);
+  let res = null;
+  let data = null;
+  try {
+    res = await fetch('/api/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pin: pin, message: raw, style: 'pet' }),
+      cache: 'no-store',
+      signal: ctrl.signal,
+    });
+    try { data = await res.json(); } catch (e) { data = null; }
+  } catch (e) {
+    res = null;
+    data = null;
+  } finally {
+    clearTimeout(timer);
+  }
+  try {
+    if (res && res.status === 200 && data && data.ok) {
+      const reply = cleanPetReply(data.reply);
+      if (reply) petSay(reply, Math.min(12000, 3000 + reply.length * 60));
+    } else if ((res && res.status === 401) || (data && data.error === 'pin')) {
+      try { localStorage.removeItem(CHAT_PIN_KEY); } catch (e) { /* ignore */ }
+      openPinOverlay();
+      petSay('Wrong PIN — unlock me and ask again.', 6000);
+    } else {
+      petSay("I couldn't reach Hermes for that one.", 6000);
+    }
+  } finally {
+    askInFlight = false;
+    S.askBusy = false;
+    if (form) form.classList.remove('asking');
+    if (input) input.disabled = false;
+    if (sendBtn) sendBtn.disabled = false;
+  }
+}
+
+async function askPet(text) {
+  try {
+    const raw = String(text == null ? '' : text).trim();
+    if (!raw) return;
+    const form = $('#rail-ask');
+    const input = $('#rail-ask-input');
+    const sendBtn = $('#rail-ask-send');
+    const clearInput = () => { if (input) input.value = ''; };
+
+    // 1. timer / reminder intent
+    const ti = parseTimerIntent(raw);
+    if (ti) {
+      let ok = false;
+      try {
+        const r = await postJSONBody('/api/timers', { kind: ti.kind, label: ti.label, inSec: ti.inSec });
+        if (r && r.status === 200 && r.data && r.data.ok) {
+          ok = true;
+          if (Array.isArray(r.data.timers)) {
+            S.timers = r.data.timers;
+            renderTimers();
+          }
+          try { pollTimers(); } catch (e) { /* ignore */ }
+        }
+      } catch (e) { ok = false; }
+      clearInput();
+      if (!ok) {
+        petSay("Couldn't set that timer.", 5000);
+        return;
+      }
+      const dur = fmtTimerDur(ti.inSec);
+      if (ti.kind === 'remind') {
+        if (/\bat\s+\d/i.test(raw)) {
+          const when = new Date(Date.now() + ti.inSec * 1000)
+            .toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+          const lbl = (ti.label && ti.label !== 'Reminder') ? ti.label.toLowerCase() : 'reminder';
+          petSay('Okay — ' + lbl + ' at ' + when + '.', 5000);
+        } else {
+          const lbl = ti.label && ti.label !== 'Reminder' ? ': ' + ti.label : '';
+          petSay("I'll remind you in " + dur + lbl + '.', 5000);
+        }
+      } else {
+        const extra = ti.label && ti.label !== 'Timer' ? ' for ' + ti.label.toLowerCase() : '';
+        petSay('Timer set — ' + dur + extra + '.', 5000);
+      }
+      return;
+    }
+
+    // 2. cancel intent
+    if (/^(cancel|clear|stop|forget)\b.*\b(timers?|reminders?)\b/i.test(raw) || /^cancel\s+(all\s+)?timers?$/i.test(raw)) {
+      try { await postJSONBody('/api/timers/cancel', { id: '*' }); } catch (e) { /* ignore */ }
+      S.timers = [];
+      renderTimers();
+      try { pollTimers(); } catch (e) { /* ignore */ }
+      clearInput();
+      petSay('All clear — no timers.', 5000);
+      return;
+    }
+
+    // 3. help
+    if (/^(help|what can you do|commands?)\b/i.test(raw)) {
+      clearInput();
+      petSay('I can set timers ("timer 10"), remind you ("remind me in 20 min to stretch"), tell you the weather, time, next event, mail, or ask Hermes anything.', 9000);
+      return;
+    }
+
+    // 4. local answers
+    if (/what.?s up|brief|briefing|summary|status/i.test(raw)) {
+      clearInput();
+      petSay(petSummaryText(), 6000);
+      return;
+    }
+    if (/weather|rain|snow|forecast|temperature|how (hot|cold)/i.test(raw)) {
+      clearInput();
+      petSay(petWeatherText(), 6000);
+      return;
+    }
+    if (/next event|what.?s next|coming up|schedule|calendar/i.test(raw)) {
+      clearInput();
+      petSay(nextEventLine(), 5500);
+      return;
+    }
+    if (/mail|email|inbox/i.test(raw)) {
+      clearInput();
+      petSay(petMailText(), 5500);
+      return;
+    }
+    if (/what time|what.?s the time|what day|date today/i.test(raw)) {
+      clearInput();
+      petSay(petTimeText(), 5000);
+      return;
+    }
+    if (S.media) {
+      if (/^(pause|stop music)\b/i.test(raw)) {
+        if (S.media.playing) { try { await mediaAction('playpause'); } catch (e) { /* ignore */ } }
+        clearInput();
+        petSay('Paused.', 4500);
+        return;
+      }
+      if (/^(play|resume)\b/i.test(raw)) {
+        if (!S.media.playing) { try { await mediaAction('playpause'); } catch (e) { /* ignore */ } }
+        clearInput();
+        petSay('Playing.', 4500);
+        return;
+      }
+      if (/^(next|skip)\b/i.test(raw)) {
+        try { await mediaAction('next'); } catch (e) { /* ignore */ }
+        clearInput();
+        petSay('Next.', 4500);
+        return;
+      }
+    }
+
+    // 5. Hermes fallback
+    await askHermes(raw, form, input, sendBtn);
+  } catch (e) { /* never throw */ }
+}
+
+/* ---- timer chips + firing ---- */
+function renderTimers() {
+  const el = $('#rail-timers');
+  if (!el) return;
+  const list = Array.isArray(S.timers) ? S.timers.slice().sort((a, b) => a.dueAt - b.dueAt).slice(0, 4) : [];
+  clear(el);
+  if (!list.length) {
+    el.hidden = true;
+    return;
+  }
+  list.forEach((t) => {
+    const chip = h('div', 'rt-chip');
+    chip.dataset.id = t.id;
+    chip.appendChild(h('span', 'rt-ico', '⏱'));
+    const label = t.label || (t.kind === 'remind' ? 'Reminder' : 'Timer');
+    const lab = h('span', 'rt-label', label);
+    lab.title = label;
+    chip.appendChild(lab);
+    const left = h('span', 'rt-left num', fmtTimerLeft(t.dueAt - (Date.now() + (Number(S.timersSkew) || 0))));
+    left.dataset.due = String(t.dueAt);
+    chip.appendChild(left);
+    const x = h('button', 'rt-x', '✕');
+    x.type = 'button';
+    x.setAttribute('aria-label', 'Cancel timer');
+    x.dataset.id = t.id;
+    x.addEventListener('click', async () => {
+      try { await postJSONBody('/api/timers/cancel', { id: t.id }); } catch (e) { /* ignore */ }
+      try { pollTimers(); } catch (e) { /* ignore */ }
+    });
+    chip.appendChild(x);
+    el.appendChild(chip);
+  });
+  el.hidden = false;
+}
+
+function updateTimerChips() {
+  const el = $('#rail-timers');
+  if (!el || el.hidden) return;
+  const nodes = el.querySelectorAll('.rt-left');
+  nodes.forEach((n) => {
+    const due = Number(n.dataset.due);
+    if (!isFinite(due)) return;
+    n.textContent = fmtTimerLeft(due - (Date.now() + (Number(S.timersSkew) || 0)));
+  });
+}
+
+function playTimerChime() {
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    if (!timerAudioCtx) timerAudioCtx = new AC();
+    const ac = timerAudioCtx;
+    if (ac.state === 'suspended') {
+      try {
+        const p = ac.resume();
+        if (p && typeof p.catch === 'function') p.catch(() => {});
+      } catch (e) { /* ignore */ }
+    }
+    const t0 = ac.currentTime + 0.01;
+    const master = ac.createGain();
+    master.gain.setValueAtTime(0.05, t0);
+    master.connect(ac.destination);
+    [[880, 0], [660, 0.16], [990, 0.32]].forEach((pair) => {
+      const f = pair[0];
+      const off = pair[1];
+      const osc = ac.createOscillator();
+      const g = ac.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(f, t0 + off);
+      g.gain.setValueAtTime(0.0001, t0 + off);
+      g.gain.linearRampToValueAtTime(1, t0 + off + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + off + 0.14);
+      osc.connect(g);
+      g.connect(master);
+      osc.start(t0 + off);
+      osc.stop(t0 + off + 0.15);
+    });
+  } catch (e) { /* silent */ }
+}
+
+function fireTimerAlert(t) {
+  const label = String(t.label || '').trim() || (t.kind === 'remind' ? 'Reminder' : 'Timer');
+  const msg = label === 'Timer' ? "Timer's up!" : '⏰ ' + label + '!';
+  petSay(msg, 6500);
+  try {
+    const ctl = petController();
+    if (ctl && typeof ctl.setMood === 'function') {
+      ctl.setMood('wow');
+      setTimeout(() => {
+        try { computeMood(); } catch (e) { /* ignore */ }
+      }, 1500);
+    }
+  } catch (e) { /* ignore */ }
+  if (petLSGet('inkwell.mascot.sound', 'true') !== 'false') playTimerChime();
+}
+
+function checkTimersDue() {
+  try {
+    if (!Array.isArray(S.timers) || !S.timers.length) return;
+    const nowSrv = Date.now() + (Number(S.timersSkew) || 0);
+    const due = S.timers.filter((t) => t && typeof t.dueAt === 'number' && t.dueAt <= nowSrv && !loadFiredTimers().has(t.id));
+    if (!due.length) return;
+    const dueIds = new Set(due.map((t) => t.id));
+    S.timers = S.timers.filter((t) => !dueIds.has(t.id));
+    due.forEach((t) => {
+      rememberFiredTimer(t.id);
+      fireTimerAlert(t);
+      try {
+        postJSONBody('/api/timers/cancel', { id: t.id }).then(() => {
+          try { pollTimers(); } catch (e) { /* ignore */ }
+        }).catch(() => {});
+      } catch (e) { /* ignore */ }
+    });
+    renderTimers();
+  } catch (e) { /* ignore */ }
+}
+
+async function pollTimers() {
+  try {
+    const d = await getJSON('/api/timers');
+    if (d && d.ok && Array.isArray(d.timers)) {
+      S.timers = d.timers;
+      if (typeof d.now === 'number' && isFinite(d.now)) S.timersSkew = d.now - Date.now();
+    }
+  } catch (e) { /* keep last */ }
+  renderTimers();
+  checkTimersDue();
+}
+
+/* ---- smart barks ---- */
+function barksEnabled() {
+  const v = petLSGet(BARKS_PREFS_KEY, '');
+  return v !== 'false' && v !== '0';
+}
+
+function readBarkCooldowns() {
+  try {
+    const o = JSON.parse(petLSGet(BARKS_LAST_KEY, '{}'));
+    return o && typeof o === 'object' ? o : {};
+  } catch (e) { return {}; }
+}
+
+function writeBarkCooldowns(o) {
+  petLSSet(BARKS_LAST_KEY, JSON.stringify(o));
+}
+
+function fmtClockHM(ms) {
+  const d = new Date(ms);
+  if (isNaN(d.getTime())) return '';
+  return d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }).replace(/\u00A0/g, ' ');
+}
+
+function checkBarks(force) {
+  try {
+    const now = Date.now();
+    if (!force && now - barksLastThrottle < 5000) return;
+    barksLastThrottle = now;
+    if (document.hidden) return;
+    if (!speechEnabled()) return;
+    if (!barksEnabled()) return;
+    const hour = new Date().getHours();
+    if (hour >= 23 || hour < 7) return;
+    if (askInFlight || S.askBusy) return;
+    if (S.chat && S.chat.busy) return;
+    const ctl = petController();
+    if (!ctl || typeof ctl.say !== 'function') return;
+    const cd = readBarkCooldowns();
+    if (typeof cd._any === 'number' && now - cd._any < 120000) {
+      // still track agent transitions on quiet ticks
+    }
+    const globalOk = !(typeof cd._any === 'number' && now - cd._any < 120000);
+    const can = (id, ms) => !(typeof cd[id] === 'number' && now - cd[id] < ms);
+    let line = null;
+    let ruleId = null;
+    let cooldown = 0;
+
+    if (globalOk) {
+      // 1. rain / snow
+      if (!line && can('rain', 3 * 3600000)) {
+        const r = rainRule();
+        if (r) {
+          ruleId = 'rain';
+          cooldown = 3 * 3600000;
+          line = r.type === 'snow' ? "Snow's on the way." : "Rain's coming — take a jacket.";
+        }
+      }
+      // 2. ram
+      const pc = S.state && S.state.pc ? S.state.pc : null;
+      if (!line && pc && can('ram', 90 * 60000)) {
+        const r = pctOf(pc.ramUsedGb, pc.ramTotalGb);
+        if (r !== null && r >= 92) {
+          ruleId = 'ram';
+          cooldown = 90 * 60000;
+          line = "RAM's at " + Math.round(r) + "% — something's chewing.";
+        }
+      }
+      // 3. disk
+      if (!line && pc && Array.isArray(pc.disks) && can('disk', 12 * 3600000)) {
+        let hit = null;
+        pc.disks.forEach((d) => {
+          if (!d) return;
+          const r = pctOf(d.usedGb, d.totalGb);
+          if (r === null || r < 92) return;
+          const isC = d.isSystem === true || /^c:/i.test(String(d.name || ''));
+          if (!hit || (isC && !hit.isC)) hit = { d: d, r: r, isC: isC };
+        });
+        if (hit) {
+          ruleId = 'disk';
+          cooldown = 12 * 3600000;
+          line = String(hit.d.name || 'Disk') + ' is nearly full — ' + Math.round(hit.r) + '%.';
+        }
+      }
+      // 4. sunrise / sunset
+      if (!line && can('sun', 6 * 3600000)) {
+        const w = S.weather;
+        const parseLocal = (s) => (typeof s === 'string' && s ? new Date(s).getTime() : NaN);
+        const sr = w && w.ok !== false ? parseLocal(w.sunrise) : NaN;
+        const ss = w && w.ok !== false ? parseLocal(w.sunset) : NaN;
+        if (!isNaN(sr) && Math.abs(now - sr) <= 5 * 60000) {
+          ruleId = 'sun'; cooldown = 6 * 3600000;
+          line = 'Sunrise — ' + fmtClockHM(sr) + '.';
+        } else if (!isNaN(ss) && Math.abs(now - ss) <= 5 * 60000) {
+          ruleId = 'sun'; cooldown = 6 * 3600000;
+          line = "Sun's setting — " + fmtClockHM(ss) + '.';
+        }
+      }
+      // 5. full moon
+      if (!line && can('moon', 20 * 3600000)) {
+        const w = S.weather;
+        const moon = w && w.ok !== false ? w.moon : null;
+        if (moon && typeof moon.illum === 'number' && moon.illum >= 97 && new Date().getHours() >= 17) {
+          ruleId = 'moon'; cooldown = 20 * 3600000;
+          line = 'Full moon tonight.';
+        }
+      }
+    }
+
+    // 6. agent finished (compare consecutive polls; skip very first)
+    const agents = S.work && S.work.hermes && Array.isArray(S.work.hermes.agents) ? S.work.hermes.agents : null;
+    if (agents) {
+      const cur = {};
+      agents.forEach((a) => {
+        if (a && (a.name || a.id)) cur[String(a.name || a.id)] = a.status || 'offline';
+      });
+      if (barksPrevAgents !== null && globalOk && !line && can('agent_done', 5 * 60000)) {
+        for (const name of Object.keys(cur)) {
+          if (barksPrevAgents[name] === 'busy' && cur[name] === 'idle') {
+            ruleId = 'agent_done';
+            cooldown = 5 * 60000;
+            line = name + "'s done.";
+            break;
+          }
+        }
+      }
+      barksPrevAgents = cur;
+    }
+
+    if (!line) return;
+    cd[ruleId] = now;
+    cd._any = now;
+    writeBarkCooldowns(cd);
+    try { ctl.say(line, 5000); } catch (e) { /* ignore */ }
+  } catch (e) { /* never throw */ }
+}
+
+function setupPetAssistant() {
+  const btn = $('#hab-ask');
+  const form = $('#rail-ask');
+  const input = $('#rail-ask-input');
+  if (!btn || !form) return;
+  btn.addEventListener('click', () => {
+    const show = form.hidden;
+    form.hidden = !show;
+    btn.setAttribute('aria-expanded', show ? 'true' : 'false');
+    if (show && input) {
+      try { input.focus(); } catch (e) { /* ignore */ }
+    }
+  });
+  form.addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    if (input) askPet(input.value);
+  });
+  if (input) {
+    input.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Escape') {
+        ev.preventDefault();
+        form.hidden = true;
+        btn.setAttribute('aria-expanded', 'false');
+        try { input.blur(); } catch (e) { /* ignore */ }
+      }
+    });
+  }
+  loadFiredTimers();
+  pollTimers();
+  setInterval(() => { updateTimerChips(); checkTimersDue(); }, 1000);
+  setInterval(() => { if (!document.hidden) pollTimers(); }, 10000);
+  setInterval(() => { try { checkBarks(); } catch (e) { /* ignore */ } }, 30000);
+}
+
+window.inkwellPet = {
+  ask: askPet,
+  parseTimer: parseTimerIntent,
+  checkBarks: checkBarks,
+};
+
+/* ------------------------------------------------------------------ */
 /* init                                                                */
 /* ------------------------------------------------------------------ */
 function setupStatic() {
@@ -3810,6 +4579,7 @@ async function init() {
     updateCharTiles();
   }
   setupHabitat();
+  setupPetAssistant();
   updateHabitat();
   setInterval(() => { updateHabitat(); }, 300000);
   tickClock();

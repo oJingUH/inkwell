@@ -342,8 +342,8 @@
       return String(greet[idx]).replace(/\{host\}/g, host);
     }
 
-    function say(text, force, ms) {
-      if (!text || !speechOn) return;
+    function say(text, force, ms, always) {
+      if (!text || (!speechOn && !always)) return;
       var now = performance.now();
       if (!force) {
         if (desiredMood === 'sleep') return;
@@ -1399,6 +1399,7 @@
       setMood: setMood,
       boop: boop,
       say: function (text, durMs) { say(text, true, durMs); },
+      alert: function (text, durMs) { say(text, true, durMs, true); },
       sayKind: function (kind) { say(pickLine(kind), true); },
       pickLine: function (kind) { return pickLine(kind); },
       setSpeech: setSpeech,
