@@ -16,12 +16,14 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.speech.RecognitionListener;
 import android.speech.RecognizerIntent;
 import android.speech.SpeechRecognizer;
 import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
@@ -30,6 +32,8 @@ import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.SslErrorHandler;
+import android.webkit.WebBackForwardList;
+import android.webkit.WebHistoryItem;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
@@ -52,7 +56,7 @@ public class MainActivity extends Activity {
 
     private static final String PREFS = "inkwell";
     private static final String KEY_URL = "url";
-    private static final String APP_VERSION = "1.13.0";
+    private static final String APP_VERSION = "1.13.1";
     private static final String HINT_URL = "http://192.168.1.20:8787";
     private static final int BG = 0xFF15110F;
     private static final int CREAM = 0xFFF7ECE2;
@@ -92,6 +96,11 @@ public class MainActivity extends Activity {
     private boolean pillVisible = false;
     private boolean onExternalOrigin = false;
     private boolean pendingHistoryClear = false;
+
+    // IME state tracked from the WebView's window insets (edge-to-edge window:
+    // the IME is drawn over the content unless we shrink the WebView ourselves).
+    private int lastImeBottom = 0;
+    private long imeHiddenAt = 0L;
 
     private final Runnable timeoutRunnable = new Runnable() {
         @Override
@@ -156,6 +165,8 @@ public class MainActivity extends Activity {
         ws.setUserAgentString(ws.getUserAgentString() + " InkwellApp/" + APP_VERSION);
         // Dashboard is sized for 100% text zoom; the tablet's 1.3 system font scale broke the layout fit.
         ws.setTextZoom(100);
+
+        applyWebViewImeInsets();
 
         webView.setWebViewClient(new WebViewClient() {
             @Override
@@ -248,6 +259,85 @@ public class MainActivity extends Activity {
 
     private float dp(float v) {
         return v * getResources().getDisplayMetrics().density;
+    }
+
+    /**
+     * Edge-to-edge window (setDecorFitsSystemWindows(false)) means the soft
+     * keyboard overlays the WebView instead of resizing it. Pad the WebView by
+     * the IME height so its viewport (CSS 100dvh) shrinks to sit above the
+     * keyboard and focused inputs/tab bar stay reachable.
+     */
+    private void applyWebViewImeInsets() {
+        if (webView == null) {
+            return;
+        }
+        webView.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
+            @Override
+            public WindowInsets onApplyWindowInsets(View v, WindowInsets insets) {
+                int ime;
+                if (Build.VERSION.SDK_INT >= 30) {
+                    ime = insets.getInsets(WindowInsets.Type.ime()).bottom;
+                } else {
+                    ime = insets.getSystemWindowInsetBottom();
+                }
+                onImeInsetChanged(ime);
+                // Shrink the WebView itself (bottom margin) so its measured
+                // height — and therefore the CSS 100dvh viewport — reflows
+                // above the keyboard. Padding alone does not resize the viewport.
+                ViewGroup.LayoutParams rawLp = v.getLayoutParams();
+                if (rawLp instanceof ViewGroup.MarginLayoutParams) {
+                    ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) rawLp;
+                    if (lp.bottomMargin != ime) {
+                        lp.bottomMargin = ime;
+                        v.setLayoutParams(lp);
+                    }
+                }
+                return insets;
+            }
+        });
+    }
+
+    private void onImeInsetChanged(int ime) {
+        if (ime == lastImeBottom) {
+            return;
+        }
+        android.util.Log.i("Inkwell", "ime inset " + lastImeBottom + " -> " + ime);
+        if (ime > 0) {
+            lastImeBottom = ime;
+            imeHiddenAt = 0L;
+            // The WebView viewport just shrank under the keyboard; tell the page
+            // to bring the focused field (textarea / input) into view above it.
+            handler.removeCallbacks(revealFocusedField);
+            handler.postDelayed(revealFocusedField, 100);
+            handler.postDelayed(revealFocusedField, 350);
+        } else if (lastImeBottom > 0) {
+            lastImeBottom = 0;
+            imeHiddenAt = SystemClock.uptimeMillis();
+            handler.removeCallbacks(revealFocusedField);
+        }
+    }
+
+    private final Runnable revealFocusedField = new Runnable() {
+        @Override
+        public void run() {
+            WebView wv = webView;
+            if (wv == null || lastImeBottom <= 0) {
+                return;
+            }
+            try {
+                wv.evaluateJavascript("(function(){var e=document.activeElement;"
+                        + "if(e&&e!==document.body&&e.scrollIntoView){"
+                        + "e.scrollIntoView({block:'center',inline:'nearest'});}})()", null);
+            } catch (Exception e) { /* ignore */ }
+        }
+    };
+
+    /** True while the soft keyboard is up (or was just dismissed, within the same key event). */
+    private boolean isImeOpen() {
+        if (lastImeBottom > 0) {
+            return true;
+        }
+        return imeHiddenAt > 0 && SystemClock.uptimeMillis() - imeHiddenAt < 300;
     }
 
     // ---- URL handling -------------------------------------------------------
@@ -368,30 +458,35 @@ public class MainActivity extends Activity {
     }
 
     private void buildInkwellPill() {
+        // Compact 48 dp icon chip (Android minimum touch target): leaves the
+        // external page's own title/header visible instead of covering it.
         TextView pill = new TextView(this);
-        pill.setText("← Inkwell");
+        pill.setText("←");
+        pill.setContentDescription("Back to Inkwell");
         pill.setTextColor(CREAM);
-        pill.setTextSize(15f);
+        pill.setTextSize(20f);
         pill.setTypeface(null, Typeface.BOLD);
         pill.setGravity(Gravity.CENTER);
         pill.setSingleLine(true);
         pill.setIncludeFontPadding(false);
-        pill.setPadding((int) dp(12), (int) dp(8), (int) dp(12), (int) dp(8));
-        pill.setMinHeight((int) dp(44));
-        pill.setMinWidth((int) dp(44));
+        pill.setPadding(0, 0, 0, 0);
+        pill.setMinHeight((int) dp(48));
+        pill.setMinWidth((int) dp(48));
+        pill.setWidth((int) dp(48));
+        pill.setHeight((int) dp(48));
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(0xE61B1512);
-        bg.setCornerRadius(dp(22));
+        bg.setCornerRadius(dp(24));
         bg.setStroke(Math.max(1, (int) dp(1)), 0x33F7ECE2);
         pill.setBackground(bg);
         pill.setElevation(dp(6));
         pill.setClickable(true);
         pill.setFocusable(true);
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT);
+                (int) dp(48), (int) dp(48));
         lp.gravity = Gravity.TOP | Gravity.START;
-        lp.leftMargin = (int) dp(16);
-        lp.topMargin = (int) dp(16);
+        lp.leftMargin = (int) dp(12);
+        lp.topMargin = (int) dp(12);
         pill.setLayoutParams(lp);
         pill.setVisibility(View.GONE);
         pill.setOnClickListener(new View.OnClickListener() {
@@ -606,7 +701,7 @@ public class MainActivity extends Activity {
         content.addView(form);
 
         TextView helper = new TextView(this);
-        helper.setText("Same Wi-Fi as your PC.  USB: adb reverse tcp:8787 tcp:8787  then use http://127.0.0.1:8787");
+        helper.setText("Same Wi-Fi as your PC. USB: run adb reverse tcp:8787 tcp:8787, then use http://127.0.0.1:8787");
         helper.setTextColor(DIM);
         helper.setTextSize(12f);
         helper.setGravity(Gravity.CENTER_HORIZONTAL);
@@ -707,7 +802,7 @@ public class MainActivity extends Activity {
         overlayContent.addView(newTitle("Can't reach Inkwell"));
 
         TextView subtitle = newSubtitle(
-                "The dashboard at this address did not respond. Check the URL or that the tablet is on the same Wi-Fi as PHYXEON (or run adb reverse tcp:8787 tcp:8787 and use 127.0.0.1).");
+                "The dashboard at this address did not respond. Check the URL or that the tablet is on the same Wi-Fi as your PC (or run adb reverse tcp:8787 tcp:8787 and use 127.0.0.1).");
         LinearLayout.LayoutParams subLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         subLp.topMargin = (int) dp(10);
@@ -804,6 +899,29 @@ public class MainActivity extends Activity {
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         overlayContent.addView(form);
         overlay.addView(overlayContent);
+
+        // Same IME-inset padding as the connect screen: the edge-to-edge window
+        // draws the keyboard over the form, so pad the scroll content by the IME height.
+        if (Build.VERSION.SDK_INT >= 30) {
+            final int basePadBottom = overlayContent.getPaddingBottom();
+            overlay.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
+                @Override
+                public WindowInsets onApplyWindowInsets(View v, WindowInsets insets) {
+                    int ime = insets.getInsets(WindowInsets.Type.ime()).bottom;
+                    overlayContent.setPadding(overlayContent.getPaddingLeft(), overlayContent.getPaddingTop(),
+                            overlayContent.getPaddingRight(), basePadBottom + ime);
+                    if (ime > 0) {
+                        overlay.post(new Runnable() {
+                            @Override
+                            public void run() {
+                                overlay.fullScroll(View.FOCUS_DOWN);
+                            }
+                        });
+                    }
+                    return insets;
+                }
+            });
+        }
     }
 
     private void submitErrorUrl() {
@@ -833,7 +951,7 @@ public class MainActivity extends Activity {
             errorInline.setVisibility(View.GONE);
         }
         failingUrlView.setText("URL: " + (url == null ? "" : url)
-                + (detail != null && !detail.isEmpty() ? "  (" + detail + ")" : ""));
+                + (detail != null && !detail.isEmpty() ? " (" + detail + ")" : ""));
         urlInput.setText(currentUrl);
         urlInput.setSelection(urlInput.getText().length());
         urlInput.clearFocus();
@@ -986,6 +1104,15 @@ public class MainActivity extends Activity {
         }
     }
 
+    /** URL without its #fragment (the tab switches are same-document hash changes). */
+    private static String documentUrl(String url) {
+        if (url == null) {
+            return "";
+        }
+        int hash = url.indexOf('#');
+        return hash >= 0 ? url.substring(0, hash) : url;
+    }
+
     @Override
     public void onBackPressed() {
         if (errorShown) {
@@ -996,10 +1123,50 @@ public class MainActivity extends Activity {
             moveTaskToBack(true);
             return;
         }
+        // Keyboard is up: Back dismisses the keyboard only (never a tab change / exit).
+        if (isImeOpen()) {
+            hideKeyboard();
+            if (webView != null) {
+                webView.clearFocus();
+            }
+            return;
+        }
         boolean external = onExternalOrigin;
+        boolean wentBack = false;
         if (webView != null && webView.canGoBack()) {
-            webView.goBack();
-        } else if (external && webView != null && !currentUrl.isEmpty()) {
+            WebBackForwardList list = webView.copyBackForwardList();
+            if (list != null && list.getCurrentIndex() > 0) {
+                int idx = list.getCurrentIndex();
+                WebHistoryItem cur = list.getItemAtIndex(idx);
+                WebHistoryItem prev = list.getItemAtIndex(idx - 1);
+                String curDoc = documentUrl(cur != null ? cur.getUrl() : null);
+                String prevDoc = documentUrl(prev != null ? prev.getUrl() : null);
+                if (prev != null && !prevDoc.equals(curDoc)) {
+                    // Real document navigation behind us: normal back.
+                    webView.goBack();
+                    wentBack = true;
+                } else {
+                    // Only same-document (#hash) tab entries behind us — skip them
+                    // to the previous different document, if any.
+                    int target = idx - 2;
+                    while (target >= 0) {
+                        WebHistoryItem it = list.getItemAtIndex(target);
+                        if (it != null && !documentUrl(it.getUrl()).equals(curDoc)) {
+                            break;
+                        }
+                        target--;
+                    }
+                    if (target >= 0) {
+                        webView.evaluateJavascript("history.go(-" + (idx - target) + ")", null);
+                        wentBack = true;
+                    }
+                }
+            }
+        }
+        if (wentBack) {
+            return;
+        }
+        if (external && webView != null && !currentUrl.isEmpty()) {
             // Off the Inkwell origin with nothing to go back to: go home
             // instead of backgrounding the app.
             pendingHistoryClear = true;

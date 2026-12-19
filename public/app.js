@@ -106,12 +106,13 @@ function relTime(ms) {
   const diff = Math.max(0, Date.now() - ms);
   const s = Math.floor(diff / 1000);
   if (s < 10) return 'just now';
-  if (s < 60) return s + 's ago';
+  if (s < 60) return s + ' sec ago';
   const m = Math.floor(s / 60);
   if (m < 60) return m + ' min ago';
   const hrs = Math.floor(m / 60);
   if (hrs < 24) return hrs + ' hr ago';
-  return Math.floor(hrs / 24) + ' d ago';
+  const days = Math.floor(hrs / 24);
+  return days + (days === 1 ? ' day ago' : ' days ago');
 }
 
 function fmtBytesRate(bps) {
@@ -146,6 +147,20 @@ function pctOf(used, total) {
 
 function dateKey(d) {
   return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+
+const STATUS_LABEL = { busy: 'Busy', idle: 'Idle', offline: 'Offline', online: 'Idle' };
+const TASK_STATUS = { running: 'In progress', ready: 'Ready', todo: 'To do', blocked: 'Blocked', review: 'In review', scheduled: 'Scheduled', triage: 'Triage' };
+
+function googleErrText(err) {
+  const e = typeof err === 'string' ? err.trim() : '';
+  if (!e) return 'Google error — retrying automatically';
+  if (e === 'invalid_grant' || e === 'needs_reconnect' || e === 'HTTP 401') return 'Reconnect Google — the sign-in expired';
+  if (e === 'timeout' || e === 'network error') return "Can't reach Google — retrying automatically";
+  if (e === 'calendar failed') return "Couldn't load Google Calendar — retrying automatically";
+  if (e === 'mail failed') return "Couldn't load Gmail — retrying automatically";
+  if (/^HTTP \d+/.test(e)) return 'Google is having trouble — retrying automatically';
+  return 'Google error — retrying automatically';
 }
 
 /* ------------------------------------------------------------------ */
@@ -227,7 +242,7 @@ function updateHostCopy() {
   const note = document.querySelector('.chat-note');
   if (note) {
     const profile = (CFG.chat && CFG.chat.profile) || 'default';
-    note.textContent = "Runs the real Hermes agent on " + name + " as profile '" + profile + "'.";
+    note.textContent = 'Hermes Agent profile: ' + profile;
   }
   if (refs.music) renderMusicState();
 }
@@ -357,14 +372,16 @@ function renderWeather() {
       if (clockEls.sunset) clockEls.sunset.textContent = '—';
     }
     body.appendChild(h('div', 'empty-note', 'Weather unavailable'));
-    const err = h('div', 'dim small', w.error || '');
-    body.appendChild(err);
+    const errText = w.error === 'timeout'
+      ? "Open-Meteo didn't answer in time — retrying."
+      : "Can't reach open-meteo.com — check the internet connection.";
+    body.appendChild(h('div', 'dim small', errText));
     renderMoon();
     return;
   }
   const now = w.now || {};
   const info = wmoInfo(now.code);
-  if (label) label.textContent = 'Weather · ' + (w.city || 'Denver');
+  if (label) { label.textContent = w.city ? ('Weather · ' + w.city) : 'Weather'; label.title = label.textContent; }
   const upd = $('#wx-updated');
   if (upd) upd.textContent = w.updated ? 'Updated ' + relTime(w.updated) : '';
   if (clockEls) {
@@ -397,7 +414,7 @@ function renderWeather() {
   addStat('Feels like', typeof now.feels === 'number' ? Math.round(now.feels) + '°' : '—');
   addStat('Wind', typeof now.wind === 'number' ? Math.round(now.wind) + ' mph' : '—');
   addStat('Humidity', typeof now.humidity === 'number' ? Math.round(now.humidity) + '%' : '—');
-  addStat('Hi / Lo', (typeof today.max === 'number' ? Math.round(today.max) + '°' : '—') + ' / ' + (typeof today.min === 'number' ? Math.round(today.min) + '°' : '—'));
+  addStat('High / Low', (typeof today.max === 'number' ? Math.round(today.max) + '°' : '—') + ' / ' + (typeof today.min === 'number' ? Math.round(today.min) + '°' : '—'));
   body.appendChild(stats);
 
   if (days.length) {
@@ -460,7 +477,7 @@ function renderMoon() {
   const illum = Math.round(Number(m.illum) || 0);
   const age = Number(m.ageDays);
   const dayNo = Number.isFinite(age) ? Math.floor(age) + 1 : 1;
-  info.appendChild(h('div', 'wx-moon-lit', illum + '% lit · Day ' + dayNo + ' of 29.5'));
+  info.appendChild(h('div', 'wx-moon-lit', illum + '% lit · Day ' + dayNo + ' of 30'));
   head.appendChild(info);
   root.appendChild(head);
 
@@ -485,7 +502,7 @@ function renderMoon() {
       const cell = h('div', 'wx-moon-night');
       let wd = '';
       try {
-        wd = new Date(d.date + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'short' }).toUpperCase();
+        wd = new Date(d.date + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'short' });
       } catch (e) { wd = d.date || ''; }
       cell.appendChild(h('span', 'd', wd));
       const mi = document.createElement('img');
@@ -934,12 +951,13 @@ function renderHomeFleet() {
     return;
   }
   agents.forEach((a) => {
-    const status = a.status || 'offline';
+    const rawStatus = a.status || 'offline';
+    const status = rawStatus === 'online' ? 'idle' : rawStatus;
     const row = h('div', 'fleet-glance-row');
-    const dot = h('span', 'statusdot ' + status);
+    const dot = h('span', 'statusdot ' + rawStatus);
     row.appendChild(dot);
     row.appendChild(h('span', 'name', a.name || 'agent'));
-    row.appendChild(h('span', 'status ' + status, status));
+    row.appendChild(h('span', 'status ' + status, STATUS_LABEL[rawStatus] || status));
     row.appendChild(h('span', 'spacer'));
     row.appendChild(h('span', 'count', relTime(a.lastActive)));
     root.appendChild(row);
@@ -1176,7 +1194,7 @@ function renderMusicState() {
       r.empty.hidden = true;
       r.content.hidden = false;
       r.title.textContent = 'No media source connected';
-      r.artist.textContent = 'Music controls need the PhoneBox agent on this PC';
+      r.artist.textContent = 'Music controls need the PhoneBox agent on ' + hostName();
       r.album.textContent = '';
       clear(r.play);
       r.play.appendChild(icon('play'));
@@ -1547,21 +1565,28 @@ function renderFleet(force) {
       const head = h('div', 'agent-head');
       head.appendChild(h('span', 'statusdot ' + rawStatus));
       head.appendChild(h('span', 'agent-name', a.name || 'agent'));
-      head.appendChild(h('span', 'status-pill ' + status, rawStatus));
+      const pill = h('span', 'status-pill ' + status, STATUS_LABEL[rawStatus] || status);
+      pill.title = rawStatus;
+      head.appendChild(pill);
       card.appendChild(head);
-      card.appendChild(h('div', 'agent-model' + (a.model ? '' : ' dim'), a.model || 'no model'));
+      const modelText = a.model || 'No model';
+      const modelEl = h('div', 'agent-model' + (a.model ? '' : ' dim'), modelText);
+      modelEl.title = modelText;
+      card.appendChild(modelEl);
       const stats = h('div', 'agent-stats');
-      const add = (k, v, muted) => {
+      const add = (k, v, muted, tip) => {
         const cell = h('div');
         cell.appendChild(h('span', null, k));
-        cell.appendChild(h('b', muted ? 'na' : null, v));
+        const b = h('b', muted ? 'na' : null, v);
+        b.title = tip || String(v);
+        cell.appendChild(b);
         stats.appendChild(cell);
       };
       add('Tokens', compact(a.tokens));
       add('Cost', typeof a.cost === 'number' ? '$' + a.cost.toFixed(2) : '—');
       add('Sessions', typeof a.sessions === 'number' ? a.sessions.toLocaleString('en-US') : '—');
       const hasActive = typeof a.lastActive === 'number' && isFinite(a.lastActive);
-      add('Last active', hasActive ? relTime(a.lastActive) : 'never active', !hasActive);
+      add('Last seen', hasActive ? relTime(a.lastActive) : 'never', !hasActive, hasActive ? undefined : 'never active');
       card.appendChild(stats);
       agentGrid.appendChild(card);
     });
@@ -1592,9 +1617,10 @@ function renderFleet(force) {
       main.appendChild(h('div', 't2', sub.join(' · ')));
       row.appendChild(main);
       const right = h('div', 'right');
-      const chip = h('span', 'chip ' + (s.status === 'busy' ? 'busy' : 'idle'), s.status || 'idle');
+      const rawS = s.status || 'idle';
+      const chip = h('span', 'chip ' + (rawS === 'busy' ? 'busy' : 'idle'), STATUS_LABEL[rawS] || rawS);
       right.appendChild(chip);
-      right.appendChild(h('div', 'small dim', compact(s.totalTokens) + ' tok'));
+      right.appendChild(h('div', 'small dim', compact(s.totalTokens) + ' tokens'));
       row.appendChild(right);
       sessCard.appendChild(row);
     });
@@ -1615,7 +1641,9 @@ function renderFleet(force) {
   const selectedBoard = S.tasksBoard || boardResp || '';
   if (boardList.length || selectedBoard) {
     const tools = h('div', 'task-board-tools');
-    if (selectedBoard) tools.appendChild(h('span', 'task-board-name dim small', 'Board · ' + selectedBoard));
+    const boardMeta = boardList.find((b) => b.slug === selectedBoard);
+    const boardLabel = (boardMeta && boardMeta.name) ? boardMeta.name : selectedBoard;
+    if (selectedBoard && boardList.length <= 1) tools.appendChild(h('span', 'task-board-name dim small', 'Board · ' + boardLabel));
     if (boardList.length > 1) {
       const pick = h('span', 'task-board-pick');
       const sel = document.createElement('select');
@@ -1650,25 +1678,24 @@ function renderFleet(force) {
   const tasks = S.tasks && Array.isArray(S.tasks.tasks) ? S.tasks.tasks : [];
   const taskErr = S.tasks && typeof S.tasks.error === 'string' && S.tasks.error ? S.tasks.error : '';
   if (!tasks.length) {
-    taskCard.appendChild(h('div', 'dim small', taskErr ? 'Board unavailable' : 'Board is clear'));
+    taskCard.appendChild(h('div', 'dim small', taskErr ? 'Board unavailable — pick another board' : 'Board is clear'));
   } else {
-    const groups = { running: [], ready: [], todo: [], blocked: [] };
+    const groups = { running: [], ready: [], todo: [], blocked: [], review: [], scheduled: [], triage: [] };
     tasks.forEach((t) => {
       const st = t && t.status;
       if (groups[st]) groups[st].push(t);
       else groups.todo.push(t);
     });
-    const order = ['running', 'ready', 'todo', 'blocked'];
+    const order = ['running', 'ready', 'todo', 'blocked', 'review', 'scheduled', 'triage'];
     order.forEach((g) => {
       if (!groups[g].length) return;
-      taskCard.appendChild(h('div', 'task-group-title', g + ' · ' + groups[g].length));
+      taskCard.appendChild(h('div', 'task-group-title', TASK_STATUS[g] + ' · ' + groups[g].length));
       groups[g].forEach((t) => {
         const row = h('div', 'task-row');
         row.appendChild(h('div', 'task-title', t.title || '(untitled)'));
         const meta = h('div', 'task-meta');
         if (t.assignee) meta.appendChild(h('span', 'chip assignee', t.assignee));
-        meta.appendChild(h('span', 'chip ' + g, g));
-        meta.appendChild(h('span', null, '· ' + relTime(t.created_at)));
+        meta.appendChild(h('span', null, 'created ' + relTime(t.created_at)));
         row.appendChild(meta);
         taskCard.appendChild(row);
       });
@@ -1700,8 +1727,10 @@ function buildSystem() {
   clear(grid);
 
   const sysLegend = mkBarLegend();
-  sysLegend.classList.add('s12', 'sys-legend');
-  grid.appendChild(sysLegend);
+  const sysLegendRow = h('div', 's12 sys-legend-head');
+  sysLegendRow.appendChild(h('div', 'label', 'System'));
+  sysLegendRow.appendChild(sysLegend);
+  grid.appendChild(sysLegendRow);
 
   // CPU
   const cpuCard = h('article', 'card s4');
@@ -1792,7 +1821,7 @@ function buildSystem() {
 
   // History chart
   const histCard = h('article', 'card s12');
-  histCard.appendChild(h('div', 'label', 'History · last 60 s'));
+  histCard.appendChild(h('div', 'label', 'History · last minute'));
   const chartWrap = h('div', 'chart-wrap');
   const canvas = document.createElement('canvas');
   chartWrap.appendChild(canvas);
@@ -1853,7 +1882,7 @@ function renderSystem() {
   r.cpuFill.style.width = cpuPct === null ? '0%' : cpuPct + '%';
   r.cpuBar.className = 'bar ' + pctClass(cpuPct);
   r.cpuName.textContent = pc.cpuName || 'CPU';
-  r.cpuTemp.v.textContent = typeof pc.cpuTemp === 'number' ? Math.round(pc.cpuTemp) + ' °C' : '—';
+  r.cpuTemp.v.textContent = typeof pc.cpuTemp === 'number' ? Math.round(pc.cpuTemp) + '°C' : '—';
 
   // GPU
   const gpu = pc.gpu || (Array.isArray(pc.gpus) ? pc.gpus[0] : null);
@@ -1864,7 +1893,7 @@ function renderSystem() {
     r.gpuFill.style.width = utilPct === null ? '0%' : utilPct + '%';
     r.gpuBar.className = 'bar ' + pctClass(utilPct);
     r.gpuName.textContent = gpu.name || 'GPU';
-    r.gpuTemp.v.textContent = typeof gpu.temp === 'number' ? Math.round(gpu.temp) + ' °C' : '—';
+    r.gpuTemp.v.textContent = typeof gpu.temp === 'number' ? Math.round(gpu.temp) + '°C' : '—';
     r.gpuPower.v.textContent = (typeof gpu.power === 'number' ? Math.round(gpu.power) : '—') + ' / ' + (typeof gpu.powerLimit === 'number' ? Math.round(gpu.powerLimit) : '—') + ' W';
     r.gpuVram.v.textContent = (typeof gpu.vramUsed === 'number' ? gpu.vramUsed.toFixed(1) : '—') + ' / ' + (typeof gpu.vramTotal === 'number' ? gpu.vramTotal.toFixed(1) : '—') + ' GB';
     r.gpuFan.v.textContent = typeof gpu.fan === 'number' ? Math.round(gpu.fan) + '%' : '—';
@@ -1948,28 +1977,41 @@ function drawHistory() {
   const plotH = Math.max(10, h - padT - padB);
   const yFor = (v) => padT + (1 - v / 100) * plotH;
 
+  // resolve theme tokens to concrete colours (Canvas2D rejects var())
+  const rootCs = getComputedStyle(document.documentElement);
+  const tok = (name, fb) => {
+    const val = rootCs.getPropertyValue(name);
+    return (val && val.trim()) || fb;
+  };
+  const colMuted = tok('--muted', '#b7a498');
+  const colInk = tok('--ink', '#f7ece2');
+  const colTeal = tok('--teal', '#58d6c4');
+  const colCoral = tok('--coral', '#ff9b7e');
+  const colAmber = tok('--amber', '#ffb347');
+  const colEdgeRgb = tok('--edge-rgb', '255, 226, 200');
+
   // gridlines at 0 / 25 / 50 / 75 / 100 with y-axis labels
   [0, 25, 50, 75, 100].forEach((v) => {
     const y = Math.round(yFor(v)) + 0.5;
-    ctx.strokeStyle = v === 50 ? 'rgba(255,226,200,.22)' : 'rgba(255,226,200,.13)';
+    ctx.strokeStyle = 'rgba(' + colEdgeRgb + (v === 50 ? ',.22)' : ',.13)');
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(padL, y);
     ctx.lineTo(w - padR, y);
     ctx.stroke();
   });
-  ctx.fillStyle = 'var(--muted)';
+  ctx.fillStyle = colMuted;
   ctx.font = '600 12px ui-rounded, "Segoe UI", Roboto, system-ui, sans-serif';
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  ctx.fillText('100', 0, yFor(100));
-  ctx.fillText('50', 0, yFor(50));
+  ctx.fillText('100%', 0, yFor(100));
+  ctx.fillText('50%', 0, yFor(50));
   ctx.fillText('0%', 0, yFor(0));
 
   const data = S.history;
   if (data.length < 4) {
     const secs = Math.max(0, Math.floor((Date.now() - (S.historyStart || Date.now())) / 1000));
-    ctx.fillStyle = 'var(--ink)';
+    ctx.fillStyle = colInk;
     ctx.font = '600 13px ui-rounded, "Segoe UI", Roboto, system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText('collecting… ' + secs + 's', padL + plotW / 2, padT + plotH / 2);
@@ -1979,9 +2021,9 @@ function drawHistory() {
   const stepX = data.length > 1 ? plotW / (maxPoints - 1) : 0;
   const startX = padL + plotW - stepX * (data.length - 1);
   const series = [
-    { key: 'cpu', color: 'var(--teal)' },
-    { key: 'gpu', color: '#ff9b7e' },
-    { key: 'ram', color: 'var(--amber)' },
+    { key: 'cpu', color: colTeal },
+    { key: 'gpu', color: colCoral },
+    { key: 'ram', color: colAmber },
   ];
   series.forEach((s) => {
     ctx.strokeStyle = s.color;
@@ -2116,7 +2158,7 @@ function calGoogleChipState() {
     return { state: 'warn', text: 'Google Calendar · reconnect needed in Settings' };
   }
   if (err) {
-    const short = err.length <= 40 ? err : 'reconnect needed in Settings';
+    const short = (err === 'timeout' || err === 'network error') ? "can't reach Google" : 'error — see Settings';
     return { state: 'warn', text: 'Google Calendar · ' + short };
   }
   const connected = !!((calGs && calGs.connected) || (st && st.connected));
@@ -2124,7 +2166,7 @@ function calGoogleChipState() {
     const account = (calGs && typeof calGs.account === 'string' && calGs.account) || (st && typeof st.account === 'string' && st.account) || 'connected';
     let text = 'Google Calendar · ' + account;
     const evs = (S.calendar && Array.isArray(S.calendar.google)) ? S.calendar.google.length : 0;
-    if (evs > 0) text += ' · ' + evs + ' events';
+    if (evs > 0) text += ' · ' + evs + (evs === 1 ? ' event' : ' events');
     return { state: 'connected', text };
   }
   if (st && st.configured === false) {
@@ -2201,7 +2243,7 @@ function renderCalendar() {
   if (!upcoming.length) {
     const calGs = (S.calendar && typeof S.calendar === 'object' && S.calendar.googleStatus) || {};
     const connected = !!(calGs.connected || (S.googleStatus && S.googleStatus.connected));
-    upEl.appendChild(h('div', 'dim small', connected ? 'No upcoming events' : 'No events yet. Add some in events.json.'));
+    upEl.appendChild(h('div', 'dim small', connected ? 'No upcoming events' : 'No events yet — add some in events.json'));
   } else {
     upcoming.forEach((ev) => {
       const row = h('div', 'up-row');
@@ -2228,14 +2270,18 @@ function renderMail() {
     return;
   }
   const unread = typeof m.unread === 'number' && isFinite(m.unread) ? m.unread : 0;
-  if (pill) pill.textContent = String(unread);
+  const unreadTxt = unread > 9999 ? '9,999+' : unread.toLocaleString('en-US');
+  if (pill) {
+    pill.textContent = unreadTxt;
+    pill.title = unread.toLocaleString('en-US') + ' unread';
+  }
   const items = Array.isArray(m.items) ? m.items : [];
   if (!m.connected) {
     el.appendChild(h('div', 'dim small', 'Connect Google in Settings to see mail'));
     return;
   }
   if (m.error && !items.length) {
-    el.appendChild(h('div', 'dim small', String(m.error)));
+    el.appendChild(h('div', 'dim small', googleErrText(m.error)));
     return;
   }
   if (!items.length) {
@@ -2514,6 +2560,16 @@ function renderPinDots() {
   dots.forEach((d, i) => d.classList.toggle('filled', i < chatPinDigits.length));
 }
 
+function setChatBehindInert(on) {
+  const card = $('#chat-card');
+  if (!card) return;
+  Array.from(card.children).forEach((ch) => {
+    if (ch.id === 'pin-overlay') return;
+    if (on) ch.setAttribute('inert', '');
+    else ch.removeAttribute('inert');
+  });
+}
+
 function openPinOverlay() {
   if (chatDisabled()) return;
   const ov = $('#pin-overlay');
@@ -2524,12 +2580,14 @@ function openPinOverlay() {
   const err = $('#pin-error');
   if (err) err.textContent = '';
   ov.hidden = false;
+  setChatBehindInert(true);
 }
 
 function hidePinOverlay() {
   const ov = $('#pin-overlay');
   if (!ov) return;
   ov.hidden = true;
+  setChatBehindInert(false);
 }
 
 function shakePinSheet() {
@@ -2579,7 +2637,7 @@ async function submitPin() {
   chatPinSubmitting = false;
   chatPinDigits = '';
   renderPinDots();
-  if (err) err.textContent = 'Wrong PIN';
+  if (err) err.textContent = 'Wrong PIN — try again.';
   shakePinSheet();
 }
 
@@ -2609,8 +2667,8 @@ function chatErrorText(status, err) {
   if (status === 401 || err === 'pin') return 'PIN required.';
   if (status === 429 || err === 'locked') return 'Too many tries — wait a minute.';
   if (status === 409 || err === 'busy') return 'Still answering, one sec…';
-  if (status === 504 || err === 'timeout') return 'Timed out after 240 s — try again.';
-  if (err === 'too_long') return 'Message is too long.';
+  if (status === 504 || err === 'timeout') return 'Hermes took too long to answer — try again.';
+  if (err === 'too_long') return 'Message is too long (2,000 characters max).';
   if (err === 'empty') return 'Message is empty.';
   return "Hermes couldn't answer right now.";
 }
@@ -2649,7 +2707,7 @@ async function sendChat(textOverride) {
     clearTimeout(timer);
     stopThinking();
     const msg = (e && e.name === 'AbortError')
-      ? 'Timed out after 240 s — try again.'
+      ? 'Hermes took too long to answer — try again.'
       : "Couldn't reach the Inkwell server.";
     appendChatMessage('hermes', msg, Date.now(), true);
     setChatBusy(false);
@@ -2753,12 +2811,12 @@ function renderSessions(d) {
   if (!root) return;
   clear(root);
   if (!d || d.ok === false) {
-    root.appendChild(h('div', 'dim small', 'unavailable'));
+    root.appendChild(h('div', 'dim small', 'Sessions unavailable'));
     return;
   }
   const sessions = Array.isArray(d.sessions) ? d.sessions : [];
   if (!sessions.length) {
-    root.appendChild(h('div', 'dim small', 'No sessions yet.'));
+    root.appendChild(h('div', 'dim small', 'No sessions yet'));
     return;
   }
   const shown = sessions.slice(0, 5);
@@ -2770,7 +2828,7 @@ function renderSessions(d) {
     row.appendChild(title);
     const meta = h('div', 'sess-meta');
     const src = typeof s.source === 'string' && s.source ? s.source : 'local';
-    meta.appendChild(h('span', 'chip ' + src, src));
+    meta.appendChild(h('span', 'chip ' + src, src.charAt(0).toUpperCase() + src.slice(1)));
     const count = typeof s.message_count === 'number' ? s.message_count : 0;
     meta.appendChild(h('span', null, count + ' msgs'));
     meta.appendChild(h('span', null, relTime(s.last_activity_at)));
@@ -2778,7 +2836,7 @@ function renderSessions(d) {
     root.appendChild(row);
   });
   if (sessions.length > shown.length) {
-    root.appendChild(h('div', 'sess-more', 'showing ' + shown.length + ' of ' + sessions.length));
+    root.appendChild(h('div', 'sess-more', 'Showing ' + shown.length + ' of ' + sessions.length));
   }
 }
 
@@ -2796,12 +2854,12 @@ function renderCron(d) {
   if (!root) return;
   clear(root);
   if (!d || d.ok === false) {
-    root.appendChild(h('div', 'dim small', 'unavailable'));
+    root.appendChild(h('div', 'dim small', 'Cron jobs unavailable'));
     return;
   }
   const jobs = Array.isArray(d.jobs) ? d.jobs : [];
   if (!jobs.length) {
-    root.appendChild(h('div', 'dim small', 'No cron jobs.'));
+    root.appendChild(h('div', 'dim small', 'No cron jobs'));
     return;
   }
   jobs.forEach((j) => {
@@ -2812,8 +2870,9 @@ function renderCron(d) {
     main.appendChild(h('div', 'cron-name', j.name || '(unnamed)'));
     main.appendChild(h('div', 'cron-sched small dim', j.schedule || '—'));
     row.appendChild(main);
-    const st = j.last_status == null ? '' : String(j.last_status);
-    row.appendChild(h('span', 'cron-status ' + (st === 'ok' ? 'ok' : 'other'), st || '—'));
+    const st = j.last_status == null ? '' : String(j.last_status).toLowerCase();
+    const stLabel = st === 'ok' ? 'OK' : (['error', 'failed'].indexOf(st) !== -1 ? 'Failed' : '—');
+    row.appendChild(h('span', 'cron-status ' + (st === 'ok' ? 'ok' : 'other'), stLabel));
     root.appendChild(row);
   });
 }
@@ -3168,7 +3227,8 @@ function buildCharTiles() {
       cv.setAttribute('aria-hidden', 'true');
       tile.appendChild(cv);
       tile.appendChild(h('span', 'ct-name', c.name || c.id));
-      tile.appendChild(h('span', 'ct-tag', c.tagline || ''));
+      const tagline = c.tagline || '';
+      tile.appendChild(h('span', 'ct-tag', sel === '#pet-char-grid' ? tagline.replace(/^the\s+/i, '') : tagline));
       tile.addEventListener('click', () => { chooseCharacter(c.id); });
       grid.appendChild(tile);
     });
@@ -3472,7 +3532,7 @@ function renderGoogleStatus() {
   let text = '';
   let cls = '';
   if (st.error || st.needsReconnect) {
-    text = st.error || 'Reconnect Google';
+    text = st.error ? googleErrText(st.error) : 'Reconnect Google — the sign-in expired';
     cls = 'warn';
   } else if (!st.configured) {
     text = 'Not configured — add your Google OAuth client below';
@@ -3487,7 +3547,7 @@ function renderGoogleStatus() {
   const connectBtn = $('#g-connect');
   if (connectBtn) {
     connectBtn.disabled = !(st.configured || st.connected);
-    connectBtn.textContent = (st.connected || st.error || st.needsReconnect) ? 'Reconnect' : 'Connect Google';
+    connectBtn.textContent = (st.connected || st.error || st.needsReconnect) ? 'Reconnect Google' : 'Connect Google';
   }
   const discBtn = $('#g-disconnect');
   if (discBtn) discBtn.hidden = !st.connected;
@@ -4084,10 +4144,15 @@ function nextEventLine() {
   else when = fmtEventDate(ev.date);
   const diff = ev.startMs - now;
   let rel;
-  if (diff <= 0) rel = (ev.allDay && ev.date === dateKey(new Date())) ? 'today' : 'now';
+  if (diff <= 0) rel = (ev.allDay && ev.date === dateKey(new Date())) ? 'today' : 'starting now';
   else if (diff < 3600000) rel = 'in ' + Math.max(1, Math.round(diff / 60000)) + ' min';
-  else if (diff < 86400000) rel = 'in ' + Math.round(diff / 3600000) + ' hr';
-  else rel = 'in ' + Math.round(diff / 86400000) + ' d';
+  else if (diff < 86400000) {
+    const hh = Math.round(diff / 3600000);
+    rel = 'in ' + hh + (hh === 1 ? ' hour' : ' hours');
+  } else {
+    const dd = Math.round(diff / 86400000);
+    rel = 'in ' + dd + (dd === 1 ? ' day' : ' days');
+  }
   return 'Next up: ' + ev.title + (ev.time && when ? ', ' + when : '') + ' — ' + rel + '.';
 }
 
@@ -4102,9 +4167,10 @@ function petSummaryParts() {
   }
   const next = nextEventLine();
   const extra = [];
-  if (S.mail && typeof S.mail === 'object') {
+  if (S.mail && typeof S.mail === 'object' && S.mail.connected !== false) {
     const n = typeof S.mail.unread === 'number' && isFinite(S.mail.unread) ? S.mail.unread : 0;
-    extra.push(n.toLocaleString('en-US') + ' unread mail.');
+    const nTxt = n > 9999 ? '9,999+' : n.toLocaleString('en-US');
+    extra.push(nTxt + ' unread mail.');
   }
   if (Array.isArray(S.timers) && S.timers.length) {
     extra.push(S.timers.length + (S.timers.length === 1 ? ' timer' : ' timers') + ' running.');
@@ -4724,7 +4790,7 @@ function renderPetAccessories() {
   clear(box);
   const ups = (accessoryCatalog && Array.isArray(accessoryCatalog.unlocks)) ? accessoryCatalog.unlocks : [];
   if (!ups.length) {
-    box.appendChild(h('span', 'pa-empty', 'Accessories: none yet (10/25/50/100 pets).'));
+    box.appendChild(h('span', 'pa-empty', 'No accessories yet — unlock them at 10, 25, 50 and 100 pets.'));
     return;
   }
   const n = currentPetCount();
@@ -4732,7 +4798,7 @@ function renderPetAccessories() {
   box.appendChild(h('span', 'pm-k', 'Accessories'));
   ups.forEach((u) => {
     const hit = unlocked.indexOf(u.id) !== -1 || n >= Number(u.at);
-    const chip = h('span', 'pacc-chip' + (hit ? ' hit' : ''), (u.name || u.id) + (hit ? ' ✓' : ' · ' + u.at));
+    const chip = h('span', 'pacc-chip' + (hit ? ' hit' : ''), (u.name || u.id) + (hit ? ' ✓' : ' · ' + u.at + ' pets'));
     chip.title = hit ? (u.name || u.id) + ' unlocked' : 'Unlocks at ' + u.at + ' pets';
     box.appendChild(chip);
   });
@@ -4788,9 +4854,9 @@ function renderPetTab() {
   const charline = $('#pet-tab-charline');
   if (charline) charline.textContent = (meta.name || cid) + (meta.tagline ? ' · ' + meta.tagline : '');
   const stageBtn = $('#pet-stage');
-  if (stageBtn) stageBtn.setAttribute('aria-label', 'Pet ' + (name || meta.name || 'companion'));
+  if (stageBtn) stageBtn.setAttribute('aria-label', 'Pet ' + (name || meta.name || 'pet'));
   const stageCv = document.getElementById('pet-stage-canvas');
-  if (stageCv) stageCv.setAttribute('aria-label', (name || meta.name || 'Companion') + ' preview');
+  if (stageCv) stageCv.setAttribute('aria-label', (name || meta.name || 'Pet') + ' preview');
 
   const mood = currentMascotMood();
   const moodEl = $('#pet-tab-mood');
@@ -4821,7 +4887,7 @@ function renderPetTab() {
   const heroSince = $('#pet-hero-since');
   if (heroSince) heroSince.textContent = days ? (days + (days === 1 ? ' day' : ' days') + ' together') : '—';
   const daysTogether = $('#pet-days-together');
-  if (daysTogether) daysTogether.textContent = hist.firstSeen ? ('since ' + fmtPetDate(hist.firstSeen)) : '—';
+  if (daysTogether) daysTogether.textContent = hist.firstSeen ? ('Since ' + fmtPetDate(hist.firstSeen)) : '—';
   const firstSeenEl = $('#pstat-first-seen');
   if (firstSeenEl) firstSeenEl.textContent = hist.firstSeen ? fmtPetDate(hist.firstSeen) : '—';
 
@@ -4922,7 +4988,7 @@ async function petTry(el) {
   try {
     if (mode === 'bark') {
       const line = checkBarks(true);
-      if (!line) petSay(barksEnabled() ? 'Nothing to bark about right now.' : 'Smart barks are off — turn them on in Customise.', 4500);
+      if (!line) petSay(barksEnabled() ? 'Nothing to bark about right now.' : 'Smart barks are off — turn them on in Settings → Behaviour.', 4500);
       return;
     }
     if (mode === 'ask') {
@@ -4985,22 +5051,23 @@ function petWeatherText() {
 
 function petMailText() {
   const m = S.mail && typeof S.mail === 'object' ? S.mail : null;
-  if (!m) return '0 unread.';
+  if (!m) return 'No mail data yet.';
+  if (m.connected === false) return 'Mail is not connected — connect Google in Settings.';
   const n = typeof m.unread === 'number' && isFinite(m.unread) ? m.unread : 0;
+  const nTxt = n > 9999 ? '9,999+' : n.toLocaleString('en-US');
   const items = Array.isArray(m.items) ? m.items : [];
   const it = items.length ? items[0] : null;
-  if (!it || typeof it !== 'object') return n.toLocaleString('en-US') + ' unread.';
+  if (!it || typeof it !== 'object') return nTxt + ' unread.';
   const sender = it.from || it.fromAddress || '(unknown)';
   const subject = it.subject || it.snippet || '(no subject)';
-  return n.toLocaleString('en-US') + ' unread. Newest: ' + sender + ' — ' + subject + '.';
+  return nTxt + ' unread. Newest: ' + sender + ' — ' + subject + '.';
 }
 
 function petTimeText() {
   const d = new Date();
-  const hh = String(d.getHours()).padStart(2, '0');
-  const mm = String(d.getMinutes()).padStart(2, '0');
   const day = d.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
-  return "It's " + hh + ':' + mm + ' on ' + day + '.';
+  const timeStr = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  return "It's " + timeStr + ' on ' + day + '.';
 }
 
 function cleanPetReply(text) {
@@ -5026,7 +5093,7 @@ async function askHermes(raw, form, input, sendBtn) {
   if (form) form.classList.add('asking');
   if (input) { input.disabled = true; input.value = ''; }
   if (sendBtn) sendBtn.disabled = true;
-  petSay('… thinking …', 40000);
+  petSay('Thinking…', 40000);
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 40000);
   let res = null;
@@ -5229,7 +5296,7 @@ async function askPet(text) {
 function renderTimers() {
   const el = $('#rail-timers');
   if (!el) return;
-  const list = Array.isArray(S.timers) ? S.timers.slice().sort((a, b) => a.dueAt - b.dueAt).slice(0, 4) : [];
+  const list = Array.isArray(S.timers) ? S.timers.slice().sort((a, b) => a.dueAt - b.dueAt) : [];
   const stats = focusStats();
   const showStats = stats.today > 0 || stats.streak > 0;
   clear(el);
@@ -5529,8 +5596,8 @@ function checkBarks(force) {
   } catch (e) { /* never throw */ }
 }
 
-/* ---- voice input (v1.8.0): mic on the Ask Inky bar ---- */
-const VOICE_PLACEHOLDER = 'Ask Inky…';
+/* ---- voice input (v1.8.0): mic on the ask bar ---- */
+const VOICE_PLACEHOLDER = 'Ask your pet…';
 const VOICE_LISTENING_PLACEHOLDER = 'Listening…';
 const VOICE_LABEL = 'Voice input';
 const VOICE_STOP_LABEL = 'Stop listening';
@@ -5746,13 +5813,14 @@ function voiceReset() {
     voiceRec = null;
     const form = $('#rail-ask');
     const mic = $('#rail-ask-mic');
+    const micLbl = $('#rail-ask-mic-label');
     const input = $('#rail-ask-input');
     if (form) form.classList.remove('listening');
     if (mic && typeof mic.setAttribute === 'function') {
-      mic.setAttribute('aria-pressed', 'false');
       mic.setAttribute('aria-label', VOICE_LABEL);
       mic.title = VOICE_LABEL;
     }
+    if (micLbl) micLbl.textContent = VOICE_LABEL;
     if (input && !voiceNoticeTimer) input.placeholder = VOICE_PLACEHOLDER;
     voiceSetDataset(undefined, false);
   } catch (e) { /* never throw */ }
@@ -5782,10 +5850,11 @@ function voiceStart() {
     if (form) form.classList.add('listening');
     if (mic && typeof mic.setAttribute === 'function') {
       mic.hidden = false;
-      mic.setAttribute('aria-pressed', 'true');
       mic.setAttribute('aria-label', VOICE_STOP_LABEL);
       mic.title = VOICE_STOP_LABEL;
     }
+    const micLbl = $('#rail-ask-mic-label');
+    if (micLbl) micLbl.textContent = VOICE_STOP_LABEL;
     if (input) input.placeholder = VOICE_LISTENING_PLACEHOLDER;
     voiceSetDataset(backend, true);
     voiceSessionTimer = setTimeout(() => {

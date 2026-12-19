@@ -124,7 +124,7 @@
                 <div class="chat-sub" id="chat-sub">profile default · session inkwell-tablet</div>
               </div>
               <div class="chat-head-right">
-                <button class="link-btn" id="chat-clear" type="button">clear</button>
+                <button class="link-btn" id="chat-clear" type="button">Clear</button>
                 <span class="chat-status" id="chat-status" data-state="ready">ready</span>
               </div>
             </div>
@@ -149,7 +149,7 @@
             </div>
             <div class="pin-overlay" id="pin-overlay" hidden>
               <div class="pin-sheet" id="pin-sheet">
-                <div class="pin-title">Enter PIN</div>
+                <div class="pin-title">Enter your chat PIN</div>
                 <div class="pin-dots" id="pin-dots" aria-label="PIN entry">
                   <span></span><span></span><span></span><span></span><span></span><span></span>
                 </div>
@@ -171,7 +171,7 @@
               </div>
             </div>
           </article>
-          <div class="chat-note" id="chat-note">Runs the real Hermes agent on this PC as profile 'default'.</div>
+          <div class="chat-note" id="chat-note">Hermes Agent profile: default</div>
         </div>
         <div class="hermes-side s5">
           <article class="card dash-card" id="dash-card" hidden>
@@ -237,11 +237,11 @@
       <div class="grid pet-grid">
         <article class="card s7 pet-hero-card">
           <div class="card-head">
-            <div class="label">Companion</div>
+            <div class="label">Pet</div>
             <div class="card-meta" id="pet-hero-since">—</div>
           </div>
           <div class="pet-hero">
-            <button type="button" class="pet-stage" id="pet-stage" aria-label="Pet the companion" title="Pet">
+            <button type="button" class="pet-stage" id="pet-stage" aria-label="Pet Inky" title="Pet">
               <canvas id="pet-stage-canvas" width="32" height="32" aria-hidden="true"></canvas>
             </button>
             <div class="pet-id">
@@ -252,7 +252,7 @@
               </div>
               <div class="pet-vitals">
                 <div class="pv-row"><span class="pv-k">⚡ Energy</span><div class="bar pv-bar"><i id="pet-vital-energy"></i></div><span class="pv-v num" id="pet-vital-energy-n">—</span></div>
-                <div class="pv-row"><span class="pv-k">♥ Happy</span><div class="bar pv-bar"><i id="pet-vital-happy"></i></div><span class="pv-v num" id="pet-vital-happy-n">—</span></div>
+                <div class="pv-row"><span class="pv-k">♥ Happiness</span><div class="bar pv-bar"><i id="pet-vital-happy"></i></div><span class="pv-v num" id="pet-vital-happy-n">—</span></div>
               </div>
               <div class="pet-milestones" id="pet-milestones" aria-label="Milestones"></div>
               <div class="pet-accessories" id="pet-accessories"></div>
@@ -287,11 +287,11 @@
         <article class="card s7 pet-can-card">
           <div class="card-head">
             <div class="label">What <span id="pet-can-name">Inky</span> can do</div>
-            <div class="card-meta">tap an example to try it</div>
+            <div class="card-meta">Tap an example to try it</div>
           </div>
           <div class="pet-can-grid">
             <section class="pet-can-sec pet-can-ask">
-              <div class="pcs-h">💬 Ask — type or talk</div>
+              <div class="pcs-h">💬 Ask</div>
               <div class="pcs-chips">
                 <button type="button" class="pet-try" data-try="fill" data-text="What's up?">What's up?</button>
                 <button type="button" class="pet-try" data-try="fill" data-text="How's the weather?">Weather</button>
@@ -301,7 +301,7 @@
               </div>
             </section>
             <section class="pet-can-sec pet-can-timers">
-              <div class="pcs-h">⏱ Timers &amp; reminders</div>
+              <div class="pcs-h">⏱ Timers</div>
               <div class="pcs-chips">
                 <button type="button" class="pet-try" data-try="fill" data-text="timer 10 min">timer 10 min</button>
                 <button type="button" class="pet-try" data-try="fill" data-text="remind me in 20 min to stretch">remind 20 min</button>
@@ -309,7 +309,7 @@
               </div>
             </section>
             <section class="pet-can-sec">
-              <div class="pcs-h">🎯 Focus sessions</div>
+              <div class="pcs-h">🎯 Focus</div>
               <div class="pcs-chips">
                 <button type="button" class="pet-try" data-try="ask" data-text="focus 25">Focus 25</button>
                 <button type="button" class="pet-try" data-try="ask" data-text="focus 45">Focus 45</button>
@@ -337,17 +337,17 @@
             <div class="label">Customise</div>
             <div class="card-meta">synced with Settings</div>
           </div>
-          <div class="char-grid pet-char-grid" id="pet-char-grid" role="group" aria-label="Companion"></div>
+          <div class="char-grid pet-char-grid" id="pet-char-grid" role="group" aria-label="Pet"></div>
           <div class="name-row">
             <label class="name-label" for="pet-custom-name-input">Pet name</label>
             <input id="pet-custom-name-input" class="location-input name-input pet-name-input" type="text" maxlength="20" autocomplete="off" spellcheck="false" placeholder="Inky" aria-label="Pet name">
           </div>
           <div class="behavior-row pet-toggle-row">
             <div>
-              <div class="behavior-label">Companion sounds</div>
+              <div class="behavior-label">Pet sounds</div>
               <div class="behavior-sub">Tiny chirps on boops, pets and little celebrations.</div>
             </div>
-            <label class="switch" aria-label="Companion sounds">
+            <label class="switch" aria-label="Pet sounds">
               <input type="checkbox" id="pet-sound-toggle" checked>
               <span class="switch-track" aria-hidden="true"></span>
             </label>
@@ -355,7 +355,7 @@
           <div class="behavior-row pet-toggle-row">
             <div>
               <div class="behavior-label">Smart barks</div>
-              <div class="behavior-sub">Occasional weather, system and fleet remarks from your companion.</div>
+              <div class="behavior-sub">Occasional weather, system and fleet remarks from your pet.</div>
             </div>
             <label class="switch" aria-label="Smart barks">
               <input type="checkbox" id="pet-barks-toggle" checked>
@@ -370,15 +370,15 @@
       <div class="habitat" id="habitat" aria-hidden="true">
         <div class="habitat-tint"></div>
         <div class="habitat-tools">
-          <button type="button" class="hab-tool" id="hab-ask" title="Ask Inky" aria-label="Ask Inky" aria-expanded="false"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5h16A1.5 1.5 0 0 1 21.5 7v8.5A1.5 1.5 0 0 1 20 17h-9.5L6 20.5V17H4a1.5 1.5 0 0 1-1.5-1.5V7A1.5 1.5 0 0 1 4 5.5z"/><path d="M8 9.5h8"/><path d="M8 12.5h5"/></svg></button>
+          <button type="button" class="hab-tool" id="hab-ask" title="Ask your pet" aria-label="Ask your pet" aria-expanded="false"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5h16A1.5 1.5 0 0 1 21.5 7v8.5A1.5 1.5 0 0 1 20 17h-9.5L6 20.5V17H4a1.5 1.5 0 0 1-1.5-1.5V7A1.5 1.5 0 0 1 4 5.5z"/><path d="M8 9.5h8"/><path d="M8 12.5h5"/></svg></button>
           <button type="button" class="hab-tool" id="hab-toy" title="Throw a toy" aria-label="Throw a toy"><img src="/assets/habitat/toy-ball.png" width="32" height="32" alt=""></button>
           <button type="button" class="hab-tool" id="hab-treat" title="Give a treat" aria-label="Give a treat"><img src="/assets/habitat/treat.png" width="32" height="32" alt=""></button>
         </div>
         <div class="habitat-weather" id="habitat-weather"></div>
       </div>
       <form class="rail-ask" id="rail-ask" hidden>
-        <input id="rail-ask-input" type="text" placeholder="Ask Inky…" autocomplete="off" maxlength="200" aria-label="Ask Inky">
-        <button type="button" id="rail-ask-mic" aria-label="Voice input" title="Voice input" aria-pressed="false" hidden><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3.5" width="6" height="10.5" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0"/><path d="M12 18v2.5"/></svg></button>
+        <input id="rail-ask-input" type="text" placeholder="Ask your pet…" autocomplete="off" maxlength="200" aria-label="Ask your pet">
+        <button type="button" id="rail-ask-mic" aria-label="Voice input" title="Voice input" hidden><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3.5" width="6" height="10.5" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0"/><path d="M12 18v2.5"/></svg><span class="sr-only" id="rail-ask-mic-label">Voice input</span></button>
         <button type="submit" id="rail-ask-send" aria-label="Send" title="Send">↵</button>
       </form>
       <div class="rail-timers" id="rail-timers" hidden></div>
@@ -463,7 +463,7 @@
             <span class="tp-card"><span class="tp-line"></span><span class="tp-line short"></span><span class="tp-bar"><i></i></span></span>
             <span class="tp-swatch"></span>
           </span>
-          <span class="tt-name">Limewire</span>
+          <span class="tt-name">LimeWire</span>
           <span class="tt-tag">Bold modern lime</span>
         </button>
         <button type="button" class="theme-tile" data-theme-choice="mainframe" aria-pressed="false">
@@ -480,7 +480,7 @@
             <span class="tp-swatch"></span>
           </span>
           <span class="tt-name">Moss</span>
-          <span class="tt-tag">Forest canopy · matte green</span>
+          <span class="tt-tag">Forest canopy</span>
         </button>
         <button type="button" class="theme-tile" data-theme-choice="ember" aria-pressed="true">
           <span class="tp" data-preview-theme="ember" aria-hidden="true">
@@ -496,7 +496,7 @@
             <span class="tp-swatch"></span>
           </span>
           <span class="tt-name">Sakura</span>
-          <span class="tt-tag">Hanami · dusk plum</span>
+          <span class="tt-tag">Hanami plum</span>
         </button>
         <button type="button" class="theme-tile" data-theme-choice="abyssal" aria-pressed="false">
           <span class="tp" data-preview-theme="abyssal" aria-hidden="true">
@@ -504,7 +504,7 @@
             <span class="tp-swatch"></span>
           </span>
           <span class="tt-name">Abyssal</span>
-          <span class="tt-tag">Deep sea · cyan glow</span>
+          <span class="tt-tag">Cyan glow</span>
         </button>
         <button type="button" class="theme-tile" data-theme-choice="drafting" aria-pressed="false">
           <span class="tp" data-preview-theme="drafting" aria-hidden="true">
@@ -512,7 +512,7 @@
             <span class="tp-swatch"></span>
           </span>
           <span class="tt-name">Drafting Paper</span>
-          <span class="tt-tag">Light · ivory &amp; navy</span>
+          <span class="tt-tag">Ivory &amp; navy</span>
         </button>
         <button type="button" class="theme-tile" data-theme-choice="sunset" aria-pressed="false">
           <span class="tp" data-preview-theme="sunset" aria-hidden="true">
@@ -520,11 +520,11 @@
             <span class="tp-swatch"></span>
           </span>
           <span class="tt-name">Sunset Drive</span>
-          <span class="tt-tag">Outrun · magenta→amber</span>
+          <span class="tt-tag">Outrun neon</span>
         </button>
       </div>
-      <div class="sheet-section">Companion</div>
-      <div class="char-grid" id="char-grid" role="group" aria-label="Companion">
+      <div class="sheet-section">Pet</div>
+      <div class="char-grid" id="char-grid" role="group" aria-label="Pet">
         <button type="button" class="char-tile" data-char-choice="inky" aria-pressed="true">
           <canvas class="char-prev" data-char-preview="inky" width="64" height="64" aria-hidden="true"></canvas>
           <span class="ct-name">Inky</span>
@@ -558,10 +558,10 @@
       <div class="sheet-section">Behaviour</div>
       <div class="behavior-row">
         <div>
-          <div class="behavior-label">Companion speech bubbles</div>
+          <div class="behavior-label">Pet speech bubbles</div>
           <div class="behavior-sub">Remarks on tap, pets and mood changes (double-tap also toggles this).</div>
         </div>
-        <label class="switch" aria-label="Companion speech bubbles">
+        <label class="switch" aria-label="Pet speech bubbles">
           <input type="checkbox" id="speech-toggle" checked>
           <span class="switch-track" aria-hidden="true"></span>
         </label>
@@ -569,7 +569,7 @@
       <div class="behavior-row">
         <div>
           <div class="behavior-label">Smart barks</div>
-          <div class="behavior-sub">Occasional weather, system and fleet remarks from your companion.</div>
+          <div class="behavior-sub">Occasional weather, system and fleet remarks from your pet.</div>
         </div>
         <label class="switch" aria-label="Smart barks">
           <input type="checkbox" id="set-barks" checked>
@@ -578,10 +578,10 @@
       </div>
       <div class="behavior-row">
         <div>
-          <div class="behavior-label">Companion sounds</div>
+          <div class="behavior-label">Pet sounds</div>
           <div class="behavior-sub">Tiny chirps on boops, pets and little celebrations.</div>
         </div>
-        <label class="switch" aria-label="Companion sounds">
+        <label class="switch" aria-label="Pet sounds">
           <input type="checkbox" id="sound-toggle" checked>
           <span class="switch-track" aria-hidden="true"></span>
         </label>
@@ -593,10 +593,10 @@
         <button type="button" class="pin-save" id="pin-save">Save</button>
       </div>
       <div class="location-msg" id="pin-msg" role="status" aria-live="polite"></div>
-      <div class="behavior-sub">Used by the chat keypad on the Hermes tab. The default PIN is printed at startup and stored in config.json.</div>
+      <div class="behavior-sub">Used by the chat keypad on the Hermes tab. Your PIN is printed in the Inkwell console the first time Inkwell starts and stored in config.json.</div>
       <div class="sheet-section">Location</div>
       <div class="location-row">
-        <input id="location-input" class="location-input" type="text" maxlength="120" placeholder="City or City, State" autocomplete="off" spellcheck="false" aria-label="Weather location">
+        <input id="location-input" class="location-input" type="text" maxlength="120" placeholder="City, State (e.g. Denver, CO)" autocomplete="off" spellcheck="false" aria-label="Weather location">
         <button type="button" class="location-save" id="location-save">Save</button>
       </div>
       <div class="location-msg" id="location-msg" role="status" aria-live="polite"></div>
@@ -616,8 +616,8 @@
       <div class="google-notify">
         <label class="g-check"><input type="checkbox" id="g-notify-events" checked> Announce upcoming events</label>
         <label class="g-check"><input type="checkbox" id="g-notify-mail" checked> Announce new email</label>
-        <label class="g-num"><span>Lead</span><input type="number" id="g-lead-min" min="0" max="120" step="1" value="15"> min</label>
-        <label class="g-num"><span>Quiet</span><input type="number" id="g-quiet-start" min="0" max="23" step="1" value="23">–<input type="number" id="g-quiet-end" min="0" max="23" step="1" value="7"> h</label>
+        <label class="g-num"><span>Lead time</span><input type="number" id="g-lead-min" min="0" max="120" step="1" value="15"> min</label>
+        <label class="g-num"><span>Quiet hours</span><input type="number" id="g-quiet-start" min="0" max="23" step="1" value="23">–<input type="number" id="g-quiet-end" min="0" max="23" step="1" value="7"> h</label>
       </div>
     </div>
   </div>

@@ -1,7 +1,7 @@
 {
   "name": "Inkwell",
   "short_name": "Inkwell",
-  "description": "Squid's tablet dashboard — clock, weather, music, Hermes fleet, system, calendar.",
+  "description": "Squid's tablet dashboard — clock, weather, music, Hermes fleet, system, calendar and a pet companion.",
   "display": "fullscreen",
   "orientation": "any",
   "background_color": "#15110f",

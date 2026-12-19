@@ -1,5 +1,81 @@
 # Changelog
 
+## v1.13.1 — 2026-12-19
+
+The **dashboard audit cleanup**: four read-only audits (web/DOM layout, visual QA, device/Android, copy)
+were turned into fixes across `public/`, `server.py`, `README.md` and the Android WebView shell. No new
+features and no removed features — every page, tab, theme and route is the same, just cleaner.
+
+### Layout, overlap & clipping fixes
+- **System → History chart** — canvas axis labels and series were painted with invalid `var(...)`
+  colours, so `100/50/0%` rendered pure black (invisible on dark themes, harsh on Drafting Paper) and
+  the CPU line was invisible while RAM inherited GPU coral. Colours are now resolved to real theme
+  values; all three series (teal / amber / coral) draw and match the legend in every theme (V-01, V-02).
+- **Rail header** — `ASSISTANT` no longer runs under the chat tool button: header and tools are separate
+  rows, with ellipsis fallback on the longest theme (V-03, W-03, D-05).
+- **Music player card** — reworked into a two-column layout: album art left, title / artist / transport /
+  progress / volume / spectrum stacked on the right; the dead right half is gone (V-04).
+- **Pet → "What Inky can do"** — section headings stay on one line and all five prompt chips stay on
+  one row, including in the monospace themes (V-05).
+- **Fleet agent cards** — `LAST ACTIVE` no longer wraps in Phosphor / LimeWire / Mainframe (uniform card
+  heights), long agent and model names ellipsize with a title tooltip, and the never-seen state reads
+  `never` with a "never active" tooltip (V-06, V-07, W-05).
+- **Pet → Customise** — companion taglines share a uniform one-line tag box (V-08).
+- **Calendar** — grid event chips clamp to two lines instead of collapsing to "Send st…" fragments, and
+  dense months keep their cell heights readable (V-09).
+- **Settings → Appearance** — the ten theme-tile tags wrap on a reserved two-line box so every tile ends
+  on the same baseline (V-10).
+- **System tab** — the threshold legend is anchored under a proper heading row instead of floating raw
+  above the metric cards (V-11).
+- **Rail** — the timers list scrolls and keeps all chips reachable (20-timer stress fixture); the stats
+  chip is pinned above the mascot on tall pages (Fleet / Hermes); the rail stays viewport-height so tall
+  pages don't stretch the habitat (W-02, W-04, D-04). `html, body` use `overflow-x: clip` instead of
+  `hidden`, so the rail's `position: sticky` actually sticks on long pages (D-10: top 59 px at Fleet
+  bottom, ASSISTANT/mood/stats/ask bar stay in view).
+- **Narrow / portrait** — the rail hides at ≤1023 px (was 899), weather stats go two-column under
+  1168 px, music transport buttons stay fully tappable at 899 px, and the fixed portrait mascot is
+  hidden at ≤1023 px where it sat on top of the full-width cards (fleet timestamps, pet tiles, cron
+  rows) (W-01, W-06, D-09). A `max-height: 600px` rule hides the mascot and drops the rail's
+  460 px min-height when the soft keyboard shrinks the viewport (~419 px), so it no longer floats over
+  the rail HUD and ask bar.
+- **Ask bar touch targets & a11y** — `#rail-ask-send` and `#rail-ask-mic` are 44×44 CSS px (were
+  40×40, D-12); the mic is a plain button with an accessible name (`aria-label` + `.sr-only` label
+  span, no `aria-pressed` ToggleButton mapping) so the WebView exposes it next to Send.
+- **Hermes PIN prompt** — now modal: the scrim fills the chat card, the overlay covers it exactly and
+  the chat children behind are `inert` (W-07, D-03).
+- **Chrome nits** — Cyberdeck's active tab label clears the pill clip edge (D-08), the Settings gear
+  keeps its top border (D-07), the weather card header stays one line (D-06).
+- **Screenshots** — all ten `docs/screenshots/<theme>-home.png` refreshed at 1200×750 (DPR 1) to match
+  the cleaned-up layout.
+
+### Copy & string fixes (C-01 … C-62, consistency D-1 … D-10)
+- Fleet task board reads the seven status groups (`In progress / Ready / To do / Blocked / In review /
+  Scheduled / Triage`) and drops the stray chip; `created …` / `of 30` wording; explicit
+  "Board unavailable — pick another board" and "Sessions / Cron jobs unavailable" states.
+- Errors and empty states are full sentences with consistent punctuation; Google disconnect text is
+  shared across Settings, mail and calendar (`googleErrText`), and server timeout/network errors map to
+  plain sentences.
+- Numbers and units: `1 event`, `9,999+` with tooltip, `in 24 days`, `42 sec ago`, `91 days ago`,
+  `100% / 50% / 0%`, `60°C`, `High / Low`, `· N pets`, `tokens`, `No model`, `Busy / Idle / Offline`
+  (raw slug in tooltip), `OK / Failed`, `Showing`, `Best circuitry.`, `LimeWire`, `60°C`, weekday casing.
+- Naming and consistency: all UI text says **Pet** (never "Companion"), `Ask your pet`, `Enter your
+  chat PIN` / `Wrong PIN — try again.`, `Tap an example…`, `Thinking…`, `Clear`, `Reconnect Google`,
+  `Settings → Behaviour`, `Lead time`, `Quiet hours`, `♥ Happiness`, `Pet Inky`, `Host`/`hostName()`,
+  `Hermes Agent profile: default`, README + Android README + manifest tagline fixes.
+
+### Android WebView fixes
+- **Keyboard no longer overlays the WebView** (D-01): an `OnApplyWindowInsetsListener` applies the IME
+  inset as bottom padding so the page reflows — Hermes chat input/Send/chips, the Pet name field and
+  the tab bar all stay above the keyboard, and focused fields are scrolled into view.
+- **Back button** (D-02): dismisses the IME first, ignores `location.hash` tab history and backgrounds
+  the app instead of walking back through tabs.
+- **External "← Inkwell" pill** (D-11): compact 48 dp touch target that no longer covers the page title.
+- Android copy fixes (C-04, C-17) and README corrections; `InkwellApp/1.13.1` user agent.
+- Known nit carried over: the mascot canvas still animates off-screen (D-13, info only, no errors).
+
+- Service worker cache bumped to `inkwell-shell-v28`.
+- Versions: 1.13.1 everywhere (`Inkwell-Setup-1.13.1.exe`, `inkwell-1.13.1.apk`, Android versionCode 18).
+
 ## v1.13.0 — 2026-12-19
 
 - **Moss** (`moss`, "Forest Canopy") — the **fifth green theme** and tenth overall: a misty forest at

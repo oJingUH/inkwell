@@ -29,7 +29,7 @@
     wow: ['A fleet agent is working!', 'Busy busy. On it.', "Fleet's moving!", "Something's cooking on the board."],
     sleep: ['Zzz…', 'Five more minutes…', 'Napping. Wake me if it breaks.'],
     boop: ['Squish!', 'Boop!', 'Hehe.', 'Oof — gentle!', '♥'],
-    pet: ['Tentacle scratches… nice.', 'Pet = squish. Good.', "Squid purr. Yes that's a thing.", 'More boops, please.'],
+    pet: ['Tentacle scratches… nice.', 'Pet = squish. Good.', "Squid purr. Yes, that's a thing.", 'More boops, please.'],
     greet: ['Morning, Squid.', 'Afternoon, Squid.', 'Evening, Squid.', 'Still up?'],
     done: ['All done, Squid!', "Reply's in!"],
     hooray: ['Best friends! ♥', 'Lots of boops — thank you!', 'Squid squad, forever.'],
@@ -212,7 +212,7 @@
 
     function refreshPetName() {
       petName = customName || (cfg && cfg.name) || charMeta(currentId).name;
-      try { canvas.setAttribute('aria-label', petName + ' the mascot'); } catch (e) { /* ignore */ }
+      try { canvas.setAttribute('aria-label', petName + ' the pet'); } catch (e) { /* ignore */ }
     }
 
     var wrap = document.createElement('div');
@@ -239,7 +239,7 @@
     canvas.style.width = spriteSize + 'px';
     canvas.style.height = spriteSize + 'px';
     canvas.style.imageRendering = 'pixelated';
-    canvas.setAttribute('aria-label', charMeta(currentId).name + ' the mascot');
+    canvas.setAttribute('aria-label', charMeta(currentId).name + ' the pet');
     canvas.setAttribute('role', 'img');
 
     var petEl = document.createElement('div');

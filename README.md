@@ -1,6 +1,6 @@
 # Inkwell
 
-**A calm, always-on personal dashboard for your tablet or desk — clock, weather, music, system stats, Hermes fleet + chat, and calendar in one dark, good-looking screen.**
+**A calm, always-on personal dashboard for your tablet or desk — clock, weather, music, system stats, Hermes fleet + chat, calendar and a pet companion in one dark, good-looking screen.**
 
 ![Inkwell home screen](docs/screenshots/ember-home.png)
 
@@ -22,12 +22,12 @@ phone, or desktop. It shows:
 - **Pet** — the companion's home base: a big animated preview of your chosen buddy, its name (rename right there), mood / energy / happiness, milestones and accessories, one-tap **Pet**, **Play**, **Treat**, **Nap**, **Wake** and **Focus** actions, a plain-language "What Inky can do" card with tappable examples (ask, timers, focus, briefing, barks), stats and history (timers, pets, plays, treats, focus today + streak, days together) and Customise (character picker, rename, sound + barks toggles — all synced with Settings).
 
 It comes with **ten themes** — five green skins (Phosphor, Cyberdeck, LimeWire, Mainframe, Moss),
-Ember, plus the four newer ones (Sakura, Abyssal, Drafting Paper — the light one, Sunset Drive) — and **five pixel companions** — Inky, Mochi,
+Ember, plus the four newer ones (Sakura, Abyssal, Drafting Paper — the light one — and Sunset Drive) — and **five pixel companions** — Inky, Mochi,
 Bloop, Watt and Pip — one of whom lives on every page (pick your favourite in Settings).
 
 Your companion is also a tiny **pet assistant**: ask it about the weather, time, next event, mail or a
 plain summary, set **timers and reminders** (they show as live chips in the rail and chime when they
-fire), or ask Hermes anything. Tap the **mic** on the Ask Inky bar to talk instead of typing — it works
+fire), or ask Hermes anything. Tap the **mic** in the Ask bar to talk instead of typing — it works
 in Chrome/Edge on this PC (Web Speech API) and in the Android app (native speech bridge, asks for the
 microphone permission the first time); on a plain `http://<ip>` page until the APK is upgraded the mic
 just stays hidden and typing works as before. **Smart barks** let it occasionally remark on rain
@@ -44,7 +44,7 @@ recovers while napping (sleep, focus sessions or while the dashboard is closed),
 petting, play and treats and drifts down slowly when unused. Come back after two or more days and it
 greets you with a small welcome-back bubble. Pet it often: at 5 / 10 / 25 / 50 / 100 pets it throws a
 little hooray, and pet-milestone accessories (scarf, hat, party hat, crown) appear on the sprite when
-the accessory art is installed. Rename your companion in **Settings → Companion**, or head to the **Pet** tab to see everything it can do, check its stats and history, and use the action buttons (pet, play, treat, nap, wake, focus).
+the accessory art is installed. Rename your companion in **Settings → Pet**, or head to the **Pet** tab to see everything it can do, check its stats and history, and use the action buttons (pet, play, treat, nap, wake, focus).
 
 There is **no account, no cloud, no build step**. The server is plain Python standard library.
 
@@ -58,7 +58,7 @@ Everything you download is on the
 
 ### 1. On your PC (Windows 10/11)
 
-1. Download **`Inkwell-Setup-1.13.0.exe`** and run it.
+1. Download **`Inkwell-Setup-1.13.1.exe`** and run it.
    If Windows shows *"Windows protected your PC"*, click **More info → Run anyway** (the installer is not
    code-signed, so SmartScreen warns about every unknown app).
 2. Click through the installer. It installs only for your user (no admin prompt) and keeps
@@ -66,11 +66,10 @@ Everything you download is on the
 3. When it finishes, Inkwell starts and your browser opens the dashboard at **http://localhost:8787**.
    If the browser doesn't open, use **Start Menu → Inkwell**.
 4. If **Windows Firewall** asks, click **Allow** (private networks) so your tablet can reach the PC.
-5. A black Inkwell console window shows the two things you need next — the address for your tablet and
-   your chat PIN:
+5. A black Inkwell console window shows the address for your tablet — and, on first run, your chat PIN:
 
    ```
-   [inkwell] Inkwell v1.13.0 listening on 0.0.0.0:8787 (mode: standalone)
+   [inkwell] Inkwell v1.13.1 listening on 0.0.0.0:8787 (mode: standalone)
    [inkwell] Open on this PC: http://localhost:8787
    [inkwell] On your tablet/phone (same Wi-Fi): http://192.168.1.20:8787
    [inkwell] chat PIN: 123456 (also in config.json)
@@ -83,7 +82,7 @@ Everything you download is on the
 
 **Android app (recommended):**
 
-1. Download **`inkwell-1.13.0.apk`** from the same Releases page.
+1. Download **`inkwell-1.13.1.apk`** from the same Releases page.
 2. Open the downloaded file. Android will ask to allow installing from this source — allow it, then tap
    **Install**.
 3. Open **Inkwell**. On first launch it shows **Connect to Inkwell** — type the address from step 1.5
@@ -102,11 +101,11 @@ its browser. The Android app is just a fullscreen wrapper around that page.
 Tap the **gear** (top right) → **Settings**:
 
 - **Appearance** — pick one of ten themes (see [Themes](#themes) below).
-- **Companion** — choose your buddy: Inky, Mochi, Bloop, Watt or Pip (remembered per device).
-- **Behaviour** — turn companion speech bubbles and companion sounds on or off.
-- **Hermes chat PIN** — enter the current PIN and a new 6-digit PIN, then hit **Save**; change it without touching `config.json`.
-- **Location** — type your city (`Austin` or `Denver, CO`) and hit **Save**; weather updates right away.
-- **Google (Calendar + Gmail)** — optional read-only Google connection: paste your own OAuth client ID + secret, hit **Save**, then **Connect Google**; toggle event/mail announcements, lead minutes and quiet hours there too (see below).
+- **Pet** — choose your buddy: Inky, Mochi, Bloop, Watt or Pip (remembered per device).
+- **Behaviour** — turn pet speech bubbles, smart barks and pet sounds on or off.
+- **Hermes chat PIN** — enter the current PIN and a new 6-digit PIN, then press **Save**; change it without touching `config.json`.
+- **Location** — type your city (`Austin` or `Denver, CO`) and press **Save**; weather updates right away.
+- **Google (Calendar + Gmail)** — optional read-only Google connection: paste your own OAuth client ID + secret, press **Save**, then **Connect Google**; toggle event/mail announcements, lead minutes and quiet hours there too (see below).
 
 ### Removing it
 
@@ -149,8 +148,8 @@ automatically if present on the same PC.
 > devices, sign in to the same tailnet, and use `http://<your-pc-tailscale-ip>:8787`.
 
 Without them, System still shows real local numbers (GPU details via `nvidia-smi` when present), Music
-shows quiet empty states, Fleet says "Hermes not detected", and the chat card explains that Hermes Agent
-isn't installed.
+shows quiet empty states, the Home fleet card says "Hermes not detected", and the chat card explains that
+Hermes Agent isn't installed.
 
 ## Google Calendar & Gmail (optional)
 
@@ -167,11 +166,12 @@ It is completely optional — nothing breaks if you skip it.
   ID and Client secret into **gear → Settings → Google (Calendar + Gmail)** and press **Save**.
 - **Connect** opens Google sign-in in the browser **on the PC running Inkwell** (the loopback callback
   lands on `http://127.0.0.1:8787/api/google/callback`). Finish the consent screen, return to the tablet
-  and the status line flips to *Connected as you@gmail.com*. **Reconnect** repeats the flow if a token is
-  revoked (`needsReconnect` shows an error line in Settings).
+  and the status line flips to *Connected as you@gmail.com*. **Reconnect Google** repeats the flow if a token is
+  revoked (the Settings status line says "Reconnect Google — the sign-in expired").
 - **Where tokens live.** Client ID/secret and the resulting refresh/access tokens are stored only in
   `config.json` on the PC (`google` section). They are never returned by `/api/*`, never logged and never
-  rendered in the page. Runtime dedupe state lives in the git-ignored `google-state.json`.
+  rendered in the page — except the last 14 characters of the Client ID, which Settings shows in the field
+  placeholder (`saved — …sercontent.com`) so you can tell which client is saved. Runtime dedupe state lives in the git-ignored `google-state.json`.
 - **Disconnect** clears the refresh/access tokens and the announcement baseline from `config.json` and
   `google-state.json` (your Client ID/secret are kept so you can reconnect without retyping them).
 - **What appears where.** A status chip at the top of the Calendar card shows whether Google Calendar is
@@ -193,10 +193,10 @@ It is completely optional — nothing breaks if you skip it.
 Seven tabs along the bottom: **Home · Music · Fleet · Hermes · System · Calendar · Pet**.
 Swipe left or right anywhere (except controls/sliders/chat input) to move between tabs.
 
-- **Gear button** (top right) opens **Settings**: Appearance, Companion, Behaviour, Hermes chat PIN, Location, Google (Calendar + Gmail) (see step 3 above).
+- **Gear button** (top right) opens **Settings**: Appearance, Pet, Behaviour, Hermes chat PIN, Location, Google (Calendar + Gmail) (see step 3 above).
 - **Companions** — your buddy hangs out in the assistant rail: tap for a boop, double-tap for speech
   bubbles, hold to pet, drag to move.
-- **Voice input** — the Ask Inky bar (speech-bubble button in the habitat corner) has a mic button
+- **Voice input** — the Ask bar (speech-bubble button in the habitat corner) has a mic button
   between the text box and send: tap once to listen, tap again to finish. The live transcript shows in
   the input placeholder and the final text is submitted exactly like typed text. Esc (or closing the
   bar) cancels a recording. The mic needs a secure context (`http://localhost:8787` or the Android app);
@@ -218,7 +218,7 @@ thresholds — the layout geometry is identical in every theme.
 |---|---|
 | **Phosphor** | CRT terminal — green-on-black with scanlines and block bars |
 | **Cyberdeck** | Angular HUD — chamfered corners, grid, slanted nav |
-| **Limewire** | Bold modern lime — rounded pills, heavy numerals, mono labels |
+| **LimeWire** | Bold modern lime — rounded pills, heavy numerals, mono labels |
 | **Mainframe** | BBS / ANSI — double rules, block shadows, `[F1]`-style tab labels |
 | **Moss** | Forest canopy · matte green — misty forest at dawn: deep matte greens, sage leaf accent, sunlit amber, soft leaf-dapple light |
 | **Ember** | Warm · default — dark brown/amber, the original Inkwell |
@@ -243,7 +243,7 @@ Companions keep their own colours in every theme (Inky is the green squid by def
 - **Watt** — the little robot. Beeps in binary, always on watch.
 - **Pip** — the owl. Wide-eyed night shift, hoots at the fleet.
 
-Pick one in **gear → Settings → Companion** (or the **Pet** tab's Customise card) — your choice is remembered per device. You can also give
+Pick one in **gear → Settings → Pet** (or the **Pet** tab's Customise card) — your choice is remembered per device. You can also give
 your companion a **name** there (saved in `inkwell.mascot.name`, default is the character's own name);
 greetings and bubbles use it. The **Pet** tab mirrors the picker, rename and the sound + barks toggles on one card, so both pages always stay in sync.
 
@@ -260,7 +260,7 @@ What they do:
 - **Drag** = move them anywhere; they remember where they were.
 - **Cursor lean** — with a mouse or pen they lean a few pixels toward the pointer.
 - **Mood extras** — music notes float up while a track plays, sparkles when the fleet is busy, zzz when
-  idle. Turn **Companion sounds** on or off in Settings → Behaviour.
+  idle. Turn **Pet sounds** on or off in Settings → Behaviour.
 
 ## Configuration
 
@@ -327,16 +327,16 @@ On first run Inkwell creates `config.json` from `config.default.json` (in the in
   app installed and signed in to the same tailnet; otherwise use an address the device can reach directly
   (e.g. `http://192.168.1.20:9119`). Inkwell itself does not need Tailscale — see *Tailscale is not
   required* above.
-- **Forgot the PIN — it's in `config.json` under `chat.pin`; if you know it you can change it in Settings →
-  Hermes chat PIN**.
+- **Forgot the PIN?** Open config.json on the PC and read chat.pin, then change it in Settings → Hermes
+  chat PIN.
 - **Themes won't change** — reload the page once (Ctrl+F5); the service worker caches the app shell.
 - **Weather unavailable** — Inkwell needs internet access to open-meteo.com.
 - **Google shows “Not connected” / won't connect** — check the Client ID + secret are from a **Desktop app**
   OAuth client with Calendar API and Gmail API enabled, and that the consent screen lists your Google
   account as a test user (while in testing mode). Connect opens the browser on the PC running Inkwell, so
-  run it there. If the status line says `invalid_grant — reconnect Google`, press **Reconnect**.
+  run it there. If the status line says "Reconnect Google — the sign-in expired", press **Reconnect Google**.
 - **No announcements** — check Settings → Google (Calendar + Gmail) toggles, the lead minutes and quiet
-  hours (default 23 → 7), and that **Companion speech bubbles** is on under Behaviour. Existing unread mail
+  hours (default 23 → 7), and that **Pet speech bubbles** is on under Behaviour. Existing unread mail
   present at connect time is intentionally not announced; only mail that arrives afterwards is.
 - **Windows warns about the installer or the APK** — they're unsigned / sideloaded, so Windows
   SmartScreen and Android's "unknown apps" prompt are expected. Choose *More info → Run anyway* on Windows
@@ -359,7 +359,7 @@ prefer an Edge/Chrome app window, or `--pidfile FILE` to record the server PID.
 - Run from source: `python server.py --port 8790` (everything is in `server.py` and `public/`).
 - Android app: see [`android/`](android/).
 - Windows installer: `python installer/build.py` (uses Inno Setup 6; bundles embeddable Python 3.12.7
-  and writes `dist/Inkwell-Setup-1.13.0.exe`).
+  and writes `dist/Inkwell-Setup-1.13.1.exe`).
 - The local collector and server are stdlib-only; no pip packages required at runtime.
 
 ## Credits / licence

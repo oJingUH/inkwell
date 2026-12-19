@@ -30,7 +30,7 @@ from email.utils import parsedate_to_datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-VERSION = "1.13.0"
+VERSION = "1.13.1"
 ROOT = Path(__file__).resolve().parent
 PUBLIC = (ROOT / "public").resolve()
 AGENT = (os.environ.get("INKWELL_AGENT_URL") or "http://127.0.0.1:8765").rstrip("/")
@@ -1173,13 +1173,14 @@ def handle_weather():
             WEATHER_CACHE.set(val)
             return val
         except Exception as e:
+            err_code = "timeout" if "timed out" in str(e).lower() else "network"
             stale = WEATHER_CACHE.value
             if stale is not None:
                 out = dict(stale)
                 out["stale"] = True
-                out["error"] = str(e)
+                out["error"] = err_code
                 return out
-            return {"ok": False, "error": str(e)}
+            return {"ok": False, "error": err_code}
 
 
 def geocode_place(name):
@@ -2008,7 +2009,7 @@ def _evaluate_announcements_locked():
                     mid = it["id"]
                     sender = str(it.get("from") or "").strip() or "someone"
                     subj = str(it.get("subject") or "").strip()
-                    text = f"New email from {sender}: {subj[:48]}" if subj else f"New email from {sender}"
+                    text = "New email from " + sender + (": " + (subj[:45].rstrip() + "…" if len(subj) > 48 else subj) if subj else "")
                     key = "mail:" + mid
                     if _announce_emit(new_items, emitted, key, "mail", text, now_ms_v + 30 * 60000):
                         mail_ann[mid] = now_ms_v
@@ -2230,7 +2231,7 @@ def handle_google_callback(query):
     if not pend or pend.get("expires", 0) < nowt:
         return _google_html_page(
             "Inkwell — Google link failed",
-            "Couldn't link Google (bad or expired state). Start again from Inkwell Settings.",
+            "The sign-in link expired. Go back to Inkwell → Settings and press Reconnect Google.",
             False,
         ), 400
     if not code:
@@ -2333,7 +2334,7 @@ def handle_google_callback(query):
         pass
     return _google_html_page(
         "Inkwell is connected to Google",
-        "Inkwell is connected to Google — you can close this tab and go back to your tablet.",
+        "You can close this tab and go back to your tablet.",
         True,
     ), 200
 
