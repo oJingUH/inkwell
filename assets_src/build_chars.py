@@ -27,7 +27,7 @@ import math
 import os
 import sys
 
-from PIL import Image
+from PIL import Image, ImageDraw
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -47,25 +47,30 @@ BASE_PAL = {
     "c": (88, 214, 196),   # accent
     "d": (143, 227, 255),  # sweat cyan / bubble
     "y": (255, 205, 110),  # sparkle amber / LED / beak
-    "z": (126, 148, 176),  # dim LED / standby
+    "z": (178, 196, 220),  # standby LED (kept readable on the dark screen)
+    "n": (120, 92, 100),   # body deep shade (4-tone ramp: h / b / s / n)
 }
 
 CHARS = {
     "mochi": {
         "name": "Mochi", "tagline": "the ginger cat",
-        "pal": {"b": (255, 209, 158), "s": (219, 155, 104), "h": (255, 236, 208), "c": (255, 155, 126)},
+        "pal": {"b": (255, 209, 158), "s": (219, 155, 104), "h": (255, 236, 208), "n": (176, 112, 72),
+                "c": (255, 155, 126)},
     },
     "bloop": {
         "name": "Bloop", "tagline": "the slime",
-        "pal": {"b": (138, 217, 255), "s": (82, 154, 214), "h": (208, 243, 255), "c": (180, 240, 255)},
+        "pal": {"b": (138, 217, 255), "s": (82, 154, 214), "h": (208, 243, 255), "n": (48, 104, 164),
+                "c": (180, 240, 255)},
     },
     "watt": {
         "name": "Watt", "tagline": "the little robot",
-        "pal": {"b": (164, 226, 209), "s": (94, 168, 154), "h": (224, 249, 241), "c": (255, 155, 126), "d": (214, 232, 240)},
+        "pal": {"b": (164, 226, 209), "s": (94, 168, 154), "h": (224, 249, 241), "n": (54, 116, 106),
+                "c": (255, 155, 126), "d": (214, 232, 240)},
     },
     "pip": {
         "name": "Pip", "tagline": "the owl",
-        "pal": {"b": (204, 178, 232), "s": (144, 112, 178), "h": (236, 220, 250), "c": (255, 155, 126), "d": (143, 227, 255)},
+        "pal": {"b": (204, 178, 232), "s": (144, 112, 178), "h": (236, 220, 250), "n": (96, 68, 134),
+                "c": (255, 155, 126), "d": (143, 227, 255)},
     },
 }
 
@@ -87,6 +92,9 @@ LINES = {
         "greet": ["Morning, Squid.", "Afternoon, Squid.", "Evening, Squid.", "Still up? I'll keep watch."],
         "done": ["All done — mrrp!", "Reply's in, Squid."],
         "hooray": ["Best friends! ♥", "That's a lot of pets!", "Purr patrol, off duty."],
+        "play": ["Pounce!", "Ball? Ball!", "Got it. Batted it.", "Oh no, it's rolling."],
+        "treat": ["Crunch crunch.", "Snack time. Obviously.", "A cookie. For me? Purr.", "Nom."],
+        "roam": ["Exploring the sill.", "Tail patrol.", "Just checking the room."],
     },
     "bloop": {
         "groove": ["Wub wub.", "Jelly jam!", "Bloop to the beat."],
@@ -98,6 +106,9 @@ LINES = {
         "greet": ["Bloop, Squid.", "Morning, Squid!", "Puddle's open.", "Still up? Bloop."],
         "done": ["Done! Bloop.", "All replied."],
         "hooray": ["Best puddles! ♥", "Jiggle of joy!", "Squish pals forever."],
+        "play": ["Boing!", "Catch it!", "Wobble chase!", "Bounce or bloop?"],
+        "treat": ["Slurp. Nom.", "Cookie! *jiggle*", "Sweet. Very sweet.", "Gulp."],
+        "roam": ["Sliding around.", "Ooze patrol.", "Wobbling over there."],
     },
     "watt": {
         "groove": ["Now playing: bangers.", "Beat detected. Bouncing.", "Volume: yes."],
@@ -109,6 +120,9 @@ LINES = {
         "greet": ["Hello, Squid.", "Good morning, Squid.", "Systems ready, Squid.", "Still up? Me too."],
         "done": ["Task complete.", "Reply transmitted."],
         "hooray": ["Friend status: maxed ♥", "Best circuity.", "Beep boop bestie."],
+        "play": ["Fetch query: accepted.", "Rolling ball detected.", "Catch routine complete.", "Ball. Must chase."],
+        "treat": ["Fuel module: cookie.", "Battery snack. Yum.", "Crunch.exe running.", "Nom verified."],
+        "roam": ["Routine walk.", "Checking the dock.", "Patrol loop: active."],
     },
     "pip": {
         "groove": ["Head bobbing enabled.", "Hoot to the beat.", "Wings agree."],
@@ -120,6 +134,9 @@ LINES = {
         "greet": ["Hoo there, Squid.", "Morning, Squid.", "Afternoon, Squid.", "Evening, Squid. Night shift here."],
         "done": ["Done — hoo!", "All answered."],
         "hooray": ["Hoo-ray! ♥", "Fluffiest friends.", "Best flock of two."],
+        "play": ["Hooo! A toy!", "Dive? Dive!", "Caught it. Hoo.", "Toss it again."],
+        "treat": ["Hoo — cookie!", "Nom nom. Talons full.", "A fine little snack.", "Munch munch."],
+        "roam": ["Hopping around.", "Night patrol.", "Stretching the wings."],
     },
 }
 
@@ -161,7 +178,7 @@ def mpair(g, x, y, col):
 
 
 def shade(g, hl_rows=3):
-    """Auto-shade 'b' pixels: bottom row + right edge -> s, top-left -> h."""
+    """Clean 4-tone ramp (h highlight / b base / s shade / n deep) from a top-left light."""
     rows = {}
     for (x, y), c in g.items():
         if c == "b":
@@ -174,11 +191,16 @@ def shade(g, hl_rows=3):
             continue
         xs = rows[y]
         x0, x1 = min(xs), max(xs)
-        if y >= bot - 1:
-            g[(x, y)] = "s"
+        span = max(1, x1 - x0)
+        if y >= bot:
+            g[(x, y)] = "n"
+        elif y >= bot - 1 and x >= x1 - max(2, span // 5):
+            g[(x, y)] = "n"
         elif y <= top + hl_rows and x <= x0 + 3:
             g[(x, y)] = "h"
         elif x >= x1 - 1 and y > top + 3:
+            g[(x, y)] = "n" if y >= bot - 3 else "s"
+        elif x >= x1 - max(2, span // 6) and y > top + hl_rows + 2:
             g[(x, y)] = "s"
 
 
@@ -220,7 +242,7 @@ def sweat_small(g, x, y):
 
 
 NOTE = ["..#.", "..#.", ".##.", "###."]
-NOTE_SMALL = [".#", ".#", "##"]
+NOTE_SMALL = [".#.", ".#.", ".#.", "##."]
 
 
 def note(g, x, y, col="y", small=False):
@@ -294,6 +316,15 @@ def mochi(g, P):
 
     # belly patch
     ell(g, 16.0, 23.0 + dy, 4.7 * sqx, 4.9 * sqy, "h")
+    # muzzle + chin line separate the head from the chest
+    ell(g, 16.0, 15.6 + dy, 4.6 * sqx, 2.6 * sqy, "h")
+    for x in range(12, 20):
+        if g.get((x, 18 + dy)) in ("h", "b"):
+            g[(x, 18 + dy)] = "s"
+    # soft fur scallops on the belly
+    for (fx, fy) in ((12, 24), (20, 24), (16, 26)):
+        if g.get((fx, fy + dy)) == "h":
+            g[(fx, fy + dy)] = "s"
     # front paws
     for side in (0, 1):
         px = 12 if side == 0 else 19
@@ -303,6 +334,9 @@ def mochi(g, P):
         for x in range(CELL):
             if g.get((x, y)) == "b":
                 g[(x, y)] = "s"
+    for px in (11, 20):
+        if g.get((px, 26 + dy)) in ("b", "h"):
+            g[(px, 26 + dy)] = "h"
 
     # ---- tail: clean two-pixel curl on the right, wagging with `tail`
     tail_rows = {25: (22, 23), 24: (23, 25), 23: (25, 27), 22: (26, 28), 21: (27, 28),
@@ -311,17 +345,17 @@ def mochi(g, P):
     for ty, (xa, xb) in tail_rows.items():
         w = wag if ty <= 22 else (1 if (ty == 23 and wag > 0) else 0)
         for tx in range(xa, xb + 1):
-            put(g, tx + w, ty + dy, "s" if tx == xb else "b")
+            put(g, tx + w, ty + dy, "s" if tx == xb else ("h" if ty <= 18 else "b"))
 
     outline(g)
 
-    # whiskers: thin dark dashes on top of the outline
+    # whiskers: two short strokes, cream tips over the dark bg and a warm root on the cheek
     for x in range(1, 5):
-        put(g, x, 11 + dy, "k")
-        put(g, mirror_x(x), 11 + dy, "k")
-    for x in range(2, 5):
-        put(g, x, 14 + dy, "k")
-        put(g, mirror_x(x), 14 + dy, "k")
+        col = "w" if x <= 2 else "s"
+        put(g, x, 12 + dy, col)
+        put(g, mirror_x(x), 12 + dy, col)
+        put(g, x, 14 + dy, col)
+        put(g, mirror_x(x), 14 + dy, col)
 
     # eyes
     ey = 9 + dy
@@ -367,7 +401,7 @@ def mochi(g, P):
     for kind in P.get("props", ()):
         if kind == "notes":
             note(g, 27, 3 + (P.get("i", 0) % 2), "y")
-            note(g, 1, 7, "d", small=True)
+            note(g, 2, 7, "d", small=True)
         elif kind == "spark":
             sparkle(g, 27, 3)
             sparkle(g, 3, 6)
@@ -439,12 +473,13 @@ def bloop(g, P):
 
     shade(g, hl_rows=3)
 
-    # highlight + bubbles
-    ell(g, 10.5, 15.5 + dy, 2.2 * sqx, 1.8, "h")
-    put(g, 20, 20 + dy, "w")
+    # one clean highlight blob + a couple of bubbles (no stray specks)
+    ell(g, 11.2, 15.4 + dy, 3.1 * sqx, 2.3, "h")
+    put(g, 9, 13 + dy, "w")
+    put(g, 10, 13 + dy, "w")
     put(g, 21, 21 + dy, "d")
     put(g, 22, 20 + dy, "d")
-    put(g, 8, 23 + dy, "w")
+    put(g, 9, 24 + dy, "h")
 
     outline(g)
 
@@ -473,6 +508,8 @@ def bloop(g, P):
             put(g, 17, 19 + dy, "e")
         elif mouth == "open":
             rect(g, 15, 19 + dy, 16, 20 + dy, "e")
+            put(g, 15, 20 + dy, "p")
+            put(g, 16, 20 + dy, "p")
         elif mouth == "small":
             put(g, 15, 20 + dy, "e")
             put(g, 16, 20 + dy, "e")
@@ -484,7 +521,7 @@ def bloop(g, P):
     for kind in P.get("props", ()):
         if kind == "notes":
             note(g, 27, 3 + (P.get("i", 0) % 2), "y")
-            note(g, 1, 6, "d", small=True)
+            note(g, 2, 6, "d", small=True)
         elif kind == "spark":
             sparkle(g, 27, 3)
             sparkle(g, 3, 5)
@@ -582,7 +619,21 @@ def watt(g, P):
 
     shade(g, hl_rows=2)
 
+    # bolts read as hardware: highlight top-left, shade the outer edge
+    put(g, 1, 8 + dy, "h")
+    put(g, 2, 8 + dy, "h")
+    put(g, 28, 8 + dy, "h")
+    put(g, 29, 8 + dy, "h")
+    for y in (10 + dy, 11 + dy):
+        put(g, 3, y, "s")
+        put(g, 30, y, "s")
+
     outline(g)
+
+    # antenna glow pixels beside the bulb
+    if bulb in ("on", "flash"):
+        put(g, 14, 1 + dy, "y")
+        put(g, 17, 1 + dy, "y")
 
     # screen (inset on the head)
     sx0, sy0, sx1, sy1 = 6, 6, 25, 14
@@ -596,7 +647,15 @@ def watt(g, P):
 
     # LED face on the screen
     led = "y" if eyes not in ("sleep", "dim") else "z"
-    if eyes in ("open", "happy", "big", "half", "droopy"):
+    if eyes == "happy":
+        # ^ ^ closed happy arcs (single clean glyph per eye, no blocks underneath)
+        for side in (0, 1):
+            x0 = 9 if side == 0 else 20
+            put(g, x0, 11 + dy, "y")
+            put(g, x0 + 1, 10 + dy, "y")
+            put(g, x0 + 2, 10 + dy, "y")
+            put(g, x0 + 3, 11 + dy, "y")
+    elif eyes in ("open", "big", "half", "droopy"):
         # LED eyes: 3 wide x 4 tall blocks
         e_top = 8 + dy
         e_h = 4
@@ -611,23 +670,15 @@ def watt(g, P):
             e_h = 4
         for side in (0, 1):
             x0 = 9 if side == 0 else 20
-            rect(g, x0, e_top, x0 + 2, e_top + e_h - 1, led if eyes != "happy" else "y")
+            rect(g, x0, e_top, x0 + 2, e_top + e_h - 1, led)
             if eyes == "open":
                 put(g, x0, e_top, "w")
                 put(g, x0 + 1, e_top, "w")
-        if eyes == "happy":
-            for side in (0, 1):
-                cx = 10 if side == 0 else 21
-                put(g, cx - 1, 11 + dy, "y")
-                put(g, cx, 10 + dy, "y")
-                put(g, cx + 1, 10 + dy, "y")
-                put(g, cx + 2, 11 + dy, "y")
-    elif eyes == "big":
-        for side in (0, 1):
-            x0 = 9 if side == 0 else 20
-            rect(g, x0 - 1, 7 + dy, x0 + 3, 11 + dy, "y")
-            put(g, x0 - 1, 7 + dy, "w")
-            put(g, x0, 7 + dy, "w")
+            elif eyes == "big":
+                put(g, x0, e_top, "w")
+                put(g, x0 + 1, e_top, "w")
+                put(g, x0 + 2, e_top, "w")
+                put(g, x0, e_top - 1, "w")
     elif eyes == "sleep":
         for side in (0, 1):
             x0 = 9 if side == 0 else 20
@@ -651,8 +702,10 @@ def watt(g, P):
     else:
         rect(g, 14, 13 + dy, 17, 13 + dy, "z")
 
-    # chest light
+    # chest light on a small bezel so it reads as a module
+    rect(g, 14, 21 + dy, 17, 22 + dy, "s")
     rect(g, 15, 21 + dy, 16, 22 + dy, "y" if eyes != "sleep" else "z")
+    put(g, 15, 21 + dy, "w" if eyes != "sleep" else "z")
     if bulb == "flash":
         put(g, 15, 20 + dy, "w")
         put(g, 16, 20 + dy, "w")
@@ -660,7 +713,7 @@ def watt(g, P):
     for kind in P.get("props", ()):
         if kind == "notes":
             note(g, 27, 2 + (P.get("i", 0) % 2), "y")
-            note(g, 1, 5, "d", small=True)
+            note(g, 2, 5, "d", small=True)
         elif kind == "spark":
             sparkle(g, 27, 2)
             sparkle(g, 2, 4)
@@ -729,6 +782,11 @@ def pip(g, P):
 
     # belly patch
     ell(g, 16.0, 21.6 + dy, 6.6 * sqx, 6.8 * sqy, "h")
+    # feather scallops on the chest
+    for (fx, fy) in ((12, 23), (16, 25), (20, 23)):
+        for dx in (-1, 0):
+            if g.get((fx + dx, fy + dy)) == "h":
+                put(g, fx + dx, fy + dy, "s")
 
     # wings (darker s, drawn over the body edge)
     wy = 19.0 + dy + (1.5 if wings == 0 else (-1.0 if wings == 1 else -3.0))
@@ -740,10 +798,13 @@ def pip(g, P):
     for side in (0, 1):
         wcx = wx if side == 0 else 32.0 - wx
         ell(g, wcx - 0.4 if side == 0 else wcx + 0.4, wy - 1.0, 1.3, 2.0, "b")
+        ell(g, wcx, wy + 2.4, 1.9, 2.4, "n")
 
     # feet
     rect(g, 10, 28 + dy, 13, 29 + dy, "y")
     rect(g, 18, 28 + dy, 21, 29 + dy, "y")
+    rect(g, 10, 29 + dy, 13, 29 + dy, "s")
+    rect(g, 18, 29 + dy, 21, 29 + dy, "s")
 
     outline(g)
 
@@ -752,6 +813,8 @@ def pip(g, P):
     eyc = 12.8 + dy
     if eyes in ("open", "big", "half", "droopy", "dim"):
         rr = 3.5 if eyes == "big" else 3.2
+        ell(g, lcx, eyc, rr + 0.7, rr + 0.7, "s")
+        ell(g, rcx, eyc, rr + 0.7, rr + 0.7, "s")
         ell(g, lcx, eyc, rr, rr, "w")
         ell(g, rcx, eyc, rr, rr, "w")
         pr = 1.9 if eyes == "big" else 1.7
@@ -799,6 +862,7 @@ def pip(g, P):
     # beak (amber diamond)
     for (bx, by) in [(15, 16), (16, 16), (14, 17), (15, 17), (16, 17), (17, 17), (15, 18), (16, 18)]:
         put(g, bx, by + dy, "y")
+    put(g, 15, 18 + dy, "w")
     if eyes in ("open", "big"):
         put(g, 15, 15 + dy, "k")
         put(g, 16, 15 + dy, "k")
@@ -811,7 +875,7 @@ def pip(g, P):
     for kind in P.get("props", ()):
         if kind == "notes":
             note(g, 27, 2 + (P.get("i", 0) % 2), "y")
-            note(g, 1, 5, "d", small=True)
+            note(g, 2, 5, "d", small=True)
         elif kind == "spark":
             sparkle(g, 28, 2)
             sparkle(g, 2, 4)
@@ -930,6 +994,9 @@ def build_inky_manifest():
             "greet": ["Morning, Squid.", "Afternoon, Squid.", "Evening, Squid.", "Still up?"],
             "done": ["All done, Squid!", "Reply's in!"],
             "hooray": ["Best friends! ♥", "Lots of boops — thank you!", "Squid squad, forever."],
+            "play": ["Ball! Mine now.", "Ink splash incoming.", "Throw it again!", "Got it. Booped it."],
+            "treat": ["Nom nom nom.", "A cookie? For me?", "Squid snack. Delicious.", "Crunch crunch."],
+            "roam": ["Wanderin'…", "Stretching the tentacles.", "Just patrolling the tank."],
         },
     }
     with open(os.path.join(outdir, "inky.json"), "w", encoding="utf-8") as f:
@@ -938,20 +1005,26 @@ def build_inky_manifest():
 
 
 def contact_sheet(sheets):
-    """Review sheet: for each character show 6 key poses, 6x scale."""
+    """Review sheet: all 5 companions x 6 key poses at 6x nearest, labelled."""
     poses = [0, 6, 12, 16, 10, 20]  # idle0, groove0, wow0, sleep0, hot0, boop0
-    scale, pad = 6, 10
+    names = ["IDLE", "GROOVE", "WOW", "SLEEP", "HOT", "BOOP"]
+    scale, pad, label_w = 6, 6, 82
     cw = CELL * scale
     cols = len(poses)
     rowsn = len(sheets)
-    W = cols * (cw + pad) + pad
-    H = rowsn * (cw + pad) + pad
+    W = label_w + cols * (cw + pad) + pad
+    H = 20 + rowsn * (cw + pad) + pad
     bg = Image.new("RGB", (W, H), (21, 17, 15))
+    d = ImageDraw.Draw(bg)
+    for c, nm in enumerate(names):
+        d.text((label_w + c * (cw + pad) + 4, 5), nm, fill=(214, 200, 184))
     for r, (cid, (sheet, pal)) in enumerate(sheets.items()):
+        y0 = 20 + r * (cw + pad)
+        d.text((6, y0 + cw // 2 - 4), cid.upper(), fill=(255, 205, 110))
         for c, idx in enumerate(poses):
             box = ((idx % COLS) * CELL, (idx // COLS) * CELL, (idx % COLS) * CELL + CELL, (idx // COLS) * CELL + CELL)
             piece = sheet.crop(box).resize((cw, cw), Image.NEAREST)
-            bg.paste(piece, (pad + c * (cw + pad), pad + r * (cw + pad)), piece)
+            bg.paste(piece, (label_w + c * (cw + pad), y0), piece)
     out = os.path.join(HERE, "chars_preview.png")
     bg.save(out)
     print("preview", out, bg.size)
@@ -960,7 +1033,7 @@ def contact_sheet(sheets):
 
 if __name__ == "__main__":
     build_inky_manifest()
-    sheets = {}
+    sheets = {"inky": (bi.build_sheet(), bi.PAL)}
     for cid in ARTISTS:
         sheets[cid] = build_char(cid)
     if "--preview" in sys.argv or True:

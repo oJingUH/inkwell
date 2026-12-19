@@ -1,5 +1,55 @@
 # Changelog
 
+## v1.12.0 — 2026-12-19
+
+A full **UI refinement pass**, **five new themes** (ten in total, including the first light one) and
+the **refined companion art** — redrawn sheets, painted accessory sprites and polished habitats.
+
+- **UI refinement (chrome only, geometry untouched)** — one type scale (tracked uppercase
+  micro-labels, 12px labels, 12px meta, tighter label line-height), a shared radius scale (cards keep
+  their `--radius`, inner surfaces take `--radius-inner`), a 1px top sheen on every card, a shorter
+  header bar with the host chip reading as a status chip, a 2px accent indicator over the active tab
+  plus hover/press states on the tab discs, one press scale for buttons, a global `:focus-visible`
+  ring that closes the gaps on tabs, transport buttons and chips, bar thresholds driven by shared
+  `--lvl-*` tokens (fill and legend can never desync), and real loading (pulsing dot) / empty (dashed
+  note) states instead of bare grey text. No grid column, gap, padding, rail width or tab-bar height
+  changed; `maxScroll` is 0 on Home / Music / System / Calendar / Pet at 1280×800 and 1316×823 in all
+  ten themes.
+- **Five new themes** — `sakura`, `abyssal`, `brass`, `drafting`, `sunset`, each with a full token
+  set, a structural skin and a Settings tile preview:
+  - **Sakura** — Hanami: dusk plum, blossom pink, warm cream, petal speckle, 24px cards with a pink
+    label rule.
+  - **Abyssal** — Deep Sea: midnight navy, bioluminescent cyan, coral, hairline borders, sonar rings.
+  - **Brass & Leather** — Victorian workshop: leather browns, brass gold, engraved double rules and
+    corner rivets, small-caps serif labels.
+  - **Drafting Paper** — the light theme: ivory graph paper, navy ink, blueprint-blue title-block
+    edges, mono labels; body ink 13.45:1 on cards, every text pair ≥ 4.94:1.
+  - **Sunset Drive** — Outrun: deep violet, magenta→amber gradient bars and card rules, neon-outline
+    chrome, a striped sun behind the companion.
+  Existing five themes keep their palettes (the refinement only inherits the new tokens). Settings →
+  Appearance now shows a 5×2 grid of ten live previews and the sheet scrolls; the pre-paint script in
+  `index.html` knows all ten slugs so a stored theme paints on the first frame with no flash.
+- **Repository of theme lists** — `THEMES` / `THEME_META` in `app.js`, the inline pre-paint array in
+  `index.html`, the `html[data-theme]` blocks + skins in `style.css`, the `.tp[data-preview-theme]`
+  preview tokens and the Settings tiles.
+- **Refined companion art** — all five character sheets redrawn with 4-tone ramps and cleaner faces
+  (same 24-frame 256×96 layout, same animation kinds and lines); the four accessory sprites (scarf,
+  hat, party hat, crown) are painted 32×32 PNGs with a rect per accessory in
+  `public/assets/accessories/accessories.json` that matches each sprite's bounding box — they render
+  on all five companions at the 10 / 25 / 50 / 100 pet milestones; all fifteen habitat scenes (5
+  companions × day / dusk / night) polished with depth layers, beams, caustics and contact shadows.
+- **Shell cache v24** — service worker cache bumped for the new `style.css` / `app.js` / `index.html`;
+  versions bumped to 1.12.0 (`Inkwell-Setup-1.12.0.exe`, `inkwell-1.12.0.apk`, Android version code 15).
+- **QA notes (v1.12.0 review pass)** — all ten themes checked at 1280×800 and 1316×823: zero console
+  errors, no horizontal overflow, smallest text pair per theme ≥ 4.76:1 (Drafting Paper body ink
+  13.45:1 on cards), Settings shows ten live tiles in a 5×2 scrolling sheet with Esc/✕ close and live
+  theme switching, pet sheets animate on all five companions, accessories render at the 10 / 25 / 50 /
+  100 milestones with rects matching the sprites, and the existing features (ask bar + mic, timers,
+  Fleet board picker, Pet tab, focus ring, invalid theme → ember) all still pass. Known non-blocking
+  nits carried over: the mono themes' weather label can wrap to two lines at 1280×800 (reduced vs
+  v1.11.0, not a regression), the rail label meets the habitat tools in mono themes, and the Sunset
+  Drive tile's tag wraps making row 2 of the Settings grid 15px taller.
+
 ## v1.11.0 — 2026-12-19
 
 A dedicated **Pet** tab that brings the companion, its features and its controls onto one page.

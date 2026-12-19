@@ -1,0 +1,174 @@
+/* ==================================================================
+   Inkwell v1.12.0 — UI refinement layer (SPEC-UIREF.md)
+   Paste-ready block for public/style.css. Append at the END of the
+   file (after the theme blocks) so it overrides defaults; theme skins
+   still win because their selectors are html[data-theme=…]-scoped.
+   Geometry: nothing here changes grid columns, gaps, card padding or
+   the <900px railless rules. Net effect on page height is <= 0 px.
+   ================================================================== */
+
+/* ---------- A. token additions (:root) ---------- */
+:root {
+  /* type scale hooks */
+  --fs-micro: 11.5px;
+  --fs-label: 12px;
+  --fs-meta: 12px;
+  --fs-body: 15px;
+  --fs-h3: 16px;
+  --track-label: .14em;
+  --track-tight: -.015em;
+
+  /* radius scale: card = existing --radius, inner surfaces, chips */
+  --radius-inner: 14px;
+  --radius-chip: 10px;
+  --radius-pill: 999px;
+
+  /* edge rhythm + state */
+  --edge-soft: rgba(var(--edge-rgb), .06);
+  --sheen: rgba(255, 255, 255, .045);
+  --bar-shade: rgba(0, 0, 0, .22);
+  --focus-ring: 2px solid var(--accent);
+  --focus-offset: 2px;
+  --press-scale: .97;
+  --label-font: var(--font);
+  --bar-fill: var(--accent);
+
+  /* system-bar thresholds (single source for bars + legend) */
+  --lvl-ok: var(--teal);
+  --lvl-warn: var(--amber);
+  --lvl-high: var(--coral);
+}
+
+/* ---------- B. global focus ring (closes the gaps) ---------- */
+:where(a, button, input, select, textarea, [tabindex]):focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+.tab:focus-visible { outline-offset: -3px; border-radius: var(--radius-inner); }
+
+/* ---------- C. type scale + label / meta hierarchy ---------- */
+.label {
+  font-family: var(--label-font);
+  font-size: var(--fs-label);
+  line-height: 1.25;
+  font-weight: 700;
+  letter-spacing: var(--track-label);
+  color: var(--label-color);
+}
+.card-meta { font-size: var(--fs-meta); font-weight: 600; letter-spacing: .01em; color: var(--muted); }
+.glance-row .g-label { font-size: var(--fs-micro); font-weight: 700; letter-spacing: .1em; text-transform: uppercase; }
+.glance-row .g-val { font-weight: 700; }
+.bar-legend { font-size: var(--fs-micro); }
+.legend { font-size: var(--fs-micro); }
+.chip, .status-pill { font-size: var(--fs-micro); font-weight: 700; letter-spacing: .06em; line-height: 1.35; }
+.tab .tab-label { font-size: var(--fs-micro); font-weight: 600; letter-spacing: .05em; }
+.tab.active .tab-label { font-weight: 700; }
+.wordmark { font-size: 14px; font-weight: 800; letter-spacing: .22em; }
+
+/* ---------- D. card chrome: sheen + inner radius scale ---------- */
+.card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow: inset 0 1px 0 var(--sheen);
+}
+.np-art, .music-art, .cal-cell, .theme-tile, .char-tile, .pin-pad button, .task-board-select { border-radius: var(--radius-inner); }
+.bubble { border-radius: var(--radius-inner); }
+.shot, .mail-row, .sess-row, .cron-row, .task-row, .up-row, .behavior-row,
+.more-line, .sess-more { border-color: var(--edge); }
+.task-row, .more-line, .up-row, .mail-row, .sess-row, .sess-more,
+.cron-row, .behavior-row { border-top-color: var(--edge-soft); }
+
+/* ---------- E. header bar ---------- */
+.topbar-inner { padding: 8px 0; }
+.topbar { border-bottom-color: var(--edge-soft); }
+.hostchip {
+  height: 30px;
+  padding: 0 11px;
+  gap: 6px;
+  font-size: 12px;
+  letter-spacing: .08em;
+  background: var(--chip-bg);
+}
+.gearbtn { transition: background .15s ease, border-color .15s ease, transform .1s ease; }
+.gearbtn:hover { background: var(--hover-bg); border-color: var(--edge-strong); }
+.gearbtn:active { transform: scale(.94); }
+
+/* ---------- F. tab bar: indicator + hover + press ---------- */
+.tab { position: relative; }
+.tab .pill svg { width: 38px; height: 38px; padding: 8px; border-radius: var(--radius-pill); }
+.tab.active::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 28px;
+  height: 2px;
+  border-radius: 0 0 2px 2px;
+  background: var(--accent);
+}
+.tab:not(.active):hover .tab-label { color: var(--ink); }
+.tab:not(.active):hover .pill svg { background: var(--hover-bg); color: var(--ink); }
+.tab:active .pill svg { transform: scale(.94); }
+.tab .pill svg { transition: background .16s ease, color .16s ease, transform .1s ease; }
+
+/* ---------- G. buttons / chips / pills ---------- */
+.roundbtn, .iconbtn { transition: background .15s ease, border-color .15s ease, transform .1s ease; }
+.roundbtn:hover, .iconbtn:hover { background: var(--hover-bg); border-color: var(--edge-strong); }
+.chip-btn:hover { border-color: rgba(var(--accent-rgb), .45); }
+.chip-btn:active { transform: scale(var(--press-scale)); }
+.btn-amber:active, .rt-x:active, .pet-try:active { transform: scale(var(--press-scale)); }
+.chip, .status-pill { border-radius: var(--radius-pill); }
+.status-pill.busy, .chip.busy, .chip.running { color: var(--ink); }
+
+/* ---------- H. bars: track shade + semantic thresholds ---------- */
+.bar {
+  box-shadow: inset 0 1px 1px var(--bar-shade);
+  background: var(--bar-track);
+}
+.bar > i { background: var(--bar-fill); }
+.day-bar > i, .progress-fill { background: var(--bar-fill); }
+.bar.ok > i, .bar.teal > i { background: var(--lvl-ok); }
+.bar.warm > i { background: var(--lvl-warn); }
+.bar.hot > i, .bar.coral > i { background: var(--lvl-high); }
+.bar-legend i.ok, .legend .cpu { background: var(--lvl-ok); }
+.bar-legend i.warm, .legend .ram { background: var(--lvl-warn); }
+.bar-legend i.hot, .legend .gpu { background: var(--lvl-high); }
+
+/* ---------- I. loading + empty states ---------- */
+.loading {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--dim-text);
+}
+.loading::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: inkwell-pulse 1.2s ease-in-out infinite;
+}
+@keyframes inkwell-pulse {
+  0%, 100% { opacity: .25; transform: scale(.8); }
+  50% { opacity: .9; transform: scale(1); }
+}
+.empty-note {
+  display: block;
+  width: 100%;
+  font-size: 13px;
+  color: var(--dim-text);
+  border: 1px dashed var(--edge-strong);
+  border-radius: var(--radius-inner);
+  padding: 8px 10px;
+}
+/* a card that lays its body out as a grid must let the note span it */
+#home-fleet .empty-note, .fleet-glance-card .empty-note { grid-column: 1 / -1; }
+@media (prefers-reduced-motion: reduce) {
+  .loading::before { animation: none; opacity: .7; }
+}

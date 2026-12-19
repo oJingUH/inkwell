@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 import os
 import math
+import sys
 
 from PIL import Image
 
@@ -35,6 +36,8 @@ PAL = {
     "c": (88, 214, 196),     # headphones teal
     "d": (143, 227, 255),    # sweat cyan
     "y": (255, 205, 110),    # sparkle amber
+    "n": (40, 104, 54),      # body deep shade (4-tone ramp: h / b / s / n)
+    "C": (46, 158, 146),     # headphone deep shade
 }
 
 # Mantle silhouette: row -> half width (body spans cols 16-hw .. 15+hw, centre 15.5)
@@ -87,9 +90,13 @@ def mantle(g, dy, hw_delta=0, skip_top=0, extra_drop=0):
 
 
 def shade(g):
+    """Clean 4-tone ramp (h highlight / b base / s shade / n deep) from a top-left light."""
     rows = {}
     for (x, y), c in g.items():
-        rows.setdefault(y, []).append(x)
+        if c == "b":
+            rows.setdefault(y, []).append(x)
+    if not rows:
+        return
     top = min(rows)
     bot = max(rows)
     for (x, y), c in list(g.items()):
@@ -97,11 +104,15 @@ def shade(g):
             continue
         xs = rows[y]
         x0, x1 = min(xs), max(xs)
-        if y >= bot - 1:
-            g[(x, y)] = "s"
+        if y >= bot:
+            g[(x, y)] = "n"
+        elif y >= bot - 1 and x >= x1 - 2:
+            g[(x, y)] = "n"
         elif y <= top + 4 and x <= x0 + 4 and x < 16:
             g[(x, y)] = "h"
-        elif x >= x1 - 1 and y > top + 6:
+        elif x >= x1 - 1 and y > top + 5:
+            g[(x, y)] = "n" if y >= bot - 3 else "s"
+        elif x >= x1 - 3 and y > top + 9:
             g[(x, y)] = "s"
 
 
@@ -188,6 +199,13 @@ def headphones(g, dy):
         gx = x0 + 1 if side == 0 else x0 + 1
         put(g, gx, 10 + dy, "w")
         put(g, gx, 11 + dy, "w")
+        # cup shading: deeper teal on the bottom rows + outer edge
+        for y in (13 + dy, 14 + dy):
+            for x in range(x0, x0 + 4):
+                put(g, x, y, "C")
+        ox = x0 if side == 0 else x0 + 3
+        for y in range(11 + dy, 15 + dy):
+            put(g, ox, y, "C")
     for x in range(6, 26):
         t = (x - 6) / 19.0
         y = 6 + dy - math.sin(math.pi * t) * 5.0
@@ -375,6 +393,8 @@ if __name__ == "__main__":
     idle0 = cell_image(frame("idle", 0))
     idle0.save(os.path.join(HERE, "idle0.png"))
     sheet = build_sheet()
-    build_icons(idle0)
+    # public/icons/ is off-limits to the art pass unless explicitly asked for.
+    if "--icons" in sys.argv:
+        build_icons(idle0)
     build_preview(sheet)
     write_manifest()

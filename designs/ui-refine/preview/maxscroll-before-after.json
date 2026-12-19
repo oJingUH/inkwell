@@ -1,0 +1,44 @@
+{
+ "1280x800": {
+  "before": {
+   "home": 0,
+   "music": 0,
+   "fleet": 443,
+   "hermes": 394,
+   "system": 0,
+   "calendar": 0,
+   "pet": 0
+  },
+  "after": {
+   "home": 0,
+   "music": 0,
+   "fleet": 435,
+   "hermes": 380,
+   "system": 0,
+   "calendar": 0,
+   "pet": 0
+  },
+  "overflowX": 0
+ },
+ "1316x823": {
+  "before": {
+   "home": 0,
+   "music": 0,
+   "fleet": 412,
+   "hermes": 357,
+   "system": 0,
+   "calendar": 0,
+   "pet": 0
+  },
+  "after": {
+   "home": 0,
+   "music": 0,
+   "fleet": 412,
+   "hermes": 357,
+   "system": 0,
+   "calendar": 0,
+   "pet": 0
+  },
+  "overflowX": 0
+ }
+}

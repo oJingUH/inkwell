@@ -1,0 +1,320 @@
+<!doctype html>
+<html lang="en" data-theme="sakura">
+<head>
+<meta charset="utf-8">
+<title>Inkwell · Sakura (sakura) — 1200×750 home comp</title>
+<style>
+:root {
+  --bg: #1d1420;
+  --bg2: #251a28;
+  --card: #2a1f2e;
+  --card2: #33263a;
+  --edge-rgb: 255, 214, 228;
+  --edge: rgba(255, 214, 228, .12);
+  --edge-strong: rgba(255, 214, 228, .26);
+  --edge-soft: rgba(255, 214, 228, .07);
+  --ink: #f8ece6;
+  --bright: #fff7f2;
+  --muted: #ceb4bf;
+  --dim: #7a6070;
+  --dim-text: #c0a6b3;
+  --amber: #ffcf8a;
+  --amber-rgb: 255, 207, 138;
+  --teal: #9ed3bd;
+  --teal-rgb: 158, 211, 189;
+  --accent: #ff8fb3;
+  --accent-rgb: 255, 143, 179;
+  --accent-ink: #2c0f1a;
+  --accent-hover: #ffa8c4;
+  --coral: #ffb08a;
+  --coral-rgb: 255, 176, 138;
+  --danger: #ff8f8f;
+  --danger-rgb: 255, 143, 143;
+  --ok: #a3d69a;
+  --radius: 24px;
+  --radius-inner: 16px;
+  --label-color: #ff9dbb;
+  --label-font: var(--font);
+  --font: ui-rounded, "Segoe UI Variable Display", "Segoe UI", Roboto, system-ui, sans-serif;
+  --card-bg: linear-gradient(180deg, var(--card2), var(--card));
+  --topbar-bg: rgba(29, 20, 32, .84);
+  --nav-bg: rgba(33, 23, 36, .95);
+  --bg-rgb: 29, 20, 32;
+  --pin-bg: #2a1f2e;
+  --pin-scrim: rgba(18, 11, 22, .88);
+  --rail-bg: linear-gradient(180deg, rgba(255, 143, 179, .07), transparent 55%, rgba(255, 176, 138, .04));
+  --bar-track: rgba(255, 214, 228, .10);
+  --track: rgba(255, 214, 228, .26);
+  --chip-bg: rgba(255, 255, 255, .035);
+  --hover-bg: #3d2c44;
+  --art-bg: linear-gradient(135deg, #4a3149, #33243a);
+  --art-bg2: linear-gradient(135deg, #4a3149, #2a1f2e);
+  --scroll-thumb: #6d4c5e;
+  --scroll-thumb-hover: #a06d86;
+  --scroll-track: #221625;
+  --card-shadow: 0 1px 0 rgba(255, 255, 255, .04) inset, 0 12px 30px rgba(12, 6, 14, .28);
+  --sheen: rgba(255, 255, 255, .06);
+  --bar-shade: rgba(0, 0, 0, .22);
+  --bar-fill: linear-gradient(90deg, var(--accent), var(--coral));
+  --lvl-ok: var(--teal);
+  --lvl-warn: var(--amber);
+  --lvl-high: var(--coral);
+  --body-bg: radial-gradient(900px 620px at 0% 0%, rgba(255, 143, 179, .12), transparent 62%),
+    radial-gradient(700px 500px at 100% 0%, rgba(255, 176, 138, .07), transparent 60%),
+    var(--bg);
+  --rail-art: linear-gradient(180deg, #3a2440 0%, #2a1a30 58%, #44283a 100%);
+}
+
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{background:#0b0b0e;color:var(--ink);font-family:var(--font);font-size:15px;line-height:1.45;
+  -webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent}
+.stage{width:1200px;height:750px;margin:0 auto;overflow:hidden;position:relative;
+  background:var(--body-bg);color:var(--ink);display:flex;flex-direction:column;color-scheme:var(--scheme,dark)}
+/* ---- top bar ---- */
+.topbar{flex:none;height:48px;display:flex;align-items:center;justify-content:space-between;
+  padding:0 24px;background:var(--topbar-bg);border-bottom:1px solid var(--edge-soft);position:relative;z-index:3}
+.wordmark{font-family:var(--label-font,var(--font));font-size:14px;font-weight:800;letter-spacing:.22em;color:var(--bright)}
+.top-right{display:flex;align-items:center;gap:10px}
+.hostchip{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 11px;border-radius:999px;
+  border:1px solid var(--edge);background:var(--chip-bg);font-size:12px;font-weight:600;letter-spacing:.08em;color:var(--teal)}
+.hostchip i{width:6px;height:6px;border-radius:50%;background:var(--teal);display:block}
+.gearbtn{width:40px;height:40px;border-radius:50%;border:1px solid var(--edge);background:var(--card);
+  display:inline-flex;align-items:center;justify-content:center;color:var(--ink);font-size:16px;line-height:1}
+/* ---- main + rail ---- */
+.main{flex:1;min-height:0;display:flex;gap:14px;padding:14px 24px 12px;position:relative;z-index:2}
+.grid{flex:1;min-width:0;display:grid;grid-template-columns:repeat(12,1fr);grid-template-rows:200px 172px minmax(0,1fr);gap:14px}
+.card{position:relative;min-width:0;display:flex;flex-direction:column;overflow:hidden;
+  background:var(--card-bg);border:1px solid var(--edge);border-radius:var(--radius);padding:14px;box-shadow:var(--card-shadow)}
+.card::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;box-shadow:inset 0 1px 0 var(--sheen)}
+.s5{grid-column:span 5}.s7{grid-column:span 7}.s12{grid-column:span 12}
+.label{font-family:var(--label-font,var(--font));font-size:12px;font-weight:700;letter-spacing:.14em;
+  line-height:1.25;text-transform:uppercase;color:var(--label-color);margin-bottom:10px}
+.card-head{display:flex;align-items:baseline;justify-content:space-between;gap:6px;margin-bottom:10px}
+.wx-card{padding:10px 14px}
+.card-head .label{white-space:nowrap;letter-spacing:.1em}
+.card-head .label{margin-bottom:0}
+.card-meta{font-size:12.5px;font-weight:600;color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums}
+.num{font-variant-numeric:tabular-nums}
+/* ---- clock ---- */
+.clock-body{flex:1;min-height:0;display:flex;gap:18px;align-items:stretch}
+.clock-main{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center}
+.clock-time{font-size:70px;font-weight:800;letter-spacing:-.02em;line-height:.92;color:var(--bright);display:flex;align-items:baseline;gap:4px}
+.clock-sec{font-size:22px;font-weight:700;color:var(--accent);letter-spacing:0}
+.clock-date{font-size:14.5px;font-weight:700;color:var(--ink);margin-top:8px}
+.clock-greet{font-size:13px;color:var(--accent);font-weight:600;margin-top:2px}
+.clock-side{flex:none;width:132px;border-left:1px solid var(--edge-soft);padding-left:14px;display:flex;flex-direction:column;justify-content:center;gap:9px}
+.side-head{display:flex;align-items:baseline;justify-content:space-between;font-size:12px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.side-head b{font-size:15px;font-weight:800;color:var(--bright);letter-spacing:0}
+.bar{height:8px;border-radius:999px;background:var(--bar-track);overflow:hidden;box-shadow:inset 0 1px 1px var(--bar-shade,rgba(0,0,0,.22))}
+.bar>i{display:block;height:100%;border-radius:inherit;background:var(--bar-fill,var(--accent))}
+.sun-row{display:flex;align-items:center;justify-content:space-between;font-size:12.5px;padding-top:7px;border-top:1px solid var(--edge-soft)}
+.sun-row span:first-child{color:var(--muted)}
+.sun-row span:last-child{font-weight:700;color:var(--ink)}
+/* ---- weather ---- */
+.wx-hero{display:flex;align-items:center;gap:10px;margin-bottom:2px}
+.wx-temp{font-size:34px;font-weight:800;line-height:1;letter-spacing:-.02em;color:var(--bright)}
+.wx-temp span{font-size:15px;font-weight:700;color:var(--muted);margin-left:2px}
+.wx-desc{font-size:12.5px;color:var(--ink);font-weight:600;line-height:1.25}
+.wx-desc small{display:block;color:var(--muted);font-weight:500;font-size:11.5px}
+.wx-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:4px 0;border-top:1px solid var(--edge-soft);border-bottom:1px solid var(--edge-soft)}
+.wx-stat{min-width:0}
+.wx-stat b{display:block;font-size:11.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--label-color);line-height:1.2}
+.wx-stat span{display:block;font-size:13px;font-weight:700;color:var(--ink);margin-top:2px;white-space:nowrap}
+.wx-fc{flex:1;display:grid;grid-template-columns:repeat(5,1fr);gap:4px;padding-top:4px}
+.wx-day{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11.5px;color:var(--muted)}
+.wx-day b{font-size:11.5px;font-weight:700;letter-spacing:.06em;color:var(--muted)}
+.wx-day i{width:16px;height:16px;display:block}
+.wx-day span{font-weight:700;color:var(--ink);font-size:11.5px;white-space:nowrap}
+.wx-dots{display:flex;justify-content:center;gap:8px;padding-top:1px}
+.wx-dots i{width:6px;height:6px;border-radius:50%;background:var(--track);display:block}
+.wx-dots i.on{background:var(--accent)}
+/* ---- now playing ---- */
+.np-row{flex:1;min-height:0;display:flex;align-items:center;gap:14px}
+.np-art{flex:none;width:72px;height:72px;border-radius:var(--radius-inner);background:var(--art-bg);border:1px solid var(--edge);position:relative;overflow:hidden}
+.np-art::after{content:"";position:absolute;inset:26%;border-radius:50%;border:2px solid var(--edge-strong);opacity:.6}
+.np-text{flex:1;min-width:0}
+.np-title{font-size:15px;font-weight:800;color:var(--bright);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.np-artist{font-size:12.5px;color:var(--accent);font-weight:600;margin-top:2px}
+.np-prog{display:flex;align-items:center;gap:8px;margin-top:9px;font-size:11.5px;color:var(--muted)}
+.np-prog .bar{flex:1;height:5px}
+.np-ctrls{flex:none;display:flex;align-items:center;gap:9px}
+.rbtn{width:34px;height:34px;border-radius:50%;border:1px solid var(--edge);background:var(--card2);display:inline-flex;align-items:center;justify-content:center;color:var(--ink)}
+.rbtn.primary{width:46px;height:46px;border:0;background:var(--accent);color:var(--accent-ink);box-shadow:0 4px 14px rgba(var(--accent-rgb),.28)}
+.rbtn svg{width:15px;height:15px}.rbtn.primary svg{width:18px;height:18px}
+/* ---- system glance ---- */
+.legend{display:flex;gap:10px;align-items:center;font-size:11px;color:var(--muted);margin:0 0 6px;flex-wrap:wrap}
+.legend span{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+.legend i{width:6px;height:6px;border-radius:50%;display:block}
+.legend .ok{background:var(--lvl-ok,var(--teal))}.legend .warm{background:var(--lvl-warn,var(--amber))}.legend .hot{background:var(--lvl-high,var(--coral))}
+.glance{flex:1;display:flex;flex-direction:column;justify-content:center;gap:6px}
+.glance-row{display:grid;grid-template-columns:38px 1fr 42px;align-items:center;gap:10px}
+.glance-row .g-label{font-size:12px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.glance-row .g-val{text-align:right;font-weight:700;font-size:13px;color:var(--ink)}
+.bar.ok>i{background:var(--lvl-ok,var(--teal))}.bar.warm>i{background:var(--lvl-warn,var(--amber))}.bar.hot>i{background:var(--lvl-high,var(--coral))}
+/* ---- fleet ---- */
+.fleet-label{display:flex;align-items:baseline;gap:8px;margin-bottom:8px}
+.fleet-count{font-size:12px;font-weight:600;letter-spacing:.02em;text-transform:none;color:var(--muted)}
+.fleet-cols{flex:1;min-height:0;display:grid;grid-template-columns:1fr 1fr;gap:0 22px}
+.fleet-col{display:flex;flex-direction:column}
+.fleet-row{display:flex;align-items:center;gap:8px;padding:5px 0;border-top:1px solid var(--edge-soft);font-size:13px;min-width:0}
+.fleet-row:first-child{border-top:0}
+.fdot{width:7px;height:7px;border-radius:50%;flex:none;display:block}
+.fdot.busy{background:var(--amber)}.fdot.idle{background:var(--teal)}.fdot.off{background:var(--dim-text);opacity:.55}
+.fleet-row .name{font-weight:700;color:var(--ink)}
+.fleet-row .st{font-size:11.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.fleet-row .st.busy{color:var(--amber)}.fleet-row .st.idle{color:var(--teal)}
+.fleet-row .age{margin-left:auto;font-size:11.5px;color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums}
+/* ---- rail ---- */
+.rail{flex:none;width:206px;border-radius:var(--radius);border:1px solid var(--edge);overflow:hidden;position:relative;background:var(--rail-bg)}
+.rail-art{position:absolute;inset:0;background:var(--rail-art,var(--art-bg));overflow:hidden}
+.rail-art::before{content:"";position:absolute;inset:0;background:radial-gradient(circle at 50% 48%, rgba(255,255,255,.07), transparent 62%)}
+.rail-scrim{position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.42),rgba(0,0,0,.10) 46%,rgba(0,0,0,.52))}
+.rail-head{position:relative;z-index:2;display:flex;align-items:center;justify-content:space-between;padding:12px 12px 0}
+.rail-head .label{margin:0}
+.rail-mood{font-size:11px;color:var(--muted);font-weight:600}
+.rail-tools{position:relative;z-index:2;display:flex;gap:6px;padding:8px 12px 0}
+.hab-tool{width:30px;height:30px;border-radius:8px;background:rgba(0,0,0,.38);border:1px solid var(--edge);display:inline-flex;align-items:center;justify-content:center;color:var(--ink)}
+.hab-tool svg{width:15px;height:15px}
+.rail-stats{position:relative;z-index:2;display:inline-flex;gap:10px;margin:8px 12px 0;padding:2px 9px;border-radius:999px;
+  background:rgba(0,0,0,.38);border:1px solid var(--edge);font-size:11px;font-weight:600}
+.rs-energy{color:var(--amber)}.rs-happy{color:var(--coral)}
+.rail-sprite-wrap{position:absolute;left:0;right:0;bottom:66px;z-index:2;display:flex;justify-content:center}
+.rail-sprite{width:160px;height:160px;background:url("../../public/assets/inky-sheet.png") 0 0/1280px 480px no-repeat;image-rendering:pixelated;
+  filter:drop-shadow(0 6px 10px rgba(0,0,0,.45))}
+.rail-say{position:absolute;left:12px;right:12px;bottom:12px;z-index:3;padding:8px 10px;border-radius:12px;font-size:11.5px;line-height:1.35;
+  color:var(--ink);background:rgba(var(--bg-rgb),.72);border:1px solid var(--edge);backdrop-filter:blur(6px)}
+/* ---- tab bar ---- */
+.tabbar{flex:none;height:62px;display:flex;align-items:stretch;gap:4px;padding:0 24px;background:var(--nav-bg);
+  border-top:1px solid var(--edge);position:relative;z-index:3}
+.tab{flex:1;display:flex;align-items:center;justify-content:center;color:var(--muted);position:relative}
+.tab .pill{display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
+.tab .pill svg{width:34px;height:34px;padding:7px;border-radius:50%;box-sizing:border-box}
+.tab .tab-label{font-size:11.5px;line-height:14px;font-weight:600;letter-spacing:.05em;color:var(--muted);margin-bottom:2px}
+.tab.active .pill svg{background:var(--accent);color:var(--accent-ink)}
+.tab.active .tab-label{color:var(--accent);font-weight:700}
+.tab.active::before{content:"";position:absolute;top:-1px;left:50%;transform:translateX(-50%);width:28px;height:2px;border-radius:0 0 2px 2px;background:var(--accent)}
+
+
+/* Hanami: petal-speckle field + softer pill caps + pink label rule */
+.stage::after{content:"";position:absolute;inset:0;pointer-events:none;z-index:0;
+  background-image:
+    radial-gradient(3px 2px at 22% 26%, rgba(255, 143, 179, .22) 0 99%, transparent 100%),
+    radial-gradient(2.5px 1.6px at 74% 62%, rgba(255, 176, 138, .17) 0 99%, transparent 100%),
+    radial-gradient(2px 1.4px at 46% 86%, rgba(255, 214, 228, .14) 0 99%, transparent 100%);
+  background-size: 191px 173px, 263px 229px, 319px 293px}
+.card{border-radius:24px}
+.card::after{content:"";position:absolute;left:18px;top:0;width:26px;height:2px;border-radius:0 0 2px 2px;background:var(--accent);opacity:.7;pointer-events:none}
+.label{color:var(--label-color)}
+.rbtn.primary{box-shadow:0 4px 16px rgba(255, 143, 179, .32)}
+.tab.active .pill svg{background:var(--accent);box-shadow:0 0 0 3px rgba(255, 143, 179, .16)}
+.rail{border-radius:24px}
+.rail-say{background:rgba(29, 20, 32, .78);border-color:var(--edge)}
+
+</style>
+</head>
+<body>
+<div class="stage">
+
+<header class="topbar">
+  <div class="wordmark">INKWELL</div>
+  <div class="top-right">
+    <span class="hostchip"><i></i>PHYXEON</span>
+    <span class="gearbtn">&#9881;</span>
+  </div>
+</header>
+<div class="main">
+  <div class="grid">
+    <article class="card s7">
+      <div class="label">Time</div>
+      <div class="clock-body">
+        <div class="clock-main">
+          <div class="clock-time">15:35<span class="clock-sec">:18</span></div>
+          <div class="clock-date">Saturday, December 19</div>
+          <div class="clock-greet">Good afternoon, Squid</div>
+        </div>
+        <div class="clock-side">
+          <div class="side-head"><span>Day</span><b class="num">89%</b></div>
+          <div class="bar day"><i style="width:89%"></i></div>
+          <div class="sun-row"><span>Sunrise</span><span class="num">7:15 AM</span></div>
+          <div class="sun-row"><span>Sunset</span><span class="num">4:37 PM</span></div>
+        </div>
+      </div>
+    </article>
+
+    <article class="card s5 wx-card">
+      <div class="card-head"><div class="label">Weather · Denver, Colorado</div><div class="card-meta num">Updated 2 min ago</div></div>
+      <div class="wx-hero">
+        <div class="wx-temp">47<span>°F</span></div>
+        <i style="width:28px;height:28px;color:var(--muted)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M7 16h10a3.5 3.5 0 0 0 .4-7 5 5 0 0 0-9.6-1.3A4 4 0 0 0 7 16z"/></svg></i>
+        <div class="wx-desc">Overcast<small>Feels like 39°</small></div>
+      </div>
+      <div class="wx-stats">
+        <div class="wx-stat"><b>Wind</b><span>6 mph</span></div>
+        <div class="wx-stat"><b>Humidity</b><span>40%</span></div>
+        <div class="wx-stat"><b>Hi / Lo</b><span>55° / 23°</span></div>
+        <div class="wx-stat"><b>UV</b><span>1 · Low</span></div>
+      </div>
+      <div class="wx-fc"><div class="wx-day"><b>SAT</b><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M7 16h10a3.5 3.5 0 0 0 .4-7 5 5 0 0 0-9.6-1.3A4 4 0 0 0 7 16z"/></svg></i><span>55° / 23°</span></div><div class="wx-day"><b>SUN</b><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M18.4 5.6L17 7M7 17l-1.4 1.4"/></svg></i><span>61° / 38°</span></div><div class="wx-day"><b>MON</b><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2"/></svg></i><span>66° / 34°</span></div><div class="wx-day"><b>TUE</b><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M7 17h10a3.5 3.5 0 0 0 .4-7 5 5 0 0 0-9.6-1.3A4 4 0 0 0 7 17z"/><path d="M9 20v1M13 20v1"/></svg></i><span>36° / 23°</span></div><div class="wx-day"><b>WED</b><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M7 16h10a3.5 3.5 0 0 0 .4-7 5 5 0 0 0-9.6-1.3A4 4 0 0 0 7 16z"/><path d="M8 19l-1 2M12 19l-1 2M16 19l-1 2"/></svg></i><span>41° / 28°</span></div></div>
+      <div class="wx-dots"><i class="on"></i><i></i></div>
+    </article>
+
+    <article class="card s7">
+      <div class="label">Now playing</div>
+      <div class="np-row">
+        <div class="np-art"></div>
+        <div class="np-text">
+          <div class="np-title">Midnight Drive — Slow Bloom</div>
+          <div class="np-artist">Sunset Radio</div>
+          <div class="np-prog"><span class="num">1:12</span><div class="bar"><i style="width:41%"></i></div><span class="num">3:34</span></div>
+        </div>
+        <div class="np-ctrls">
+          <span class="rbtn"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h2v14H6zM20 5v14l-11-7z"/></svg></span>
+          <span class="rbtn primary"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg></span>
+          <span class="rbtn"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M16 5h2v14h-2zM4 5v14l11-7z"/></svg></span>
+        </div>
+      </div>
+    </article>
+
+    <article class="card s5">
+      <div class="label">System at a glance</div>
+      <div class="legend"><span><i class="ok"></i>OK &lt;70%</span><span><i class="warm"></i>Warm 70–89%</span><span><i class="hot"></i>High 90%+</span></div>
+      <div class="glance">
+        <div class="glance-row"><span class="g-label">CPU</span><div class="bar ok"><i style="width:21%"></i></div><span class="g-val num">21%</span></div>
+        <div class="glance-row"><span class="g-label">GPU</span><div class="bar ok"><i style="width:38%"></i></div><span class="g-val num">38%</span></div>
+        <div class="glance-row"><span class="g-label">RAM</span><div class="bar warm"><i style="width:73%"></i></div><span class="g-val num">73%</span></div>
+      </div>
+    </article>
+
+    <article class="card s12">
+      <div class="label fleet-label">Hermes fleet<span class="fleet-count">· 2 busy · 2 idle · 6 offline</span></div>
+      <div class="fleet-cols">
+        <div class="fleet-col"><div class="fleet-row"><i class="fdot busy"></i><span class="name">neon</span><span class="st busy">BUSY</span><span class="age">2m ago</span></div><div class="fleet-row"><i class="fdot idle"></i><span class="name">droid</span><span class="st idle">IDLE</span><span class="age">28 min ago</span></div><div class="fleet-row"><i class="fdot off"></i><span class="name">scout</span><span class="st ">OFFLINE</span><span class="age">90 d ago</span></div><div class="fleet-row"><i class="fdot off"></i><span class="name">mint</span><span class="st ">OFFLINE</span><span class="age">—</span></div><div class="fleet-row"><i class="fdot off"></i><span class="name">sentry</span><span class="st ">OFFLINE</span><span class="age">—</span></div></div>
+        <div class="fleet-col"><div class="fleet-row"><i class="fdot busy"></i><span class="name">default</span><span class="st busy">BUSY</span><span class="age">4m ago</span></div><div class="fleet-row"><i class="fdot idle"></i><span class="name">sejong</span><span class="st idle">IDLE</span><span class="age">1 hr ago</span></div><div class="fleet-row"><i class="fdot off"></i><span class="name">brosef</span><span class="st ">OFFLINE</span><span class="age">—</span></div><div class="fleet-row"><i class="fdot off"></i><span class="name">scribe</span><span class="st ">OFFLINE</span><span class="age">—</span></div><div class="fleet-row"><i class="fdot off"></i><span class="name">steward</span><span class="st ">OFFLINE</span><span class="age">—</span></div></div>
+      </div>
+    </article>
+  </div>
+
+  <aside class="rail">
+    <div class="rail-art"></div>
+    <div class="rail-scrim"></div>
+    <div class="rail-head"><span class="label">Assistant</span><span class="rail-mood">mood: calm</span></div>
+    <div class="rail-tools">
+      <span class="hab-tool"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H9l-5 4z"/></svg></span>
+      <span class="hab-tool"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M7 16h10a3.5 3.5 0 0 0 .4-7 5 5 0 0 0-9.6-1.3A4 4 0 0 0 7 16z"/></svg></span>
+      <span class="hab-tool"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l2-6 4 12 2-6h6"/></svg></span>
+    </div>
+    <div class="rail-stats"><span class="rs-energy">&#9889; 70</span><span class="rs-happy">&#9829; 65</span></div>
+    <div class="rail-sprite-wrap"><div class="rail-sprite"></div></div>
+    <div class="rail-say">Clear evening on PHYXEON — drier than the forecast promised. Timer's set for 15:50.</div>
+  </aside>
+</div>
+<nav class="tabbar"><div class="tab active"><span class="pill"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-7 9 7"/><path d="M5 10v9h5v-5h4v5h5v-9"/></svg><span class="tab-label">Home</span></span></div><div class="tab"><span class="pill"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/></svg><span class="tab-label">Music</span></span></div><div class="tab"><span class="pill"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="7" width="16" height="11" rx="3"/><path d="M9 7V5h6v2"/><circle cx="9" cy="12.5" r="1"/><circle cx="15" cy="12.5" r="1"/></svg><span class="tab-label">Fleet</span></span></div><div class="tab"><span class="pill"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H9l-5 4z"/></svg><span class="tab-label">Hermes</span></span></div><div class="tab"><span class="pill"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l2-6 4 12 2-6h6"/></svg><span class="tab-label">System</span></span></div><div class="tab"><span class="pill"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M8 3v4M16 3v4"/></svg><span class="tab-label">Calendar</span></span></div><div class="tab"><span class="pill"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="7" cy="9" r="2"/><circle cx="17" cy="9" r="2"/><circle cx="4.5" cy="14" r="1.6"/><circle cx="19.5" cy="14" r="1.6"/><path d="M12 12c3 0 5 2.4 5 4.6 0 2-1.8 3-4 3-1 0-1-.4-1-.4s0 .4-1 .4c-2.2 0-4-1-4-3C7 14.4 9 12 12 12z"/></svg><span class="tab-label">Pet</span></span></div></nav>
+
+</div>
+<!-- Sakura (sakura) — Hanami — dusk plum, blossom pink, warm cream.
+Dusk-plum stationery: everything sits on aubergine paper with a warm cream ink instead of white.
+Blossom pink leads, soft coral tails every gradient bar, and a faint petal speckle drifts behind the cards.
+Corners go rounder (24px cards, 16px inner) with a pink hairline cap over each card label. -->
+</body>
+</html>

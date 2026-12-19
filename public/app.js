@@ -346,7 +346,7 @@ function renderWeather() {
   clear(body);
   const w = S.weather;
   if (!w) {
-    body.appendChild(h('div', 'dim small', S.weatherTried ? 'Weather unavailable' : 'Loading weather…'));
+    body.appendChild(h('div', S.weatherTried ? 'empty-note' : 'loading', S.weatherTried ? 'Weather unavailable' : 'Loading weather…'));
     renderMoon();
     return;
   }
@@ -356,7 +356,7 @@ function renderWeather() {
       if (clockEls.sunrise) clockEls.sunrise.textContent = '—';
       if (clockEls.sunset) clockEls.sunset.textContent = '—';
     }
-    body.appendChild(h('div', 'dim small', 'Weather unavailable'));
+    body.appendChild(h('div', 'empty-note', 'Weather unavailable'));
     const err = h('div', 'dim small', w.error || '');
     body.appendChild(err);
     renderMoon();
@@ -442,7 +442,7 @@ function renderMoon() {
   const w = S.weather;
   const m = (w && w.ok !== false && w.moon && typeof w.moon === 'object') ? w.moon : null;
   if (!m) {
-    root.appendChild(h('div', 'dim small', 'Moon data unavailable'));
+    root.appendChild(h('div', 'empty-note', 'Moon data unavailable'));
     return;
   }
 
@@ -782,7 +782,7 @@ function buildHomeNP() {
   progWrap.appendChild(prog);
   progWrap.appendChild(times);
 
-  const empty = h('div', 'dim small', 'Nothing playing');
+  const empty = h('div', 'empty-note', 'Nothing playing');
 
   root.appendChild(row);
   root.appendChild(progWrap);
@@ -800,9 +800,9 @@ function renderHomeNP() {
     r.row.hidden = true;
     r.progWrap.hidden = true;
     r.empty.hidden = false;
-    if (S.stateFailed && !S.state) r.empty.textContent = 'Agent offline';
-    else if (!S.state) r.empty.textContent = 'Loading…';
-    else r.empty.textContent = 'Nothing playing';
+    if (S.stateFailed && !S.state) { r.empty.textContent = 'Agent offline'; r.empty.className = 'empty-note'; }
+    else if (!S.state) { r.empty.textContent = 'Loading…'; r.empty.className = 'loading'; }
+    else { r.empty.textContent = 'Nothing playing'; r.empty.className = 'empty-note'; }
     return;
   }
   r.row.hidden = false;
@@ -914,12 +914,12 @@ function renderHomeFleet() {
   const w = S.work;
   if (!w || w.ok === false || !w.hermes) {
     setCount('');
-    root.appendChild(h('div', 'dim small', S.work === null ? 'Loading…' : 'Hermes fleet unreachable'));
+    root.appendChild(h('div', S.work === null ? 'loading' : 'empty-note', S.work === null ? 'Loading…' : 'Hermes fleet unreachable'));
     return;
   }
   if (w.hermes.online === false) {
     setCount('');
-    root.appendChild(h('div', 'dim small', 'Hermes not detected'));
+    root.appendChild(h('div', 'empty-note', 'Hermes not detected'));
     return;
   }
   const agents = Array.isArray(w.hermes.agents) ? w.hermes.agents : [];
@@ -2224,7 +2224,7 @@ function renderMail() {
   const m = S.mail;
   if (!m || typeof m !== 'object') {
     if (pill) pill.textContent = '0';
-    el.appendChild(h('div', 'dim small', 'Loading…'));
+    el.appendChild(h('div', 'loading', 'Loading…'));
     return;
   }
   const unread = typeof m.unread === 'number' && isFinite(m.unread) ? m.unread : 0;
@@ -3090,9 +3090,9 @@ function setupSwipe() {
 /* ------------------------------------------------------------------ */
 /* themes + settings sheet                                              */
 /* ------------------------------------------------------------------ */
-const THEMES = ['ember', 'phosphor', 'cyberdeck', 'limewire', 'mainframe'];
+const THEMES = ['ember', 'phosphor', 'cyberdeck', 'limewire', 'mainframe', 'sakura', 'abyssal', 'brass', 'drafting', 'sunset'];
 const THEME_KEY = 'inkwell.theme';
-const THEME_META = { ember: '#15110f', phosphor: '#020604', cyberdeck: '#020604', limewire: '#050705', mainframe: '#010402' };
+const THEME_META = { ember: '#15110f', phosphor: '#020604', cyberdeck: '#020604', limewire: '#050705', mainframe: '#010402', sakura: '#1d1420', abyssal: '#061622', brass: '#1a120c', drafting: '#f2ecdd', sunset: '#150a28' };
 const CHAR_KEY = 'inkwell.character';
 const CHAR_FALLBACK = [
   { id: 'inky', name: 'Inky', tagline: 'the squid' },

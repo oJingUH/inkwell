@@ -121,6 +121,69 @@ def crescent(img, cx, cy, r, col, bg):
 
 
 # --------------------------------------------------------------------------
+# lighting / depth helpers (polish pass) — all additive blends, top row untouched
+# --------------------------------------------------------------------------
+
+def glow(img, cx, cy, r, col, strength=0.3, squash=1.0):
+    """Soft radial light blend."""
+    p = img.load()
+    y0 = max(1, int(cy - r * squash))   # row 0 stays the wall colour
+    y1 = min(H, int(cy + r * squash) + 1)
+    x0 = max(0, int(cx - r))
+    x1 = min(W, int(cx + r) + 1)
+    for y in range(y0, y1):
+        for x in range(x0, x1):
+            dist = ((x - cx) ** 2 + ((y - cy) / max(0.05, squash)) ** 2) ** 0.5
+            if dist < r:
+                t = ((1.0 - dist / r) ** 2) * strength
+                p[x, y] = lerp(p[x, y], col, t)
+
+
+def pool(img, cx, cy, rx, ry, col, strength=0.25):
+    """Elliptical light/shadow pool."""
+    p = img.load()
+    for y in range(max(1, int(cy - ry)), min(H, int(cy + ry) + 1)):
+        for x in range(max(0, int(cx - rx)), min(W, int(cx + rx) + 1)):
+            dist = ((x - cx) / max(0.5, rx)) ** 2 + ((y - cy) / max(0.5, ry)) ** 2
+            if dist < 1.0:
+                p[x, y] = lerp(p[x, y], col, strength * (1.0 - dist))
+
+
+def beam(img, x_top, x_bot, y0, y1, width, col, strength=0.18):
+    """Slanted light shaft: bright core fading to soft edges and with depth."""
+    p = img.load()
+    for y in range(max(1, y0), y1):
+        t = (y - y0) / max(1, y1 - y0 - 1)
+        cx = x_top + (x_bot - x_top) * t
+        w = width * (0.55 + 0.65 * t)
+        fade = 1.0 - 0.5 * t
+        for x in range(max(0, int(cx - w)), min(W, int(cx + w) + 1)):
+            dd = abs(x - cx) / max(0.5, w)
+            if dd <= 1.0:
+                p[x, y] = lerp(p[x, y], col, strength * fade * (1.0 - dd * dd))
+
+
+def caustics(img, y0, y1, col, strength=0.22):
+    """Wavy bright net cast on the seabed."""
+    p = img.load()
+    for y in range(max(0, y0), min(H, y1)):
+        for x in range(W):
+            a = math.sin(x * 0.31 + y * 0.17) + math.sin(x * 0.13 - y * 0.29 + 1.7)
+            if a > 1.5:
+                p[x, y] = lerp(p[x, y], col, strength)
+
+
+def haze_column(img, y0, y1, col, top_a=0.0, bot_a=0.35):
+    """Vertical haze veil (mist / atmospheric depth) with a smooth falloff."""
+    p = img.load()
+    for y in range(max(0, y0), min(H, y1)):
+        t = (y - y0) / max(1, y1 - y0 - 1)
+        a = top_a + (bot_a - top_a) * t
+        for x in range(W):
+            p[x, y] = lerp(p[x, y], col, a)
+
+
+# --------------------------------------------------------------------------
 # scenes
 # --------------------------------------------------------------------------
 
@@ -137,17 +200,17 @@ def scene_inky(img, d, tod):
     gold = tod_tint((236, 186, 86), tod)
     bub = tod_tint((204, 240, 244), tod)
     band(img, 0, 0, W, FLOOR, top, bot, bands=14)
+    if tod == "night":
+        pool(img, 56, 190, 104, 150, (34, 78, 108), 0.18)
 
-    # light shafts: clean slanted beams
-    shaft = mix(top, (255, 255, 255), 0.12)
-    shaft2 = mix(top, (255, 255, 255), 0.20)
-    for sx in (18, 50, 82):
-        for y in range(0, 200):
-            x = sx + (y // 6)
-            for dx in range(0, 4):
-                px(img, x + dx, y, shaft2 if dx == 1 else shaft)
-            if y < 140:
-                px(img, x + 4, y, shaft)
+    # light shafts: soft slanted beams with a bright core + depth fade
+    shaft = mix(top, (255, 255, 255), 0.22)
+    for sx, wd, s in ((10, 9, 0.26), (44, 12, 0.34), (76, 9, 0.26)):
+        beam(img, sx, sx + 36, 0, FLOOR, wd, shaft, strength=s)
+    # far reef silhouettes for depth (behind the decor)
+    far = mix(bot, top, 0.28)
+    for cx, cy, rx, ry in ((22, FLOOR - 4, 18, 26), (62, FLOOR + 2, 22, 16), (104, FLOOR - 12, 13, 30)):
+        d.ellipse([cx - rx, cy - ry, cx + rx, cy + ry], fill=C(far))
 
     # bubbles (a few chunky 2x2 ones)
     rnd = random.Random(5)
@@ -176,6 +239,8 @@ def scene_inky(img, d, tod):
         for x in range(4, W - 4):
             if (x + ry) % 7 < 4:
                 px(img, x, ry + int(round(math.sin(x / 9.0) * 1.5)), sand2)
+    # caustic light net on the sand (stronger in daylight)
+    caustics(img, FLOOR + 2, H - 1, mix(sand, (255, 255, 255), 0.55), 0.30 if tod == "day" else 0.16)
 
     # rocks
     def blob(cx, cy, rx, ry, c1, c2):
@@ -218,6 +283,20 @@ def scene_inky(img, d, tod):
     # little gold glints so the chest reads at night too
     px(img, cx0 + 2, top_y + 2, mix(gold, (255, 255, 255), 0.4))
     px(img, cx1 - 3, top_y + 2, mix(gold, (255, 255, 255), 0.25))
+    # contact shadows ground the rocks, weeds and chest on the sand
+    pool(img, 64, FLOOR + 11, 16, 4.5, mix(sand, (0, 0, 0), 0.6), 0.55)
+    pool(img, 30, FLOOR + 14, 11, 3.5, mix(sand, (0, 0, 0), 0.6), 0.5)
+    pool(img, 87, FLOOR + 36, 22, 5.5, mix(sand, (0, 0, 0), 0.6), 0.55)
+    pool(img, 96, H - 8, 12, 4, mix(sand, (0, 0, 0), 0.55), 0.45)
+    # gold spill from the chest at night / warm rim at dusk
+    if tod == "night":
+        glow(img, 87, 250, 30, (236, 186, 86), 0.24)
+    elif tod == "dusk":
+        glow(img, 87, 250, 22, (236, 186, 86), 0.10)
+    # drifting motes inside the beams
+    rnd2 = random.Random(17)
+    for _ in range(26):
+        px(img, rnd2.randint(2, W - 3), rnd2.randint(8, FLOOR - 16), mix(bub, top, 0.45))
 
 
 def sky_pair(tod, day=((126, 198, 232), (206, 236, 246)),
@@ -243,6 +322,16 @@ def scene_mochi(img, d, tod):
     rect(img, 0, 0, W, FLOOR, wall)
     for x in range(6, W, 16):
         rect(img, x, 0, x + 1, FLOOR, wall2)
+    # picture rail above the window + soft vertical wall light
+    rect(img, 0, 7, W, 10, frame2)
+    rect(img, 0, 7, W, 8, mix(frame2, (255, 255, 255), 0.18))
+    for y in range(11, FLOOR):
+        a = 0.10 * (1.0 - (y - 11) / float(FLOOR - 11))
+        lit = (255, 236, 214) if tod == "day" else ((255, 190, 140) if tod == "dusk" else (96, 108, 176))
+        row = img.crop((0, y, W, y + 1))
+        for x in range(W):
+            ra, rb, rc = row.getpixel((x, 0))
+            img.putpixel((x, y), lerp((ra, rb, rc), lit, a))
 
     # window
     wx0, wy0, wx1, wy1 = 18, 16, 94, 152
@@ -272,6 +361,16 @@ def scene_mochi(img, d, tod):
     # sill
     rect(img, 10, wy1 + 3, 102, wy1 + 11, frame)
     rect(img, 10, wy1 + 9, 102, wy1 + 11, frame2)
+    # curtains framing the window (soft folds)
+    curt = tod_tint((150, 92, 78), tod)
+    curt2 = tod_tint((112, 66, 58), tod)
+    rect(img, 8, 12, 16, 156, curt)
+    rect(img, 96, 12, 104, 156, curt)
+    for x in (10, 13, 98, 101):
+        rect(img, x, 12, x + 1, 156, curt2)
+    rect(img, 6, 9, 106, 12, frame2)
+    # sill shadow on the wall below
+    pool(img, 56, wy1 + 16, 48, 6, mix(wall, (0, 0, 0), 0.5), 0.35)
 
     # plant on the sill (left)
     px0 = 26
@@ -289,28 +388,32 @@ def scene_mochi(img, d, tod):
         for x in range(8 + (y % 3) * 10, W, 36):
             rect(img, x, y - 11, x + 1, y, floor2)
     dither_band(img, 0, W, FLOOR, floor2, floor, seed=13, density=0.8)
+    # baseboard + wall/floor junction shadow so the floor plane reads
+    rect(img, 0, FLOOR - 7, W, FLOOR, frame2)
+    rect(img, 0, FLOOR - 7, W, FLOOR - 6, mix(frame2, (255, 255, 255), 0.18))
+    pool(img, 56, FLOOR + 5, 72, 11, mix(floor, (0, 0, 0), 0.65), 0.5)
 
-    # cushion
+    # cushion (with a contact shadow under it)
+    pool(img, 64, 336, 36, 7, mix(floor, (0, 0, 0), 0.6), 0.55)
     d.ellipse([34, 306, 94, 338], fill=C(cush))
     d.ellipse([42, 302, 86, 330], fill=C(mix(cush, (255, 220, 200), 0.16)))
     d.ellipse([50, 308, 78, 324], outline=C(cush2))
 
-    # night lamp glow (top left)
+    # light spill from the window onto the floor / rug
+    if tod == "day":
+        beam(img, 50, 66, wy1, FLOOR + 16, 30, (255, 244, 214), 0.11)
+        pool(img, 64, FLOOR + 26, 46, 22, (255, 240, 206), 0.16)
+    elif tod == "dusk":
+        beam(img, 58, 72, wy1, FLOOR + 16, 28, (255, 190, 130), 0.12)
+        pool(img, 66, FLOOR + 26, 44, 20, (255, 176, 110), 0.16)
+    else:
+        beam(img, 50, 62, wy1, FLOOR + 16, 24, (150, 170, 230), 0.09)
+        pool(img, 60, FLOOR + 26, 40, 18, (140, 160, 226), 0.11)
+
+    # night: the window moon + the warm lamp spill on the floor carry the light
     if tod == "night":
-        rect(img, 2, 28, 12, 30, frame2)
-        d.ellipse([2, 30, 12, 40], fill=C((246, 206, 128)))
-        for r, a in ((22, 0.12), (14, 0.18), (9, 0.25)):
-            gi = Image.new("RGB", (W, H), (0, 0, 0))
-            gd = ImageDraw.Draw(gi)
-            gd.ellipse([7 - r, 35 - r, 7 + r, 35 + r], fill=C((246, 206, 128)))
-            glow = Image.blend(img, gi, 0.0)
-            # simple additive-ish blend on the glow circle
-            px_img = img.load()
-            gl = gd
-            for yy in range(max(0, 35 - r), min(H, 35 + r + 1)):
-                for xx in range(max(0, 7 - r), min(W, 7 + r + 1)):
-                    if (xx - 7) ** 2 + (yy - 35) ** 2 <= r * r:
-                        px_img[xx, yy] = lerp(px_img[xx, yy], (246, 206, 128), a)
+        pool(img, 64, FLOOR + 34, 50, 24, (246, 196, 118), 0.10)
+        pool(img, 64, 70, 34, 26, (200, 214, 255), 0.08)
 
 
 def scene_bloop(img, d, tod):
@@ -329,6 +432,20 @@ def scene_bloop(img, d, tod):
     fern = tod_tint((88, 160, 94), tod)
     fern2 = tod_tint((52, 118, 76), tod)
     band(img, 0, 0, W, FLOOR, bg, haze, bands=6)
+    # canopy light shafts filtering between the trunks
+    shaft = mix(haze, (255, 255, 255), 0.40)
+    for sx, wd, s in ((12, 9, 0.22), (40, 12, 0.28), (82, 9, 0.20)):
+        beam(img, sx, sx + 20, 0, FLOOR - 20, wd, shaft, strength=s if tod != "night" else s * 0.55)
+    # dark leaf canopy overhang at the very top for depth (rows 2+ keep the wall hex intact)
+    canopy = mix(bg, (0, 0, 0), 0.36)
+    for cx, cy, rx, ry in ((6, 11, 16, 9), (30, 9, 14, 8), (54, 12, 18, 9), (80, 9, 14, 8), (104, 11, 14, 9)):
+        d.ellipse([cx - rx, cy - ry, cx + rx, cy + ry], fill=C(canopy))
+    rndl = random.Random(71)
+    for _ in range(40):
+        lx = rndl.randint(0, W - 2)
+        ly = rndl.randint(4, 14)
+        px(img, lx, ly, mix(canopy, haze, 0.30 + rndl.random() * 0.35))
+        px(img, lx + 1, ly + 1, canopy)
 
     # far trunks (lighter, hazy)
     for x, w in ((4, 7), (26, 5), (92, 6)):
@@ -349,6 +466,9 @@ def scene_bloop(img, d, tod):
                 px(img, x, y, c)
                 if i > 0 and rnd.random() < 0.4:
                     px(img, x, y + 1, c)
+
+    # ground mist: soft veil rising off the moss
+    haze_column(img, FLOOR - 64, FLOOR, mix(haze, (255, 255, 255), 0.12), 0.0, 0.34)
 
     # floor
     rect(img, 0, FLOOR, W, H, moss)
@@ -401,13 +521,32 @@ def scene_bloop(img, d, tod):
     frond(2, FLOOR + 2, 1, 26, fern, fern2)
     frond(110, FLOOR + 2, -1, 26, fern, fern2)
     frond(4, FLOOR + 16, 1, 16, fern2, fern)
+    frond(108, FLOOR + 14, -1, 15, fern2, fern)
 
-    # fireflies at night
+    # light dapples + tiny moss flowers on the ground, glow under the caps at night
+    pool(img, 30, FLOOR + 22, 32, 16, mix(moss, (255, 255, 255), 0.5), 0.12 if tod != "night" else 0.05)
+    pool(img, 86, FLOOR + 30, 28, 14, mix(moss, (255, 255, 255), 0.5), 0.10 if tod != "night" else 0.04)
+    rndf = random.Random(44)
+    for _ in range(16):
+        x = rndf.randint(4, W - 5)
+        y = rndf.randint(FLOOR + 8, H - 5)
+        px(img, x, y, moss3)
+        px(img, x + 1, y - 1, mix(moss3, (255, 255, 255), 0.25))
+        if rndf.random() < 0.3:
+            px(img, x, y - 1, mix(cap2, (255, 255, 255), 0.3))
+    if tod == "night":
+        for mx, my in ((10, FLOOR - 9), (26, FLOOR - 4), (90, FLOOR - 12), (78, FLOOR + 1)):
+            glow(img, mx, my, 11, (170, 240, 190), 0.26)
+        for mx, my in ((10, FLOOR - 9), (26, FLOOR - 4), (90, FLOOR - 12)):
+            px(img, mx, my, mix(cap2, (255, 255, 255), 0.55))
+
+    # fireflies at night (with a soft halo)
     if tod == "night":
         rnd = random.Random(31)
         for _ in range(10):
             x = rnd.randint(6, W - 6)
             y = rnd.randint(60, FLOOR - 30)
+            glow(img, x, y, 6, (248, 238, 152), 0.30)
             px(img, x, y, (248, 238, 152))
             for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
                 px(img, x + dx, y + dy, mix(mix(bg, haze, 0.4), (248, 238, 152), 0.55))
@@ -434,6 +573,23 @@ def scene_watt(img, d, tod):
         rect(img, x, 0, x + 2, FLOOR, seam)
     rect(img, 0, 130, W, 133, seam)
     rect(img, 0, 130, W, 131, mix(panel, (255, 255, 255), 0.06))
+    # bevels beside each seam + wall depth gradient toward the floor
+    for x in (0, 54, 110):
+        rect(img, x + 2, 0, x + 3, FLOOR, mix(panel, (255, 255, 255), 0.07))
+    rect(img, 0, 133, W, 134, mix(panel, (0, 0, 0), 0.28))
+    for y in range(134, FLOOR):
+        a = 0.22 * ((y - 134) / float(FLOOR - 134))
+        row = img.crop((0, y, W, y + 1))
+        for x in range(W):
+            ra, rb, rc = row.getpixel((x, 0))
+            img.putpixel((x, y), lerp((ra, rb, rc), seam, a))
+    # conduit pipe down the right panel with clamps (depth detail)
+    rect(img, 106, 12, 109, 196, mix(shelf2, panel, 0.35))
+    rect(img, 106, 12, 107, 196, mix(shelf, (255, 255, 255), 0.10))
+    for y in (40, 96, 152):
+        rect(img, 104, y, 111, y + 3, seam)
+    if tod == "night":
+        pool(img, 56, 190, 106, 152, (74, 90, 128), 0.22)
     # rivets at panel corners
     for x in (7, 46, 62, 104):
         for y in (16, 118, 144, 250):
@@ -447,12 +603,19 @@ def scene_watt(img, d, tod):
     if tod == "night":
         for x in range(2, W - 2, 10):
             rect(img, x, 9, x + 6, 11, mix(led, panel, 0.65))
+    # LED spill onto the wall + a glow per lamp (stronger at night)
+    for x in range(2, W - 2, 10):
+        glow(img, x + 3, 7, 10, led, 0.18 if tod == "night" else 0.10)
+    pool(img, 56, 16, 108, 44, led, 0.10 if tod == "night" else 0.05)
 
     # vent top-left
     rect(img, 12, 30, 44, 58, panel2)
     for y in range(34, 55, 4):
         rect(img, 16, y, 40, y + 2, seam)
+        rect(img, 16, y, 40, y + 1, mix(panel2, (255, 255, 255), 0.10))
     rect(img, 12, 30, 44, 32, mix(panel2, (255, 255, 255), 0.12))
+    for sx, sy in ((14, 32), (42, 32), (14, 56), (42, 56)):
+        px(img, sx, sy, rivet)
 
     # shelf + big charging dock
     sy = 196
@@ -467,6 +630,16 @@ def scene_watt(img, d, tod):
     rect(img, 72, sy - 18, 92, sy - 14, seam)      # cradle slot
     rect(img, 76, sy - 10, 88, sy - 5, amber)      # charging light
     rect(img, 78, sy - 9, 86, sy - 6, mix(amber, (255, 255, 255), 0.55))
+    # charge light spill + status LEDs beside the cradle
+    glow(img, 82, sy - 8, 18, amber, 0.18)
+    pool(img, 82, sy + 12, 26, 10, amber, 0.08)
+    rect(img, 70, sy - 18, 72, sy - 17, led)
+    rect(img, 92, sy - 18, 94, sy - 17, led)
+    # cable highlight
+    for i in range(0, 68):
+        y = sy + 9 + i
+        x = 82 + int(round(math.sin(i / 14.0) * 12))
+        px(img, x + 2, y, mix(cable, (255, 255, 255), 0.35))
     # cable from dock down to the floor (2px, smooth)
     for i in range(0, 68):
         y = sy + 9 + i
@@ -477,14 +650,20 @@ def scene_watt(img, d, tod):
     rect(img, 100, sy - 14, 110, sy - 12, mix(amber, (255, 255, 255), 0.3))
     rect(img, 103, sy - 8, 105, sy - 6, seam)
 
-    # floor: metal grate
+    # floor: metal grate with perspective ribs
     rect(img, 0, FLOOR, W, H, floor)
-    for y in range(FLOOR + 12, H, 14):
-        rect(img, 0, y, W, y + 4, grate)
+    for y in range(FLOOR + 14, H, 16):
+        rect(img, 0, y, W, y + 3, grate)
+        rect(img, 0, y - 1, W, y, mix(floor, (255, 255, 255), 0.10))
+    for x in range(8, W, 20):
+        rect(img, x, FLOOR + 6, x + 1, H, mix(floor, (0, 0, 0), 0.30))
     dither_band(img, 0, W, FLOOR, floor, panel2, seed=41, density=0.75)
-    # hazard stripes along the wall/floor seam
+    # hazard stripes along the wall/floor seam, with a contact shadow below
     for x in range(0, W, 16):
         rect(img, x, FLOOR, x + 8, FLOOR + 5, amber)
+        rect(img, x + 8, FLOOR, x + 14, FLOOR + 5, seam)
+    pool(img, 56, FLOOR + 8, 80, 7, mix(floor, (0, 0, 0), 0.6), 0.4)
+    pool(img, 82, FLOOR + 34, 40, 22, amber, 0.08)
 
 
 def scene_pip(img, d, tod):
@@ -500,16 +679,30 @@ def scene_pip(img, d, tod):
 
     band(img, 0, 0, W, H, sky_t, sky_b, bands=12)
     if tod == "night":
+        glow(img, 76, 44, 32, (244, 240, 218), 0.30)
         stars(img, 34, 2, 232, (228, 230, 252), seed=6)
         crescent(img, 76, 44, 11, (244, 240, 218), sky_t)
     elif tod == "dusk":
+        glow(img, 34, 160, 40, (252, 220, 140), 0.30)
         d.ellipse([22, 148, 46, 172], fill=C((252, 220, 140)))
         cloud(img, 70, 92, 13, mix(sky_b, (255, 214, 194), 0.5))
         cloud(img, 36, 198, 11, mix(sky_b, (255, 226, 204), 0.45))
+        cloud(img, 96, 132, 8, mix(sky_b, (255, 214, 194), 0.35))
     else:
+        glow(img, 92, 28, 26, (255, 250, 222), 0.26)
+        d.ellipse([87, 22, 97, 32], fill=C((255, 248, 214)))
         cloud(img, 28, 64, 14, (234, 234, 250))
         cloud(img, 78, 118, 12, (220, 220, 246))
         cloud(img, 46, 206, 10, (212, 212, 242))
+        cloud(img, 62, 150, 7, (222, 222, 248))
+
+    # distant rolling hills + haze so the sky has a middle distance
+    far = mix(sky_b, (14, 14, 34), 0.48)
+    for cx, cy, rx, ry in ((0, 296, 62, 28), (56, 294, 52, 32), (112, 298, 42, 28)):
+        d.ellipse([cx - rx, cy - ry, cx + rx, cy + ry], fill=C(far))
+    far2 = mix(sky_b, (10, 10, 26), 0.66)
+    d.ellipse([-20, 292, 132, 312], fill=C(far2))
+    haze_column(img, 240, 286, mix(sky_b, (255, 255, 255), 0.25), 0.0, 0.16)
 
     def thick(p0, p1, width, col):
         d.line([p0, p1], fill=C(col), width=width)
@@ -518,6 +711,22 @@ def scene_pip(img, d, tod):
     thick((0, 330), (112, 302), 24, branch2)
     thick((0, 326), (112, 300), 16, branch)
     thick((0, 322), (112, 297), 3, branch3)
+    # bark grain: notches + a rim light along the top edge
+    rndb = random.Random(12)
+    for _ in range(22):
+        t = rndb.random()
+        bx = int(2 + t * 106)
+        by = int(326 - t * 28 + rndb.randint(-4, 4))
+        for k in range(rndb.choice((2, 3, 4))):
+            px(img, bx + k, by, branch2)
+    for x in range(2, W - 2, 3):
+        px(img, x, 318 - int(x * 0.245), mix(branch3, (255, 255, 255), 0.28))
+    if tod == "dusk":
+        for x in range(2, W - 2, 2):
+            px(img, x, 319 - int(x * 0.245), mix(branch3, (255, 170, 110), 0.55))
+    elif tod == "night":
+        for x in range(4, W - 4, 5):
+            px(img, x, 317 - int(x * 0.245), mix(branch3, (170, 186, 255), 0.5))
 
     # twigs
     for tx, ty in ((16, 314), (50, 310), (88, 304)):
@@ -534,13 +743,32 @@ def scene_pip(img, d, tod):
                 px(img, lx + dx, ly, c1)
             px(img, lx, ly + 1, c2)
             px(img, lx - 1, ly + 1, c2)
+            px(img, lx - 1, ly - 1, mix(c1, (255, 255, 255), 0.25))
 
     cluster(6, 302, leaf, leaf2)
     cluster(24, 292, leaf2, leaf)
+    cluster(38, 294, leaf2, leaf)
     cluster(96, 290, leaf, leaf2)
     cluster(106, 300, leaf2, leaf)
     # dark ground under the branch
     rect(img, 0, H - 10, W, H, branch2)
+    for x in range(2, W - 3, 5):
+        px(img, x, H - 12, mix(branch2, leaf2, 0.5))
+        px(img, x + 1, H - 14, mix(branch2, leaf2, 0.65))
+        if x % 3 == 0:
+            px(img, x + 2, H - 11, mix(branch2, leaf, 0.35))
+    # night motes drifting over the branch
+    if tod == "night":
+        rndm = random.Random(53)
+        for _ in range(10):
+            x = rndm.randint(6, W - 6)
+            y = rndm.randint(40, 236)
+            glow(img, x, y, 5, (248, 238, 180), 0.26)
+            px(img, x, y, (252, 244, 196))
+    elif tod == "day":
+        for bx, by in ((30, 96), (36, 92), (70, 160), (76, 157)):
+            px(img, bx, by, mix(sky_t, (40, 40, 80), 0.5))
+            px(img, bx + 1, by + 1, mix(sky_t, (40, 40, 80), 0.5))
 
 
 SCENES = {

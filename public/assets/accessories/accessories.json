@@ -1,0 +1,52 @@
+{
+  "unlocks": [
+    {
+      "id": "scarf",
+      "name": "Scarf",
+      "at": 10,
+      "file": "scarf.png",
+      "rect": [
+        7,
+        18,
+        18,
+        9
+      ]
+    },
+    {
+      "id": "hat",
+      "name": "Hat",
+      "at": 25,
+      "file": "hat.png",
+      "rect": [
+        7,
+        2,
+        18,
+        9
+      ]
+    },
+    {
+      "id": "party",
+      "name": "Party hat",
+      "at": 50,
+      "file": "party.png",
+      "rect": [
+        9,
+        0,
+        14,
+        10
+      ]
+    },
+    {
+      "id": "crown",
+      "name": "Crown",
+      "at": 100,
+      "file": "crown.png",
+      "rect": [
+        9,
+        0,
+        15,
+        8
+      ]
+    }
+  ]
+}

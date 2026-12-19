@@ -52,7 +52,7 @@ public class MainActivity extends Activity {
 
     private static final String PREFS = "inkwell";
     private static final String KEY_URL = "url";
-    private static final String APP_VERSION = "1.11.0";
+    private static final String APP_VERSION = "1.12.0";
     private static final String HINT_URL = "http://192.168.1.20:8787";
     private static final int BG = 0xFF15110F;
     private static final int CREAM = 0xFFF7ECE2;

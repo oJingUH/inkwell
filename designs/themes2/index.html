@@ -1,0 +1,61 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Inkwell v1.12.0 — 5 new theme comps</title>
+<style>
+body{margin:0;background:#0c0c10;color:#e9e5df;font-family:ui-rounded,"Segoe UI Variable Display","Segoe UI",system-ui,sans-serif;padding:26px}
+h1{font-size:20px;letter-spacing:.08em;margin:0 0 4px}
+.sub{color:#9a938c;font-size:13px;margin:0 0 20px}
+.board{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+.comp{background:#14141a;border:1px solid rgba(255,255,255,.08);border-radius:16px;padding:16px;position:relative}
+.head{display:flex;align-items:baseline;gap:8px}
+.num{font-size:11px;font-weight:800;letter-spacing:.1em;color:#ffb347;border:1px solid rgba(255,179,71,.4);border-radius:6px;padding:1px 5px}
+h2{font-size:16px;margin:0}
+.comp code{font-size:12px;color:#8f8a84;font-family:"Cascadia Mono",Consolas,monospace}
+.tag{margin:6px 0 8px;font-size:13px;color:#c9c2ba}
+.note{margin:0 0 10px;font-size:12px;line-height:1.45;color:#948d86}
+.open{position:absolute;right:16px;top:16px;font-size:12px;font-weight:700;letter-spacing:.08em;color:#ffb347;text-decoration:none}
+.frame{position:relative;aspect-ratio:1200/750;overflow:hidden;border-radius:10px;background:#000}
+.frame iframe{position:absolute;left:0;top:0;width:1200px;height:750px;border:0;transform-origin:0 0;pointer-events:none}
+</style></head><body>
+<h1>Inkwell v1.12.0 — five new themes</h1>
+<p class="sub">1200×750 home comps · existing five themes untouched · specs in docs/dev/SPEC-THEMES2.md</p>
+<div class="board">
+  <article class="comp">
+    <div class="head"><span class="num">1</span><h2>Sakura</h2><code>sakura</code></div>
+    <p class="tag">Hanami — dusk plum, blossom pink, warm cream</p>
+    <p class="note">Dusk-plum stationery: everything sits on aubergine paper with a warm cream ink instead of white.<br>Blossom pink leads, soft coral tails every gradient bar, and a faint petal speckle drifts behind the cards.<br>Corners go rounder (24px cards, 16px inner) with a pink hairline cap over each card label.</p>
+    <a class="open" href="sakura.html" target="_blank" rel="noopener">OPEN ↗</a>
+    <div class="frame"><iframe src="sakura.html" loading="lazy" tabindex="-1"></iframe></div>
+  </article>
+  <article class="comp">
+    <div class="head"><span class="num">2</span><h2>Abyssal</h2><code>abyssal</code></div>
+    <p class="tag">Deep Sea — midnight navy, bioluminescent cyan, coral</p>
+    <p class="note">Midnight-blue water column: navy-teal surfaces, pale-mint ink, and a single bioluminescent cyan that reads as the light source.<br>Borders stay hairline-thin (10% cyan) with faint sonar rings sweeping in from the top-right corner.<br>Coral is the secondary: warnings and the 'high' bar keep their semantic colour without breaking the quiet-aquarium feel.</p>
+    <a class="open" href="abyssal.html" target="_blank" rel="noopener">OPEN ↗</a>
+    <div class="frame"><iframe src="abyssal.html" loading="lazy" tabindex="-1"></iframe></div>
+  </article>
+  <article class="comp">
+    <div class="head"><span class="num">3</span><h2>Brass & Leather</h2><code>brass</code></div>
+    <p class="tag">Victorian workshop — leather, brass gold, cream</p>
+    <p class="note">Deep leather browns with a cream ink and brass-gold as the only bright metal; copper carries warnings.<br>Engraved hardware: an inset double hairline across the top of every card, brass rivets in the upper corners, square-ish 6px corners.<br>Labels switch to small-caps serif and the nav pill becomes a stamped brass tab — the room reads Victorian workshop, not neon.</p>
+    <a class="open" href="brass.html" target="_blank" rel="noopener">OPEN ↗</a>
+    <div class="frame"><iframe src="brass.html" loading="lazy" tabindex="-1"></iframe></div>
+  </article>
+  <article class="comp">
+    <div class="head"><span class="num">4</span><h2>Drafting Paper</h2><code>drafting</code></div>
+    <p class="tag">Drafting Paper — the light theme: ivory, navy ink, blueprint blue</p>
+    <p class="note">The only light theme: ivory paper, navy ink text, and a blueprint-blue primary that doubles as the label colour.<br>A hairline graph grid (24px minor / 120px major) sits under the cards; every card carries a 3px blue title-block edge.<br>Labels switch to the mono stack and red is reserved for markup/high states, so the screen reads as a daylight drawing sheet.</p>
+    <a class="open" href="drafting.html" target="_blank" rel="noopener">OPEN ↗</a>
+    <div class="frame"><iframe src="drafting.html" loading="lazy" tabindex="-1"></iframe></div>
+  </article>
+  <article class="comp">
+    <div class="head"><span class="num">5</span><h2>Sunset Drive</h2><code>sunset</code></div>
+    <p class="tag">Sunset Drive — deep violet, magenta→amber gradients</p>
+    <p class="note">Night-drive violet surfaces with warm pale ink and a magenta→amber gradient doing every accent job: bars, active nav pill, card top edges.<br>Neon-outline chrome: 1px magenta inset ring plus a faint outer glow on cards instead of a solid border.<br>A striped outrun sun sits behind the companion in the rail and a perspective grid fades in at the bottom of the stage.</p>
+    <a class="open" href="sunset.html" target="_blank" rel="noopener">OPEN ↗</a>
+    <div class="frame"><iframe src="sunset.html" loading="lazy" tabindex="-1"></iframe></div>
+  </article>
+</div>
+<script>
+const fit=()=>document.querySelectorAll('.frame').forEach(f=>{const i=f.querySelector('iframe');if(i)i.style.transform='scale('+(f.clientWidth/1200)+')';});
+addEventListener('load',fit);addEventListener('resize',fit);new ResizeObserver(fit).observe(document.body);
+</script>
+</body></html>
