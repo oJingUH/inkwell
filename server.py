@@ -25,12 +25,12 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import webbrowser
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-VERSION = "1.13.1"
+VERSION = "1.14.0"
 ROOT = Path(__file__).resolve().parent
 PUBLIC = (ROOT / "public").resolve()
 AGENT = (os.environ.get("INKWELL_AGENT_URL") or "http://127.0.0.1:8765").rstrip("/")
@@ -2610,7 +2610,81 @@ def handle_timers_cancel(data):
 # ----------------------------------------------------------------------------
 # /api/calendar
 # ----------------------------------------------------------------------------
-def handle_calendar():
+# ---- US federal holidays (stdlib only) ----
+_FIXED_HOLIDAYS = [
+    ("New Year's Day", "New Year's", 1, 1),
+    ("Juneteenth", "Juneteenth", 6, 19),
+    ("Independence Day", "Independence", 7, 4),
+    ("Veterans Day", "Veterans", 11, 11),
+    ("Christmas Day", "Christmas", 12, 25),
+]
+
+
+def _nth_weekday(year, month, weekday, n):
+    """year/month 1-based; weekday Mon=0..Sun=6; n 1-based. Returns a date."""
+    first = date(year, month, 1)
+    off = (weekday - first.weekday()) % 7
+    return first + timedelta(days=off + 7 * (n - 1))
+
+
+def _last_weekday(year, month, weekday):
+    """Last `weekday` of the month (used for Memorial Day, May only)."""
+    last = date(year, month + 1, 1) - timedelta(days=1)
+    return last - timedelta(days=(last.weekday() - weekday) % 7)
+
+
+def _observed_date(d):
+    """Federal observed rule: Sat -> Fri before, Sun -> Mon after."""
+    if d.weekday() == 5:
+        return d - timedelta(days=1)
+    if d.weekday() == 6:
+        return d + timedelta(days=1)
+    return d
+
+
+def us_holidays(year):
+    """The 11 US federal holidays for `year`, sorted by observed date."""
+    items = []
+    for name, short, m, day in _FIXED_HOLIDAYS:
+        items.append((name, short, date(year, m, day)))
+    items.append(("Martin Luther King Jr. Day", "MLK Day", _nth_weekday(year, 1, 0, 3)))
+    items.append(("Washington's Birthday", "Presidents", _nth_weekday(year, 2, 0, 3)))
+    items.append(("Memorial Day", "Memorial", _last_weekday(year, 5, 0)))
+    items.append(("Labor Day", "Labor Day", _nth_weekday(year, 9, 0, 1)))
+    items.append(("Columbus Day", "Columbus", _nth_weekday(year, 10, 0, 2)))
+    items.append(("Thanksgiving Day", "Thanksgiving", _nth_weekday(year, 11, 3, 4)))
+    out = []
+    for name, short, d in items:
+        o = _observed_date(d)
+        out.append({
+            "name": name,
+            "short": short,
+            "date": d.isoformat(),
+            "observed": o.isoformat(),
+            "shift": (o - d).days,
+        })
+    out.sort(key=lambda h: (h["observed"], h["name"]))
+    return out
+
+
+def holiday_payload(requested_year=None):
+    """Deduped holiday list for the year window (see SPEC §1.3)."""
+    now = datetime.now().year
+    y = requested_year if isinstance(requested_year, int) and 1990 <= requested_year <= 2100 else now
+    seen = set()
+    out = []
+    for yr in sorted({now, now + 1, y - 1, y, y + 1}):
+        for h in us_holidays(yr):
+            key = (h["observed"], h["name"])
+            if key in seen:
+                continue
+            seen.add(key)
+            out.append(h)
+    out.sort(key=lambda h: (h["observed"], h["name"]))
+    return out
+
+
+def handle_calendar(requested_year=None):
     local = []
     try:
         p = ROOT / "events.json"
@@ -2655,6 +2729,7 @@ def handle_calendar():
             "account": str(g.get("account") or ""),
             "error": err,
         },
+        "holidays": holiday_payload(requested_year),
     }
 
 
@@ -3229,7 +3304,14 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(handle_weather())
 
         if path == "/api/calendar":
-            return self.send_json(handle_calendar())
+            year = None
+            try:
+                q = urllib.parse.parse_qs(query or "")
+                if q.get("year"):
+                    year = int(q["year"][0])
+            except Exception:
+                year = None
+            return self.send_json(handle_calendar(year))
 
         if path == "/api/mail":
             return self.send_json(handle_mail())

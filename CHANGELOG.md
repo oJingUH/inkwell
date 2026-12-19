@@ -1,5 +1,50 @@
 # Changelog
 
+## v1.14.0 — 2026-12-19
+
+The **US federal holidays + Android ask-bar Enter** release: the Calendar now knows all 11 US federal
+holidays (with observed-date shifting) computed server-side, and Enter in the tablet ask bar now sends
+the text.
+
+### US federal holidays in the Calendar
+- **Server-side holiday computation (stdlib only)** — `server.py` computes the 11 US federal holidays for
+  any year: New Year's Day, Martin Luther King Jr. Day, Washington's Birthday, Memorial Day, Juneteenth,
+  Independence Day, Labor Day, Columbus Day, Veterans Day, Thanksgiving Day and Christmas Day. Observed
+  rule applied: Saturday → Friday before, Sunday → Monday after.
+- **`/api/calendar` extended additively** — new `holidays` array of `{name, short, date, observed, shift}`
+  entries for the current/next year window (plus `?year=YYYY` for surrounding years, deduped and sorted
+  by observed date). Existing `local`, `agent`, `google` and `googleStatus` keys are unchanged.
+- **Calendar grid** — the observed date gets a `★` badge plus a teal outline pill with the short holiday
+  name; the full name and observed note sit in the cell title, and muted other-month cells mark
+  holidays that spill across the month boundary. Works with Google Calendar disconnected.
+- **Upcoming list** — teal-ruled `HOLIDAY` rows with the full name; shifted holidays add
+  `Observed Fri, Jul 3 — falls on Sat, Jul 4`. Holiday rows are not editable/clickable.
+- **Pet companion & daily briefing** — within 14 days of a holiday the companion and briefing say
+  `Next up: Independence Day (observed) — in 2 d.` (or `— today.`).
+- **Cross-year navigation** — prev/next month re-polls `/api/calendar?year=` so adjacent years keep
+  their markers.
+- **Docs** — README feature bullet + `Calendar & US holidays` section, and `docs/screenshots/ember-calendar.png`.
+
+### Ask bar — Enter sends on Android
+- **IME focus steal fixed** (Android WebView shell) — hidden (`GONE`) connect/error overlay ScrollViews
+  still received window insets and their `fullScroll(FOCUS_DOWN)` listeners focused the hidden URL field
+  ~150 ms after the ask-bar input opened the keyboard, so typed characters vanished and Enter/GO fired
+  the wrong handler. Overlay inset listeners now early-return while the overlay is not visible, overlay
+  ScrollViews block focus descendants while `GONE`, and `hide*()` clears overlay focus before focusing
+  the WebView.
+- **Web lane defense-in-depth** — `#rail-ask-input` gets `enterkeyhint="send"` + `autocapitalize="sentences"`
+  (`#chat-input` gets `enterkeyhint="send"`); a single `submitAsk()` path now handles form submit, the
+  Send button, Enter keydown, Android IME keydown 229 → keyup 13, and `beforeinput`/`input`
+  `insertLineBreak`/`insertParagraph`, with a single-send guard so every Enter sends exactly once.
+- **Verified on tablet R52Y303RX0P** — Gboard SEND action key, hardware `keyevent 66` and the Send
+  button each produce exactly one server message; landscape Hermes chat Enter/Send unchanged; portrait
+  hides the rail by design.
+
+### Also in this release
+- Service worker cache bumped to `inkwell-shell-v29`.
+- Versions: 1.14.0 everywhere (`Inkwell-Setup-1.14.0.exe`, `inkwell-1.14.0.apk`, Android versionCode 19,
+  `InkwellApp/1.14.0` user agent).
+
 ## v1.13.1 — 2026-12-19
 
 The **dashboard audit cleanup**: four read-only audits (web/DOM layout, visual QA, device/Android, copy)

@@ -142,7 +142,7 @@
               <button type="button" class="chip-btn">What's on my board?</button>
             </div>
             <div class="chat-input-row">
-              <textarea id="chat-input" rows="1" placeholder="Ask Hermes anything…" aria-label="Message Hermes"></textarea>
+              <textarea id="chat-input" rows="1" placeholder="Ask Hermes anything…" aria-label="Message Hermes" enterkeyhint="send"></textarea>
               <button id="chat-send" class="sendbtn" type="button" aria-label="Send message" disabled>
                 <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M13 6l6 6-6 6"/></svg>
               </button>
@@ -377,7 +377,7 @@
         <div class="habitat-weather" id="habitat-weather"></div>
       </div>
       <form class="rail-ask" id="rail-ask" hidden>
-        <input id="rail-ask-input" type="text" placeholder="Ask your pet…" autocomplete="off" maxlength="200" aria-label="Ask your pet">
+        <input id="rail-ask-input" type="text" placeholder="Ask your pet…" autocomplete="off" autocapitalize="sentences" enterkeyhint="send" maxlength="200" aria-label="Ask your pet">
         <button type="button" id="rail-ask-mic" aria-label="Voice input" title="Voice input" hidden><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3.5" width="6" height="10.5" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0"/><path d="M12 18v2.5"/></svg><span class="sr-only" id="rail-ask-mic-label">Voice input</span></button>
         <button type="submit" id="rail-ask-send" aria-label="Send" title="Send">↵</button>
       </form>

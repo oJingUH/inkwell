@@ -18,7 +18,7 @@ phone, or desktop. It shows:
   has a board picker so you can follow whichever board you want (the choice is remembered in the browser).
 - **Hermes** — chat with Hermes Agent (PIN protected), recent sessions, cron jobs and a dashboard link.
 - **System** — CPU, GPU, RAM, disks, network, uptime and a 60-second history chart.
-- **Calendar** — month view plus upcoming events from `events.json` and (optionally) Google Calendar, with an unread Gmail card and companion announcements.
+- **Calendar** — month view plus upcoming events from `events.json` and (optionally) Google Calendar, with US federal holidays built in (observed-date markers and a holiday row in *Upcoming*), an unread Gmail card and companion announcements.
 - **Pet** — the companion's home base: a big animated preview of your chosen buddy, its name (rename right there), mood / energy / happiness, milestones and accessories, one-tap **Pet**, **Play**, **Treat**, **Nap**, **Wake** and **Focus** actions, a plain-language "What Inky can do" card with tappable examples (ask, timers, focus, briefing, barks), stats and history (timers, pets, plays, treats, focus today + streak, days together) and Customise (character picker, rename, sound + barks toggles — all synced with Settings).
 
 It comes with **ten themes** — five green skins (Phosphor, Cyberdeck, LimeWire, Mainframe, Moss),
@@ -58,7 +58,7 @@ Everything you download is on the
 
 ### 1. On your PC (Windows 10/11)
 
-1. Download **`Inkwell-Setup-1.13.1.exe`** and run it.
+1. Download **`Inkwell-Setup-1.14.0.exe`** and run it.
    If Windows shows *"Windows protected your PC"*, click **More info → Run anyway** (the installer is not
    code-signed, so SmartScreen warns about every unknown app).
 2. Click through the installer. It installs only for your user (no admin prompt) and keeps
@@ -69,7 +69,7 @@ Everything you download is on the
 5. A black Inkwell console window shows the address for your tablet — and, on first run, your chat PIN:
 
    ```
-   [inkwell] Inkwell v1.13.1 listening on 0.0.0.0:8787 (mode: standalone)
+   [inkwell] Inkwell v1.14.0 listening on 0.0.0.0:8787 (mode: standalone)
    [inkwell] Open on this PC: http://localhost:8787
    [inkwell] On your tablet/phone (same Wi-Fi): http://192.168.1.20:8787
    [inkwell] chat PIN: 123456 (also in config.json)
@@ -82,7 +82,7 @@ Everything you download is on the
 
 **Android app (recommended):**
 
-1. Download **`inkwell-1.13.1.apk`** from the same Releases page.
+1. Download **`inkwell-1.14.0.apk`** from the same Releases page.
 2. Open the downloaded file. Android will ask to allow installing from this source — allow it, then tap
    **Install**.
 3. Open **Inkwell**. On first launch it shows **Connect to Inkwell** — type the address from step 1.5
@@ -187,6 +187,34 @@ It is completely optional — nothing breaks if you skip it.
   12 h is quietly marked as seen instead of announced late. Turn announcements off per kind or change
   lead/quiet hours in the same Settings section. Announcements are spoken by your companion through
   the speech bubble in any tab (and respect the companion speech toggle).
+
+## Calendar & US holidays
+
+![Calendar with US holidays](docs/screenshots/ember-calendar.png)
+
+The Calendar tab always shows the **11 US federal holidays** (New Year's Day, Martin Luther King Jr. Day,
+Washington's Birthday, Memorial Day, Juneteenth, Independence Day, Labor Day, Columbus Day, Veterans Day,
+Thanksgiving Day, Christmas Day) — no configuration, no account and no internet needed. They are computed
+by the server with the standard library and returned by `/api/calendar` alongside your events.
+
+- **Observed dates.** Federal rule: a holiday falling on Saturday is observed the Friday before, one
+  falling on Sunday is observed the Monday after (e.g. Independence Day 2026 falls on Sat Jul 4 and is
+  observed Fri Jul 3; Christmas 2027 falls on Sat Dec 25 and is observed Fri Dec 24). The month grid marks
+  the **observed** day with a teal `★` badge and an outlined short-name pill (centred, outline style — a
+  different shape from the filled event pills, so it works in every theme including the light Drafting
+  Paper theme); hover the cell for the full name and "(observed)". Grid markers work with Google
+  disconnected or `events.json` empty.
+- **Upcoming.** Holiday rows are interleaved with your events in date order, styled with a teal left rule
+  and a `HOLIDAY` tag, showing the full holiday name and — only when the date was shifted — an
+  `Observed Fri, Jul 3 — falls on Sat, Jul 4` note. They are computed, never stored: there is no edit or
+  delete control, and nothing is written to `events.json`.
+- **Companion.** When the next holiday is within 14 days, the pet's "next up" line and the daily briefing
+  mention it (e.g. `Next up: Independence Day (observed) — in 5 d.` / `— today.`); further-away holidays
+  still appear in *Upcoming* but don't take over the line.
+- **Navigation.** Months that carry no holiday (e.g. April or August) look exactly as before. Moving the
+  month view into another year fetches that year's window automatically (`/api/calendar?year=YYYY`), so
+  markers near New Year — like Fri Dec 31 2027 for New Year's Day 2028 — show up on both sides of the
+  month boundary.
 
 ## Using it
 
@@ -359,7 +387,7 @@ prefer an Edge/Chrome app window, or `--pidfile FILE` to record the server PID.
 - Run from source: `python server.py --port 8790` (everything is in `server.py` and `public/`).
 - Android app: see [`android/`](android/).
 - Windows installer: `python installer/build.py` (uses Inno Setup 6; bundles embeddable Python 3.12.7
-  and writes `dist/Inkwell-Setup-1.13.1.exe`).
+  and writes `dist/Inkwell-Setup-1.14.0.exe`).
 - The local collector and server are stdlib-only; no pip packages required at runtime.
 
 ## Credits / licence

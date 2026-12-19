@@ -36,6 +36,7 @@ const S = {
   lastInteraction: Date.now(),
   volDragging: false,
   calView: null,
+  holMap: {},
   history: [],
   historyStart: null,
   chat: {
@@ -2045,6 +2046,15 @@ function drawHistory() {
 /* ------------------------------------------------------------------ */
 /* calendar page                                                       */
 /* ------------------------------------------------------------------ */
+function mergeHolidays(list) {
+  if (!Array.isArray(list)) return;
+  if (!S.holMap) S.holMap = {};
+  list.forEach((h) => {
+    if (!h || typeof h.observed !== 'string' || typeof h.name !== 'string') return;
+    S.holMap[h.observed] = h;
+  });
+}
+
 function calEventsMap() {
   const map = {};
   const cal = S.calendar;
@@ -2142,11 +2152,35 @@ function calUpcoming() {
   };
   (Array.isArray(cal.local) ? cal.local : []).forEach((ev) => push(ev, 'local'));
   (Array.isArray(cal.google) ? cal.google : []).forEach((ev) => push(ev, 'google'));
-  items.sort((a, b) => {
+  Object.keys(S.holMap || {}).forEach((key) => {
+    const hh = S.holMap[key];
+    if (!hh || key < todayKey) return;
+    const t = localDateTimeMs(hh.observed, null);
+    if (t === null) return;
+    items.push({
+      title: hh.name + (hh.shift ? ' (observed)' : ''),
+      date: hh.observed,
+      time: null,
+      allDay: true,
+      startMs: t,
+      endMs: null,
+      source: 'holiday',
+      holiday: hh,
+    });
+  });
+  const byStart = (a, b) => {
     if (a.startMs !== b.startMs) return a.startMs - b.startMs;
     return a.title < b.title ? -1 : a.title > b.title ? 1 : 0;
-  });
-  return items.filter((it) => it.date >= todayKey).slice(0, 5);
+  };
+  items.sort(byStart);
+  const sorted = items.filter((it) => it.date >= todayKey);
+  let out = sorted.slice(0, 5);
+  const nextHol = sorted.find((it) => it.source === 'holiday');
+  if (nextHol && out.indexOf(nextHol) === -1) {
+    out = out.slice(0, 4).concat([nextHol]);
+    out.sort(byStart);
+  }
+  return out;
 }
 
 function calGoogleChipState() {
@@ -2221,6 +2255,16 @@ function renderCalendar() {
     if (key === todayKey) cell.classList.add('today');
     const num = h('div', 'cal-num', d.getDate());
     cell.appendChild(num);
+    const hol = (S.holMap || {})[key];
+    if (hol) {
+      cell.classList.add('has-hol');
+      const star = h('span', 'cal-hol-star', '★');
+      star.setAttribute('aria-hidden', 'true');
+      cell.appendChild(star);
+      const pill = h('div', 'cal-hol');
+      pill.appendChild(h('span', 'cal-hol-txt', hol.short || hol.name));
+      cell.appendChild(pill);
+    }
     const evs = evMap[key] || [];
     if (evs.length) {
       const ev = h('div', 'cal-ev', evs[0].title);
@@ -2229,11 +2273,14 @@ function renderCalendar() {
         cell.appendChild(h('div', 'dim', '+' + (evs.length - 1)));
       }
     }
-    cell.title = evs.map((e) => {
+    const tips = [];
+    if (hol) tips.push('★ ' + hol.name + (hol.shift ? ' (observed)' : '') + ' · holiday');
+    evs.forEach((e) => {
       let tip = e.title + (e.time ? ' ' + e.time : '');
       if (e.source === 'google') tip += ' · Google';
-      return tip;
-    }).join(' | ');
+      tips.push(tip);
+    });
+    cell.title = tips.join(' | ');
     gridEl.appendChild(cell);
   }
 
@@ -2246,12 +2293,19 @@ function renderCalendar() {
     upEl.appendChild(h('div', 'dim small', connected ? 'No upcoming events' : 'No events yet — add some in events.json'));
   } else {
     upcoming.forEach((ev) => {
-      const row = h('div', 'up-row');
+      const isHol = ev.source === 'holiday';
+      const row = h('div', isHol ? 'up-row up-hol' : 'up-row');
       let dateLine = fmtEventDate(ev.date);
       if (ev.time) dateLine += ' · ' + fmtTime12(ev.time);
       else if (ev.allDay && ev.source === 'google') dateLine += ' · All day';
-      row.appendChild(h('div', 'up-date', dateLine));
-      row.appendChild(h('div', 'up-title', ev.title));
+      const dateEl = h('div', 'up-date', dateLine);
+      if (isHol) dateEl.appendChild(h('span', 'hol-tag', 'Holiday'));
+      row.appendChild(dateEl);
+      row.appendChild(h('div', 'up-title', isHol && ev.holiday ? ev.holiday.name : ev.title));
+      if (isHol && ev.holiday && ev.holiday.shift) {
+        row.appendChild(h('div', 'up-note',
+          'Observed ' + fmtEventDate(ev.holiday.observed) + ' — falls on ' + fmtEventDate(ev.holiday.date)));
+      }
       upEl.appendChild(row);
     });
   }
@@ -2303,11 +2357,12 @@ function renderMail() {
   });
 }
 
-async function pollCalendar() {
+async function pollCalendar(year) {
   try {
-    const d = await getJSON('/api/calendar');
+    const d = await getJSON('/api/calendar' + (year ? '?year=' + encodeURIComponent(year) : ''));
     if (d && typeof d === 'object') {
       S.calendar = d;
+      mergeHolidays(d.holidays);
       renderCalendar();
     }
   } catch (e) { /* keep last */ }
@@ -4134,9 +4189,16 @@ function rainRule() {
 }
 
 function nextEventLine() {
-  const list = calUpcoming();
+  const todayKey = dateKey(new Date());
+  const t0 = localDateTimeMs(todayKey, null);
+  const list = calUpcoming().filter((ev) =>
+    ev.source !== 'holiday' || Math.round((ev.startMs - t0) / 86400000) <= 14);
   if (!list.length) return 'Nothing on the calendar.';
   const ev = list[0];
+  if (ev.source === 'holiday') {
+    const days = Math.round((ev.startMs - t0) / 86400000);
+    return 'Next up: ' + ev.title + ' — ' + (days <= 0 ? 'today' : 'in ' + days + ' d') + '.';
+  }
   const now = Date.now();
   let when = '';
   if (ev.time) when = fmtTime12(ev.time);
@@ -6027,13 +6089,36 @@ function setupPetAssistant() {
       try { input.focus(); } catch (e) { /* ignore */ }
     }
   });
+  // Single send path for every trigger (form submit, Send button, Enter/IME action).
+  // Consumes the input synchronously so a second event from the same key press
+  // (keydown + implicit form submit, or keydown + keyup) is a no-op.
+  const submitAsk = () => {
+    try {
+      if (voiceIsListening()) voiceCancel();
+      voiceClearNoticeAndRestore();
+      if (!input) return;
+      const raw = String(input.value == null ? '' : input.value);
+      if (!raw.trim()) return;
+      input.value = '';
+      askPet(raw);
+    } catch (e) { /* never throw */ }
+  };
   form.addEventListener('submit', (ev) => {
     ev.preventDefault();
-    if (voiceIsListening()) voiceCancel();
-    voiceClearNoticeAndRestore();
-    if (input) askPet(input.value);
+    submitAsk();
   });
+  const sendBtn = $('#rail-ask-send');
+  if (sendBtn) {
+    sendBtn.addEventListener('click', (ev) => {
+      // button is type=submit: swallow the click so the form submit event
+      // doesn't fire a second time; submitAsk() is the only sender.
+      ev.preventDefault();
+      submitAsk();
+    });
+  }
   if (input) {
+    const isImeSubmitType = (t) => t === 'insertLineBreak' || t === 'insertParagraph';
+    let imeKeydown = false; // Android IME sent keydown as Unidentified/229
     input.addEventListener('keydown', (ev) => {
       if (ev.key === 'Escape') {
         ev.preventDefault();
@@ -6047,7 +6132,34 @@ function setupPetAssistant() {
         form.hidden = true;
         btn.setAttribute('aria-expanded', 'false');
         try { input.blur(); } catch (e) { /* ignore */ }
+        return;
       }
+      if (ev.key === 'Unidentified' || ev.keyCode === 229) { imeKeydown = true; return; }
+      if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing) {
+        ev.preventDefault();
+        imeKeydown = false;
+        submitAsk();
+      }
+    });
+    // Android WebView IME: the action key arrives on keyup as keyCode 13 after a
+    // keydown that was Unidentified/229 (no usable Enter on keydown).
+    input.addEventListener('keyup', (ev) => {
+      if (!(ev.keyCode === 13 || ev.key === 'Enter')) return;
+      if (!imeKeydown) return; // desktop keydown already handled this press
+      imeKeydown = false;
+      if (ev.shiftKey) return;
+      ev.preventDefault();
+      submitAsk();
+    });
+    // IME action delivered as an editing command (single-line input can't hold a newline).
+    input.addEventListener('beforeinput', (ev) => {
+      if (isImeSubmitType(ev.inputType || '')) {
+        ev.preventDefault();
+        submitAsk();
+      }
+    });
+    input.addEventListener('input', (ev) => {
+      if (isImeSubmitType((ev && ev.inputType) || '')) submitAsk();
     });
   }
   document.addEventListener('visibilitychange', () => {
@@ -6156,6 +6268,7 @@ function setupStatic() {
       S.calView.m--;
       if (S.calView.m < 0) { S.calView.m = 11; S.calView.y--; }
       renderCalendar();
+      pollCalendar(S.calView.y);
     });
   }
   if (nextBtn) {
@@ -6164,6 +6277,7 @@ function setupStatic() {
       S.calView.m++;
       if (S.calView.m > 11) { S.calView.m = 0; S.calView.y++; }
       renderCalendar();
+      pollCalendar(S.calView.y);
     });
   }
 }

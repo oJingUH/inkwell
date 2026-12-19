@@ -3816,3 +3816,75 @@ html[data-theme="moss"] .label { letter-spacing: .15em; }
 
 /* ---------- Settings-sheet tile preview: moss ---------- */
 .tp[data-preview-theme="moss"] { --p-bg: #0e1712; --p-card: #1f3026; --p-line: rgba(190, 225, 175, .22); --p-ink: #eef2dc; --p-muted: #b3c2a4; --p-accent: #9ccf6a; --p-track: #33473a; --p-radius: 10px; }
+
+/* ============================================================================
+   US holidays in the Calendar tab (v1.14.0)
+   Theme tokens only (--teal / --teal-rgb); no new colours.
+   ============================================================================ */
+
+/* --- month grid: ★ badge on the cell + teal name pill -------------------- */
+.cal-cell.has-hol { position: relative; }
+.cal-hol-star {
+  position: absolute;
+  top: 3px;
+  left: 8px;
+  font-size: 10px;
+  line-height: 1;
+  color: var(--teal);
+  pointer-events: none;
+}
+.cal-hol {
+  width: calc(100% + 4px);
+  margin: 0 -2px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 1px;
+  border: 1px solid rgba(var(--teal-rgb), .50);
+  border-radius: 3px;
+  background: rgba(var(--teal-rgb), .12);
+  color: var(--teal);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.3;
+  text-align: center;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.cal-hol-txt { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+
+/* --- Upcoming / day list holiday row ------------------------------------ */
+.up-row.up-hol {
+  margin: 4px 0;
+  padding: 9px 10px;
+  border-top: 0;
+  border-left: 2px solid var(--teal);
+  border-radius: 0 10px 10px 0;
+  background: rgba(var(--teal-rgb), .08);
+}
+.up-hol .up-date { color: var(--teal); }
+.hol-tag {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 6px;
+  border: 1px solid rgba(var(--teal-rgb), .55);
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--teal);
+  vertical-align: 1px;
+}
+.up-note {
+  margin-top: 2px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+/* --- square-corner themes: keep the pill in family ---------------------- */
+html[data-theme="phosphor"] .cal-hol { border-radius: 2px; }
+html[data-theme="cyberdeck"] .cal-hol,
+html[data-theme="mainframe"] .cal-hol { border-radius: 0; }
+html[data-theme="limewire"] .cal-hol { border-radius: 999px; }
