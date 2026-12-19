@@ -21,7 +21,7 @@ phone, or desktop. It shows:
 - **Calendar** — month view plus upcoming events from `events.json` and (optionally) Google Calendar, with an unread Gmail card and companion announcements.
 - **Pet** — the companion's home base: a big animated preview of your chosen buddy, its name (rename right there), mood / energy / happiness, milestones and accessories, one-tap **Pet**, **Play**, **Treat**, **Nap**, **Wake** and **Focus** actions, a plain-language "What Inky can do" card with tappable examples (ask, timers, focus, briefing, barks), stats and history (timers, pets, plays, treats, focus today + streak, days together) and Customise (character picker, rename, sound + barks toggles — all synced with Settings).
 
-It comes with **nine themes** — the four green retro skins (Phosphor, Cyberdeck, LimeWire, Mainframe),
+It comes with **ten themes** — five green skins (Phosphor, Cyberdeck, LimeWire, Mainframe, Moss),
 Ember, plus the four newer ones (Sakura, Abyssal, Drafting Paper — the light one, Sunset Drive) — and **five pixel companions** — Inky, Mochi,
 Bloop, Watt and Pip — one of whom lives on every page (pick your favourite in Settings).
 
@@ -58,7 +58,7 @@ Everything you download is on the
 
 ### 1. On your PC (Windows 10/11)
 
-1. Download **`Inkwell-Setup-1.12.1.exe`** and run it.
+1. Download **`Inkwell-Setup-1.13.0.exe`** and run it.
    If Windows shows *"Windows protected your PC"*, click **More info → Run anyway** (the installer is not
    code-signed, so SmartScreen warns about every unknown app).
 2. Click through the installer. It installs only for your user (no admin prompt) and keeps
@@ -70,7 +70,7 @@ Everything you download is on the
    your chat PIN:
 
    ```
-   [inkwell] Inkwell v1.12.1 listening on 0.0.0.0:8787 (mode: standalone)
+   [inkwell] Inkwell v1.13.0 listening on 0.0.0.0:8787 (mode: standalone)
    [inkwell] Open on this PC: http://localhost:8787
    [inkwell] On your tablet/phone (same Wi-Fi): http://192.168.1.20:8787
    [inkwell] chat PIN: 123456 (also in config.json)
@@ -83,7 +83,7 @@ Everything you download is on the
 
 **Android app (recommended):**
 
-1. Download **`inkwell-1.12.1.apk`** from the same Releases page.
+1. Download **`inkwell-1.13.0.apk`** from the same Releases page.
 2. Open the downloaded file. Android will ask to allow installing from this source — allow it, then tap
    **Install**.
 3. Open **Inkwell**. On first launch it shows **Connect to Inkwell** — type the address from step 1.5
@@ -101,7 +101,7 @@ its browser. The Android app is just a fullscreen wrapper around that page.
 
 Tap the **gear** (top right) → **Settings**:
 
-- **Appearance** — pick one of nine themes (see [Themes](#themes) below).
+- **Appearance** — pick one of ten themes (see [Themes](#themes) below).
 - **Companion** — choose your buddy: Inky, Mochi, Bloop, Watt or Pip (remembered per device).
 - **Behaviour** — turn companion speech bubbles and companion sounds on or off.
 - **Hermes chat PIN** — enter the current PIN and a new 6-digit PIN, then hit **Save**; change it without touching `config.json`.
@@ -206,8 +206,9 @@ Swipe left or right anywhere (except controls/sliders/chat input) to move betwee
 
 ### Themes
 
-Nine skins in **gear → Settings → Appearance** (a row of five and a row of four live mini-previews,
-with the four green themes first; the chosen theme
+Ten skins in **gear → Settings → Appearance** (two rows of five live mini-previews, the top row all
+green — Phosphor, Cyberdeck, LimeWire, Mainframe, Moss; the second row Ember, Sakura, Abyssal,
+Drafting Paper and Sunset Drive; the chosen theme
 paints before the first frame, so there is no flash on reload). All of them share one refined chrome:
 a tighter type scale (tracked uppercase micro-labels, one card radius for inner surfaces, a 1px sheen
 on every card), a top-edge indicator over the active tab, consistent focus rings, and shared bar/legend
@@ -219,6 +220,7 @@ thresholds — the layout geometry is identical in every theme.
 | **Cyberdeck** | Angular HUD — chamfered corners, grid, slanted nav |
 | **Limewire** | Bold modern lime — rounded pills, heavy numerals, mono labels |
 | **Mainframe** | BBS / ANSI — double rules, block shadows, `[F1]`-style tab labels |
+| **Moss** | Forest canopy · matte green — misty forest at dawn: deep matte greens, sage leaf accent, sunlit amber, soft leaf-dapple light |
 | **Ember** | Warm · default — dark brown/amber, the original Inkwell |
 | **Sakura** | Hanami — dusk plum, blossom pink, warm cream, faint petal speckle |
 | **Abyssal** | Deep Sea — midnight navy, bioluminescent cyan, coral, sonar rings |
@@ -357,7 +359,7 @@ prefer an Edge/Chrome app window, or `--pidfile FILE` to record the server PID.
 - Run from source: `python server.py --port 8790` (everything is in `server.py` and `public/`).
 - Android app: see [`android/`](android/).
 - Windows installer: `python installer/build.py` (uses Inno Setup 6; bundles embeddable Python 3.12.7
-  and writes `dist/Inkwell-Setup-1.12.1.exe`).
+  and writes `dist/Inkwell-Setup-1.13.0.exe`).
 - The local collector and server are stdlib-only; no pip packages required at runtime.
 
 ## Credits / licence

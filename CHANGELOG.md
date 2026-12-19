@@ -1,5 +1,15 @@
 # Changelog
 
+## v1.13.0 — 2026-12-19
+
+- **Moss** (`moss`, "Forest Canopy") — the **fifth green theme** and tenth overall: a misty forest at
+  dawn with deep matte greens, a sage leaf accent, sunlit amber secondary and warm cream ink. Soft
+  20/14 radii, low-glow cards, leaf→sage→sun gradient bars, a subtle leaf-dapple light in the top-right
+  corner, and a Settings tile preview. Deliberately not neon: no scanlines, no grid, no glow overload.
+- **Themes** — ten themes again, with the top row of the Settings picker now all green: **Phosphor,
+  Cyberdeck, LimeWire, Mainframe, Moss**; second row **Ember, Sakura, Abyssal, Drafting Paper, Sunset
+  Drive**. Default stays Ember (an invalid stored theme still falls back to Ember).
+
 ## v1.12.1 — 2026-12-19
 
 - **Themes** — dropped **Brass & Leather** (`brass`) because it read too close to Ember; nine themes

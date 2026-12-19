@@ -3703,3 +3703,97 @@ html[data-theme="sunset"] .rail-ask { background: rgba(21, 10, 40, .80); border-
 .tp[data-preview-theme="abyssal"] { --p-bg: #061622; --p-card: #0e2d40; --p-line: rgba(150, 235, 230, .18); --p-ink: #d8f3ec; --p-muted: #9cc4c2; --p-accent: #4fe6e0; --p-track: #123a4e; --p-radius: 6px; }
 .tp[data-preview-theme="drafting"] { --p-bg: #f2ecdd; --p-card: #fffdf6; --p-line: rgba(30, 42, 68, .20); --p-ink: #1e2a44; --p-muted: #4c5870; --p-accent: #1f5fbf; --p-track: #d9cfb6; --p-radius: 5px; }
 .tp[data-preview-theme="sunset"] { --p-bg: #150a28; --p-card: #2b1a4e; --p-line: rgba(255, 110, 200, .30); --p-ink: #ffeede; --p-muted: #cdb6da; --p-accent: #ff3d9a; --p-track: #3a1f5e; --p-radius: 8px; }
+
+/* ================================================================== */
+/* v1.13.0 — THEME: moss ("Forest Canopy") — fifth green             */
+/* (SPEC-MOSS.md) — additive; existing themes untouched.             */
+/* ================================================================== */
+
+/* ---------- moss ---------- */
+html[data-theme="moss"] {
+  --bg: #0e1712;
+  --bg2: #132019;
+  --card: #19271f;
+  --card2: #1f3026;
+  --edge-rgb: 190, 225, 175;
+  --edge: rgba(190, 225, 175, .14);
+  --edge-strong: rgba(190, 225, 175, .32);
+  --edge-soft: rgba(190, 225, 175, .07);
+  --ink: #eef2dc;
+  --bright: #f7f9e6;
+  --muted: #b3c2a4;
+  --dim: #4f6653;
+  --dim-text: #a6b89a;
+  --amber: #e8b95c;
+  --amber-rgb: 232, 185, 92;
+  --teal: #6fc3b2;
+  --teal-rgb: 111, 195, 178;
+  --accent: #9ccf6a;
+  --accent-rgb: 156, 207, 106;
+  --accent-ink: #0e1a0e;
+  --accent-hover: #b4dd85;
+  --coral: #e3946b;
+  --coral-rgb: 227, 148, 107;
+  --danger: #e46a5e;
+  --danger-rgb: 228, 106, 94;
+  --ok: #86d48e;
+  --radius: 20px;
+  --radius-inner: 14px;
+  --label-color: #a8cf7f;
+  --label-font: var(--font);
+  --font: ui-rounded, "Segoe UI Variable Display", "Segoe UI", Roboto, system-ui, sans-serif;
+  --card-bg: linear-gradient(180deg, var(--card2), var(--card));
+  --topbar-bg: rgba(12, 20, 15, .90);
+  --nav-bg: rgba(14, 23, 17, .96);
+  --bg-rgb: 14, 23, 18;
+  --pin-bg: #19271f;
+  --pin-scrim: rgba(6, 12, 8, .9);
+  --rail-bg: linear-gradient(180deg, rgba(156, 207, 106, .08), rgba(232, 185, 92, .04) 55%, rgba(156, 207, 106, .06));
+  --bar-track: rgba(190, 225, 175, .14);
+  --track: rgba(190, 225, 175, .26);
+  --chip-bg: rgba(156, 207, 106, .08);
+  --hover-bg: #243529;
+  --art-bg: linear-gradient(160deg, #2f4a33, #1a2a20);
+  --art-bg2: linear-gradient(160deg, #2f4a33, #1a2a20);
+  --scroll-thumb: #48634d;
+  --scroll-thumb-hover: #9ccf6a;
+  --scroll-track: #0d1611;
+  --card-shadow: inset 0 0 0 1px rgba(156, 207, 106, .10), inset 0 1px 0 rgba(230, 240, 200, .08), 0 10px 26px rgba(0, 0, 0, .34);
+  --sheen: rgba(230, 240, 200, .06);
+  --bar-shade: rgba(0, 0, 0, .28);
+  --bar-fill: linear-gradient(90deg, #6ea45a, #9ccf6a 55%, #d8c66a);
+  --accent-grad: linear-gradient(90deg, #6ea45a, #9ccf6a 55%, #d8c66a);
+  --lvl-ok: var(--teal);
+  --lvl-warn: var(--amber);
+  --lvl-high: var(--coral);
+  --body-bg:
+    radial-gradient(ellipse 70% 46% at 50% 108%, rgba(156, 207, 106, .18), transparent 62%),
+    radial-gradient(ellipse 46% 34% at 82% 78%, rgba(232, 185, 92, .10), transparent 64%),
+    linear-gradient(180deg, #101b14 0%, #0a110c 100%);
+}
+html[data-theme="moss"] body::after {
+  content: ""; position: fixed; inset: 0; pointer-events: none; z-index: -1; opacity: .55;
+  background-image:
+    radial-gradient(ellipse 120px 60px at 82% 6%, rgba(216, 198, 106, .16), transparent 70%),
+    radial-gradient(ellipse 80px 44px at 62% 2%, rgba(190, 225, 175, .10), transparent 70%),
+    radial-gradient(ellipse 60px 34px at 98% 20%, rgba(156, 207, 106, .10), transparent 70%);
+  -webkit-mask-image: linear-gradient(180deg, #000 0%, transparent 46%);
+  mask-image: linear-gradient(180deg, #000 0%, transparent 46%);
+}
+html[data-theme="moss"] .card { box-shadow: var(--card-shadow); }
+html[data-theme="moss"] .bar > i { background: var(--bar-fill); }
+html[data-theme="moss"] .tab.active .pill svg { background: linear-gradient(135deg, #7fb45f 0%, #c9c266 100%); color: var(--accent-ink); }
+html[data-theme="moss"] .tab.active::before { background: var(--accent-grad); width: 30px; }
+html[data-theme="moss"] .btn-amber { background: linear-gradient(135deg, #86b95f 0%, #c9c266 100%); color: var(--accent-ink); box-shadow: inset 0 1px 0 rgba(240, 245, 210, .25); }
+html[data-theme="moss"] .btn-amber:hover { background: linear-gradient(135deg, #98c96f 0%, #d6cf78 100%); }
+html[data-theme="moss"] .wx-temp { color: var(--bright); text-shadow: 0 0 16px rgba(216, 198, 106, .22); }
+html[data-theme="moss"] .clock-time { text-shadow: 0 0 18px rgba(216, 198, 106, .18); }
+html[data-theme="moss"] .rail { border-color: var(--edge-strong); box-shadow: none; }
+html[data-theme="moss"] .rt-chip,
+html[data-theme="moss"] .habitat-weather,
+html[data-theme="moss"] .rail-stats,
+html[data-theme="moss"] .rail-ask { background: rgba(12, 22, 16, .80); border-color: var(--edge-strong); }
+html[data-theme="moss"] .label { letter-spacing: .15em; }
+
+/* ---------- Settings-sheet tile preview: moss ---------- */
+.tp[data-preview-theme="moss"] { --p-bg: #0e1712; --p-card: #1f3026; --p-line: rgba(190, 225, 175, .22); --p-ink: #eef2dc; --p-muted: #b3c2a4; --p-accent: #9ccf6a; --p-track: #33473a; --p-radius: 10px; }

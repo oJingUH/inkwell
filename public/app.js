@@ -3090,9 +3090,9 @@ function setupSwipe() {
 /* ------------------------------------------------------------------ */
 /* themes + settings sheet                                              */
 /* ------------------------------------------------------------------ */
-const THEMES = ['phosphor', 'cyberdeck', 'limewire', 'mainframe', 'ember', 'sakura', 'abyssal', 'drafting', 'sunset'];
+const THEMES = ['phosphor', 'cyberdeck', 'limewire', 'mainframe', 'moss', 'ember', 'sakura', 'abyssal', 'drafting', 'sunset'];
 const THEME_KEY = 'inkwell.theme';
-const THEME_META = { phosphor: '#020604', cyberdeck: '#020604', limewire: '#050705', mainframe: '#010402', ember: '#15110f', sakura: '#1d1420', abyssal: '#061622', drafting: '#f2ecdd', sunset: '#150a28' };
+const THEME_META = { phosphor: '#020604', cyberdeck: '#020604', limewire: '#050705', mainframe: '#010402', moss: '#0e1712', ember: '#15110f', sakura: '#1d1420', abyssal: '#061622', drafting: '#f2ecdd', sunset: '#150a28' };
 const CHAR_KEY = 'inkwell.character';
 const CHAR_FALLBACK = [
   { id: 'inky', name: 'Inky', tagline: 'the squid' },
