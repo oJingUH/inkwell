@@ -19,6 +19,7 @@ phone, or desktop. It shows:
 - **Hermes** — chat with Hermes Agent (PIN protected), recent sessions, cron jobs and a dashboard link.
 - **System** — CPU, GPU, RAM, disks, network, uptime and a 60-second history chart.
 - **Calendar** — month view plus upcoming events from `events.json` and (optionally) Google Calendar, with an unread Gmail card and companion announcements.
+- **Pet** — the companion's home base: a big animated preview of your chosen buddy, its name (rename right there), mood / energy / happiness, milestones and accessories, one-tap **Pet**, **Play**, **Treat**, **Nap**, **Wake** and **Focus** actions, a plain-language "What Inky can do" card with tappable examples (ask, timers, focus, briefing, barks), stats and history (timers, pets, plays, treats, focus today + streak, days together) and Customise (character picker, rename, sound + barks toggles — all synced with Settings).
 
 It comes with **five themes** (Ember, Phosphor, Cyberdeck, Limewire, Mainframe) and **five pixel
 companions** — Inky, Mochi, Bloop, Watt and Pip — one of whom lives on every page (pick your favourite in
@@ -43,7 +44,7 @@ recovers while napping (sleep, focus sessions or while the dashboard is closed),
 petting, play and treats and drifts down slowly when unused. Come back after two or more days and it
 greets you with a small welcome-back bubble. Pet it often: at 5 / 10 / 25 / 50 / 100 pets it throws a
 little hooray, and pet-milestone accessories (scarf, hat, party hat, crown) appear on the sprite when
-the accessory art is installed. Rename your companion in **Settings → Companion**.
+the accessory art is installed. Rename your companion in **Settings → Companion**, or head to the **Pet** tab to see everything it can do, check its stats and history, and use the action buttons (pet, play, treat, nap, wake, focus).
 
 There is **no account, no cloud, no build step**. The server is plain Python standard library.
 
@@ -57,7 +58,7 @@ Everything you download is on the
 
 ### 1. On your PC (Windows 10/11)
 
-1. Download **`Inkwell-Setup-1.10.0.exe`** and run it.
+1. Download **`Inkwell-Setup-1.11.0.exe`** and run it.
    If Windows shows *"Windows protected your PC"*, click **More info → Run anyway** (the installer is not
    code-signed, so SmartScreen warns about every unknown app).
 2. Click through the installer. It installs only for your user (no admin prompt) and keeps
@@ -69,7 +70,7 @@ Everything you download is on the
    your chat PIN:
 
    ```
-   [inkwell] Inkwell v1.10.0 listening on 0.0.0.0:8787 (mode: standalone)
+   [inkwell] Inkwell v1.11.0 listening on 0.0.0.0:8787 (mode: standalone)
    [inkwell] Open on this PC: http://localhost:8787
    [inkwell] On your tablet/phone (same Wi-Fi): http://192.168.1.20:8787
    [inkwell] chat PIN: 123456 (also in config.json)
@@ -82,7 +83,7 @@ Everything you download is on the
 
 **Android app (recommended):**
 
-1. Download **`inkwell-1.10.0.apk`** from the same Releases page.
+1. Download **`inkwell-1.11.0.apk`** from the same Releases page.
 2. Open the downloaded file. Android will ask to allow installing from this source — allow it, then tap
    **Install**.
 3. Open **Inkwell**. On first launch it shows **Connect to Inkwell** — type the address from step 1.5
@@ -216,9 +217,9 @@ Companions keep their own colours in every theme (Inky is the green squid by def
 - **Watt** — the little robot. Beeps in binary, always on watch.
 - **Pip** — the owl. Wide-eyed night shift, hoots at the fleet.
 
-Pick one in **gear → Settings → Companion** — your choice is remembered per device. You can also give
+Pick one in **gear → Settings → Companion** (or the **Pet** tab's Customise card) — your choice is remembered per device. You can also give
 your companion a **name** there (saved in `inkwell.mascot.name`, default is the character's own name);
-greetings and bubbles use it.
+greetings and bubbles use it. The **Pet** tab mirrors the picker, rename and the sound + barks toggles on one card, so both pages always stay in sync.
 
 Each companion also has its **own habitat** behind the assistant rail — Aquarium for Inky, Windowsill for Mochi, Mossy Grove for Bloop, Charging Nook for Watt and Moonlit Branch for Pip — with day/dusk/night lighting and a small weather chip. Use the **toy** and **treat** buttons in the habitat corner to play fetch or hand out a snack, and companions occasionally wander to another spot on the rail (and take short naps).
 
@@ -332,7 +333,7 @@ prefer an Edge/Chrome app window, or `--pidfile FILE` to record the server PID.
 - Run from source: `python server.py --port 8790` (everything is in `server.py` and `public/`).
 - Android app: see [`android/`](android/).
 - Windows installer: `python installer/build.py` (uses Inno Setup 6; bundles embeddable Python 3.12.7
-  and writes `dist/Inkwell-Setup-1.10.0.exe`).
+  and writes `dist/Inkwell-Setup-1.11.0.exe`).
 - The local collector and server are stdlib-only; no pip packages required at runtime.
 
 ## Credits / licence

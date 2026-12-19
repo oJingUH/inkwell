@@ -3,10 +3,11 @@
 
 const $ = (sel) => document.querySelector(sel);
 
-const PAGES = ['home', 'music', 'fleet', 'hermes', 'system', 'calendar'];
+const PAGES = ['home', 'music', 'fleet', 'hermes', 'system', 'calendar', 'pet'];
 
 const S = {
   page: 'home',
+  petNap: false,
   state: null,
   stateFailed: false,
   work: null,
@@ -2861,6 +2862,10 @@ function mascotHasContext() {
 
 function computeMood() {
   if (!inky) return;
+  if (S.petNap) {
+    inky.setMood('sleep');
+    return;
+  }
   if (focusTimerActive()) {
     inky.setMood('sleep');
     return;
@@ -2954,6 +2959,13 @@ function setPage(page) {
   } else if (page === 'calendar') {
     addPoller(pollCalendar, 60000);
     addPoller(pollMail, 30000);
+  } else if (page === 'pet') {
+    addPoller(pollTimers, 10000);
+    try { renderPetTab(); } catch (e) { /* ignore */ }
+    try { drawCharPreviews(); } catch (e) { /* ignore */ }
+  }
+  if (petStage && typeof petStage.setActive === 'function') {
+    try { petStage.setActive(page === 'pet'); } catch (e) { /* ignore */ }
   }
   if (page === 'system') {
     if (!S.history.length) S.historyStart = Date.now();
@@ -3138,33 +3150,35 @@ function currentCharId() {
 }
 
 function buildCharTiles() {
-  const grid = $('#char-grid');
-  if (!grid) return;
-  clear(grid);
-  charList().forEach((c) => {
-    if (!c || !c.id) return;
-    const tile = h('button', 'char-tile');
-    tile.type = 'button';
-    tile.dataset.charChoice = c.id;
-    tile.setAttribute('aria-pressed', 'false');
-    const cv = document.createElement('canvas');
-    cv.className = 'char-prev';
-    cv.dataset.charPreview = c.id;
-    cv.width = 64;
-    cv.height = 64;
-    cv.setAttribute('aria-hidden', 'true');
-    tile.appendChild(cv);
-    tile.appendChild(h('span', 'ct-name', c.name || c.id));
-    tile.appendChild(h('span', 'ct-tag', c.tagline || ''));
-    tile.addEventListener('click', () => { chooseCharacter(c.id); });
-    grid.appendChild(tile);
+  ['#char-grid', '#pet-char-grid'].forEach((sel) => {
+    const grid = $(sel);
+    if (!grid) return;
+    clear(grid);
+    charList().forEach((c) => {
+      if (!c || !c.id) return;
+      const tile = h('button', 'char-tile');
+      tile.type = 'button';
+      tile.dataset.charChoice = c.id;
+      tile.setAttribute('aria-pressed', 'false');
+      const cv = document.createElement('canvas');
+      cv.className = 'char-prev';
+      cv.dataset.charPreview = c.id;
+      cv.width = 64;
+      cv.height = 64;
+      cv.setAttribute('aria-hidden', 'true');
+      tile.appendChild(cv);
+      tile.appendChild(h('span', 'ct-name', c.name || c.id));
+      tile.appendChild(h('span', 'ct-tag', c.tagline || ''));
+      tile.addEventListener('click', () => { chooseCharacter(c.id); });
+      grid.appendChild(tile);
+    });
   });
   updateCharTiles();
 }
 
 function updateCharTiles() {
   const cur = currentCharId();
-  document.querySelectorAll('#char-grid .char-tile').forEach((t) => {
+  document.querySelectorAll('.char-tile[data-char-choice]').forEach((t) => {
     const on = t.dataset.charChoice === cur;
     t.setAttribute('aria-pressed', on ? 'true' : 'false');
   });
@@ -3181,26 +3195,28 @@ async function chooseCharacter(id) {
   if (!inky || typeof inky.setCharacter !== 'function') {
     try { localStorage.setItem(CHAR_KEY, id); } catch (e) { /* ignore */ }
     updateCharTiles();
+    try { renderPetTab(); } catch (e) { /* ignore */ }
     return;
   }
   let ok = false;
   try { ok = await inky.setCharacter(id); } catch (e) { ok = false; }
   if (!ok) return;
   try { localStorage.setItem(CHAR_KEY, id); } catch (e) { /* ignore */ }
+  S.petNap = false;
   updateCharTiles();
   updateHabitat();
   syncPetNameInput();
   try { initMascotStats(); } catch (e) { /* ignore */ }
   try { syncAccessories(); } catch (e) { /* ignore */ }
+  try { renderPetTab(); } catch (e) { /* ignore */ }
   // When the mascot stays behind the sheet overlay (portrait), the picked preview hops instead.
   if (!document.body.classList.contains('mascot-front')) {
-    const tile = document.querySelector('#char-grid .char-tile[data-char-choice="' + id + '"]');
-    if (tile) {
+    document.querySelectorAll('.char-tile[data-char-choice="' + id + '"]').forEach((tile) => {
       tile.classList.remove('just-picked');
       void tile.offsetWidth;
       tile.classList.add('just-picked');
       setTimeout(() => { tile.classList.remove('just-picked'); }, 600);
-    }
+    });
   }
 }
 
@@ -3245,6 +3261,66 @@ function syncSpeechToggle() {
     else if (v === 'false') on = false;
   } catch (e) { /* default on */ }
   speech.checked = on;
+}
+
+function petNameInputs() {
+  return Array.from(document.querySelectorAll('#pet-name-input, #pet-tab-name-input, #pet-custom-name-input'));
+}
+
+function bindPetNameInput(inp) {
+  if (!inp || inp.dataset.petNameBound) return;
+  inp.dataset.petNameBound = '1';
+  const commit = () => {
+    setPetName(inp.value);
+    syncPetNameInput();
+  };
+  inp.addEventListener('input', () => {
+    setPetName(inp.value);
+    syncPetNameInput(inp);
+  });
+  inp.addEventListener('change', commit);
+  inp.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Enter') {
+      ev.preventDefault();
+      commit();
+      try { inp.blur(); } catch (e) { /* ignore */ }
+    }
+  });
+}
+
+function syncPetPrefToggles() {
+  let soundOn = true;
+  try { if (localStorage.getItem('inkwell.mascot.sound') === 'false') soundOn = false; } catch (e) { /* default on */ }
+  const barksOn = barksEnabled();
+  ['#sound-toggle', '#pet-sound-toggle'].forEach((sel) => {
+    const el = $(sel);
+    if (el) el.checked = soundOn;
+  });
+  ['#set-barks', '#pet-barks-toggle'].forEach((sel) => {
+    const el = $(sel);
+    if (el) el.checked = barksOn;
+  });
+}
+
+function setPetPref(kind, on) {
+  const val = !!on;
+  if (kind === 'sound') {
+    let ok = false;
+    if (inky && typeof inky.setSound === 'function') {
+      try { inky.setSound(val); ok = true; } catch (e) { ok = false; }
+    }
+    if (!ok) petLSSet('inkwell.mascot.sound', val ? 'true' : 'false');
+  } else if (kind === 'barks') {
+    petLSSet(BARKS_PREFS_KEY, val ? '1' : '0');
+  } else if (kind === 'speech') {
+    let ok = false;
+    if (inky && typeof inky.setSpeech === 'function') {
+      try { inky.setSpeech(val); ok = true; } catch (e) { ok = false; }
+    }
+    if (!ok) petLSSet('inkwell.mascot.speech', val ? 'true' : 'false');
+  }
+  syncPetPrefToggles();
+  try { renderPetTab(); } catch (e) { /* ignore */ }
 }
 
 function syncLocationField(clearMsg) {
@@ -3640,27 +3716,12 @@ function setupSettings() {
   const speech = $('#speech-toggle');
   if (speech) {
     syncSpeechToggle();
-    speech.addEventListener('change', () => {
-      const val = !!speech.checked;
-      if (inky && typeof inky.setSpeech === 'function') {
-        try { inky.setSpeech(val); } catch (e) {
-          try { localStorage.setItem('inkwell.mascot.speech', val ? 'true' : 'false'); } catch (e2) { /* ignore */ }
-        }
-      } else {
-        try { localStorage.setItem('inkwell.mascot.speech', val ? 'true' : 'false'); } catch (e) { /* ignore */ }
-      }
-    });
+    speech.addEventListener('change', () => { setPetPref('speech', !!speech.checked); });
   }
   const sound = $('#sound-toggle');
   if (sound) {
     syncSoundToggle();
-    sound.addEventListener('change', () => {
-      const val = !!sound.checked;
-      if (inky && typeof inky.setSound === 'function') {
-        try { inky.setSound(val); return; } catch (e) { /* fall through */ }
-      }
-      try { localStorage.setItem('inkwell.mascot.sound', val ? 'true' : 'false'); } catch (e) { /* ignore */ }
-    });
+    sound.addEventListener('change', () => { setPetPref('sound', !!sound.checked); });
   }
   const barks = $('#set-barks');
   if (barks) {
@@ -3672,24 +3733,11 @@ function setupSettings() {
       barks.checked = on;
     };
     syncBarksToggle();
-    barks.addEventListener('change', () => {
-      petLSSet(BARKS_PREFS_KEY, barks.checked ? '1' : '0');
-    });
+    barks.addEventListener('change', () => { setPetPref('barks', !!barks.checked); });
   }
-  const nameInput = $('#pet-name-input');
-  if (nameInput) {
-    const commitName = () => { setPetName(nameInput.value); nameInput.value = storedPetName(); };
-    nameInput.addEventListener('input', () => { setPetName(nameInput.value); });
-    nameInput.addEventListener('change', commitName);
-    nameInput.addEventListener('keydown', (ev) => {
-      if (ev.key === 'Enter') {
-        ev.preventDefault();
-        commitName();
-        try { nameInput.blur(); } catch (e) { /* ignore */ }
-      }
-    });
-    syncPetNameInput();
-  }
+  petNameInputs().forEach(bindPetNameInput);
+  syncPetNameInput();
+  syncPetPrefToggles();
   window.addEventListener('resize', () => { if (!$('#settings-overlay').hidden) positionMascotForSheet(); });
   applyTheme(document.documentElement.dataset.theme, false);
   const locBtn = $('#location-save');
@@ -4229,6 +4277,7 @@ function applyMascotMoodUI(mood) {
   el.textContent = 'mood: ' + m;
   el.dataset.mood = m;
   el.hidden = false;
+  try { renderPetTab(); } catch (e) { /* ignore */ }
 }
 
 function computeMascotMood() {
@@ -4330,7 +4379,7 @@ function renderMascotStats() {
   if (!box) return;
   const all = statsRead();
   const raw = all[mascotStatsId()];
-  if (!raw || typeof raw !== 'object') { box.hidden = true; return; }
+  if (!raw || typeof raw !== 'object') { box.hidden = true; try { renderPetTab(); } catch (e) { /* ignore */ } return; }
   const rec = normStatsRec(raw, Date.now());
   const e = Math.round(rec.energy);
   const h = Math.round(rec.happy);
@@ -4342,6 +4391,7 @@ function renderMascotStats() {
   box.setAttribute('aria-label', label);
   box.title = label;
   box.hidden = false;
+  try { renderPetTab(); } catch (e) { /* ignore */ }
 }
 
 function initMascotStats() {
@@ -4453,19 +4503,30 @@ function currentPetName() {
 
 function setPetName(v) {
   const nm = cleanPetName(v);
+  let out = null;
   if (inky && typeof inky.setName === 'function') {
-    try { return inky.setName(nm); } catch (e) { /* fall through */ }
+    try { out = inky.setName(nm); } catch (e) { out = null; }
   }
-  if (nm) petLSSet(PET_NAME_KEY, nm);
-  else { try { localStorage.removeItem(PET_NAME_KEY); } catch (e) { /* ignore */ } }
-  return nm || defaultPetName();
+  if (out === null || out === undefined) {
+    if (nm) petLSSet(PET_NAME_KEY, nm);
+    else { try { localStorage.removeItem(PET_NAME_KEY); } catch (e) { /* ignore */ } }
+    out = nm || defaultPetName();
+  }
+  try { syncPetNameInput(); } catch (e) { /* ignore */ }
+  try { renderPetTab(); } catch (e) { /* ignore */ }
+  return out;
 }
 
-function syncPetNameInput() {
-  const input = $('#pet-name-input');
-  if (!input) return;
-  input.value = storedPetName();
-  input.placeholder = defaultPetName();
+function syncPetNameInput(except) {
+  const val = storedPetName();
+  const def = defaultPetName();
+  petNameInputs().forEach((inp) => {
+    inp.placeholder = def;
+    if (inp === except) return;
+    if (inp.value !== val) inp.value = val;
+  });
+  const canName = document.getElementById('pet-can-name');
+  if (canName) canName.textContent = currentPetName();
 }
 
 /* ---- accessories (art lane supplies public/assets/accessories/; absent = no-op) ---- */
@@ -4532,8 +4593,375 @@ function scheduleInteractionBriefing() {
 function handleMascotInteract(kind) {
   try { noteMascotActivity(kind); } catch (e) { /* ignore */ }
   try { noteMascotStats(kind); } catch (e) { /* ignore */ }
+  try { petHistoryNote(String(kind)); } catch (e) { /* ignore */ }
   if (String(kind) === 'pet') { try { syncAccessories(); } catch (e) { /* ignore */ } }
   if (briefingPending()) maybeDailyBriefing('pet');
+  try { renderPetTab(); } catch (e) { /* ignore */ }
+}
+
+/* ------------------------------------------------------------------ */
+/* Pet tab (v1.11.0) — companion, features, stats, customise           */
+/* ------------------------------------------------------------------ */
+const HISTORY_KEY = 'inkwell.mascot.history';
+const MILESTONE_STEPS = [5, 10, 25, 50, 100];
+let petStage = null;
+let petStageChar = null;
+let petStageAccKey = '';
+
+function petHistoryRead() {
+  let o = null;
+  try { o = JSON.parse(petLSGet(HISTORY_KEY, '')); } catch (e) { o = null; }
+  const out = { firstSeen: 0, plays: 0, treats: 0 };
+  if (o && typeof o === 'object' && !Array.isArray(o)) {
+    if (typeof o.firstSeen === 'number' && isFinite(o.firstSeen) && o.firstSeen > 0) out.firstSeen = Math.min(o.firstSeen, Date.now());
+    if (typeof o.plays === 'number' && isFinite(o.plays) && o.plays >= 0) out.plays = Math.floor(o.plays);
+    if (typeof o.treats === 'number' && isFinite(o.treats) && o.treats >= 0) out.treats = Math.floor(o.treats);
+  }
+  return out;
+}
+
+function petHistoryWrite(o) {
+  petLSSet(HISTORY_KEY, JSON.stringify({
+    firstSeen: (o && o.firstSeen) || 0,
+    plays: (o && o.plays) || 0,
+    treats: (o && o.treats) || 0
+  }));
+}
+
+function petHistoryEnsure() {
+  const h = petHistoryRead();
+  if (!h.firstSeen) {
+    h.firstSeen = Date.now();
+    petHistoryWrite(h);
+  }
+  return h;
+}
+
+function petHistoryNote(kind) {
+  if (kind !== 'play' && kind !== 'treat') return;
+  const h = petHistoryEnsure();
+  if (kind === 'play') h.plays += 1;
+  else h.treats += 1;
+  petHistoryWrite(h);
+}
+
+function petHistorySnapshot() { return petHistoryEnsure(); }
+
+function petTotalCount() {
+  let o = {};
+  try {
+    const raw = JSON.parse(petLSGet('inkwell.mascot.pets', '{}'));
+    if (raw && typeof raw === 'object') o = raw;
+  } catch (e) { o = {}; }
+  let n = 0;
+  Object.keys(o).forEach((k) => {
+    const v = Number(o[k]);
+    if (isFinite(v) && v > 0) n += Math.floor(v);
+  });
+  return n;
+}
+
+function currentPetCount() {
+  const ctl = petController();
+  try {
+    if (ctl && typeof ctl.petCount === 'function') return ctl.petCount();
+  } catch (e) { /* ignore */ }
+  let o = {};
+  try { o = JSON.parse(petLSGet('inkwell.mascot.pets', '{}')) || {}; } catch (e) { o = {}; }
+  const v = Number(o[currentCharId()]);
+  return isFinite(v) && v > 0 ? Math.floor(v) : 0;
+}
+
+function fmtPetDate(ms) {
+  const d = new Date(ms);
+  if (isNaN(d.getTime())) return '—';
+  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+}
+
+function setPetVital(barSel, numSel, val) {
+  const bar = $(barSel);
+  const num = $(numSel);
+  if (bar) bar.style.width = (val == null ? 0 : Math.max(0, Math.min(100, val))) + '%';
+  if (num) {
+    num.textContent = val == null ? '—' : String(val);
+    num.classList.toggle('dim', val == null);
+  }
+}
+
+function setPetStat(sel, val) {
+  const el = $(sel);
+  if (!el) return;
+  if (val == null) {
+    el.textContent = '—';
+    el.classList.add('dim');
+  } else {
+    el.textContent = String(val);
+    el.classList.remove('dim');
+  }
+}
+
+function renderPetMilestones() {
+  const box = $('#pet-milestones');
+  if (!box) return;
+  clear(box);
+  const n = currentPetCount();
+  box.appendChild(h('span', 'pm-k', 'Milestones'));
+  let nextStep = null;
+  MILESTONE_STEPS.forEach((m) => { if (nextStep === null && n < m) nextStep = m; });
+  MILESTONE_STEPS.forEach((m) => {
+    const hit = n >= m;
+    const isNext = !hit && m === nextStep;
+    const chip = h('span', 'pm-chip' + (hit ? ' hit' : isNext ? ' next' : ''), String(m));
+    chip.title = hit ? m + ' pets reached' : (m + ' pets' + (isNext ? ' — next' : ''));
+    chip.setAttribute('aria-label', hit ? m + ' pets reached' : m + ' pets');
+    box.appendChild(chip);
+  });
+}
+
+function renderPetAccessories() {
+  const box = $('#pet-accessories');
+  if (!box) return;
+  clear(box);
+  const ups = (accessoryCatalog && Array.isArray(accessoryCatalog.unlocks)) ? accessoryCatalog.unlocks : [];
+  if (!ups.length) {
+    box.appendChild(h('span', 'pa-empty', 'Accessories: none yet (10/25/50/100 pets).'));
+    return;
+  }
+  const n = currentPetCount();
+  const unlocked = unlockedAccessoriesFor(currentCharId()).map((u) => u.id);
+  box.appendChild(h('span', 'pm-k', 'Accessories'));
+  ups.forEach((u) => {
+    const hit = unlocked.indexOf(u.id) !== -1 || n >= Number(u.at);
+    const chip = h('span', 'pacc-chip' + (hit ? ' hit' : ''), (u.name || u.id) + (hit ? ' ✓' : ' · ' + u.at));
+    chip.title = hit ? (u.name || u.id) + ' unlocked' : 'Unlocks at ' + u.at + ' pets';
+    box.appendChild(chip);
+  });
+}
+
+function syncPetStage() {
+  if (!petStage) return;
+  try {
+    const cid = currentCharId();
+    if (petStageChar !== cid) {
+      petStageChar = cid;
+      petStage.setCharacter(cid);
+    }
+    const ups = unlockedAccessoriesFor(cid);
+    const key = ups.map((u) => u.id).join(',');
+    if (key !== petStageAccKey) {
+      petStageAccKey = key;
+      petStage.setAccessories(ups);
+    }
+    const asleep = S.petNap || focusTimerActive() ||
+      !!(inky && typeof inky._state === 'function' && inky._state().mood === 'sleep');
+    petStage.setAnim(asleep ? 'sleep' : 'idle');
+  } catch (e) { /* ignore */ }
+}
+
+function reactPetStage(anim, ms) {
+  if (!petStage || typeof petStage.setAnim !== 'function') return;
+  try { petStage.setAnim(anim, ms); } catch (e) { /* ignore */ }
+}
+
+function initPetStage() {
+  const cv = document.getElementById('pet-stage-canvas');
+  if (!cv || petStage) return;
+  if (!window.Inky || typeof window.Inky.mountPreview !== 'function') return;
+  try {
+    petStage = window.Inky.mountPreview(cv, { character: currentCharId(), active: S.page === 'pet' });
+  } catch (e) { petStage = null; }
+  if (petStage) {
+    petStageChar = currentCharId();
+    petStageAccKey = '';
+    syncPetStage();
+  }
+}
+
+function renderPetTab() {
+  const page = document.getElementById('page-pet');
+  if (!page) return;
+  const name = currentPetName();
+  const canName = $('#pet-can-name');
+  if (canName) canName.textContent = name;
+  const cid = currentCharId();
+  const meta = charList().find((c) => c && c.id === cid) || { id: cid, name: name, tagline: '' };
+  const charline = $('#pet-tab-charline');
+  if (charline) charline.textContent = (meta.name || cid) + (meta.tagline ? ' · ' + meta.tagline : '');
+  const stageBtn = $('#pet-stage');
+  if (stageBtn) stageBtn.setAttribute('aria-label', 'Pet ' + (name || meta.name || 'companion'));
+  const stageCv = document.getElementById('pet-stage-canvas');
+  if (stageCv) stageCv.setAttribute('aria-label', (name || meta.name || 'Companion') + ' preview');
+
+  const mood = currentMascotMood();
+  const moodEl = $('#pet-tab-mood');
+  if (moodEl) {
+    moodEl.textContent = 'mood: ' + mood;
+    moodEl.dataset.mood = mood;
+  }
+
+  const snap = mascotStatsSnapshot();
+  const rec = snap && snap.rec ? snap.rec : null;
+  setPetVital('#pet-vital-energy', '#pet-vital-energy-n', rec ? Math.round(rec.energy) : null);
+  setPetVital('#pet-vital-happy', '#pet-vital-happy-n', rec ? Math.round(rec.happy) : null);
+
+  renderPetMilestones();
+  renderPetAccessories();
+
+  const hist = petHistoryEnsure();
+  const focus = focusStats();
+  const timersN = Array.isArray(S.timers) ? S.timers.length : 0;
+  setPetStat('#pstat-timers', timersN);
+  setPetStat('#pstat-pets', petTotalCount());
+  setPetStat('#pstat-plays', hist.firstSeen ? hist.plays : null);
+  setPetStat('#pstat-treats', hist.firstSeen ? hist.treats : null);
+  setPetStat('#pstat-focus-today', hist.firstSeen ? focus.today : null);
+  setPetStat('#pstat-focus-streak', hist.firstSeen ? focus.streak : null);
+
+  const days = hist.firstSeen ? Math.max(1, Math.floor((Date.now() - hist.firstSeen) / 86400000) + 1) : null;
+  const heroSince = $('#pet-hero-since');
+  if (heroSince) heroSince.textContent = days ? (days + (days === 1 ? ' day' : ' days') + ' together') : '—';
+  const daysTogether = $('#pet-days-together');
+  if (daysTogether) daysTogether.textContent = hist.firstSeen ? ('since ' + fmtPetDate(hist.firstSeen)) : '—';
+  const firstSeenEl = $('#pstat-first-seen');
+  if (firstSeenEl) firstSeenEl.textContent = hist.firstSeen ? fmtPetDate(hist.firstSeen) : '—';
+
+  const focusActive = focusTimerActive();
+  const focusLbl = $('#pet-act-focus-lbl');
+  if (focusLbl) focusLbl.textContent = focusActive ? 'Stop focus' : 'Focus';
+  const focusBtn = $('#pet-act-focus');
+  if (focusBtn) focusBtn.setAttribute('aria-label', focusActive ? 'Stop focus session' : 'Start a focus session');
+
+  const napBtn = document.querySelector('.pet-act[data-pet-action="nap"]');
+  if (napBtn) napBtn.setAttribute('aria-pressed', S.petNap ? 'true' : 'false');
+
+  syncPetNameInput();
+  updateCharTiles();
+  syncPetPrefToggles();
+  syncPetStage();
+  try { drawCharPreviews(); } catch (e) { /* ignore */ }
+}
+
+async function runPetAction(action) {
+  const kind = String(action || '');
+  const ctl = petController();
+  try {
+    if (kind === 'pet') {
+      if (ctl && typeof ctl.petOnce === 'function') ctl.petOnce();
+      else {
+        handleMascotInteract('pet');
+        petSay(ctl && typeof ctl.pickLine === 'function' ? ctl.pickLine('pet') : '♥', 4500);
+      }
+      reactPetStage('boop', 600);
+    } else if (kind === 'play') {
+      if (ctl && typeof ctl.playToy === 'function') ctl.playToy();
+      reactPetStage('wow', 900);
+    } else if (kind === 'treat') {
+      if (ctl && typeof ctl.giveTreat === 'function') ctl.giveTreat();
+      reactPetStage('boop', 500);
+    } else if (kind === 'nap') {
+      S.petNap = true;
+      if (ctl && typeof ctl.setMood === 'function') {
+        try { ctl.setMood('sleep'); } catch (e) { /* ignore */ }
+      }
+      petSay(ctl && typeof ctl.pickLine === 'function' ? ctl.pickLine('sleep') : 'Zzz…', 4500);
+    } else if (kind === 'wake') {
+      S.petNap = false;
+      if (ctl && typeof ctl.setMood === 'function') {
+        try { ctl.setMood('idle'); } catch (e) { /* ignore */ }
+      }
+      computeMood();
+      try { computeMascotMood(); } catch (e) { /* ignore */ }
+      petSay('Up! Ready when you are.', 4000);
+    } else if (kind === 'focus') {
+      if (focusTimerActive()) {
+        await cancelFocusSession();
+      } else {
+        S.petNap = false;
+        await askPet('focus 25');
+      }
+    }
+  } catch (e) { /* never throw */ }
+  try { syncPetStage(); } catch (e) { /* ignore */ }
+  try { renderPetTab(); } catch (e) { /* ignore */ }
+}
+
+function railAskVisible() {
+  const rail = document.querySelector('.rail');
+  if (!rail) return false;
+  const r = rail.getBoundingClientRect();
+  if (r.width <= 0 || r.height <= 0) return false;
+  try {
+    const cs = getComputedStyle(rail);
+    return cs.display !== 'none' && cs.visibility !== 'hidden';
+  } catch (e) { return true; }
+}
+
+function fillAskBar(text) {
+  const form = $('#rail-ask');
+  const input = $('#rail-ask-input');
+  const btn = $('#hab-ask');
+  if (!form || !input || !railAskVisible()) return false;
+  if (form.hidden) {
+    form.hidden = false;
+    if (btn) btn.setAttribute('aria-expanded', 'true');
+    try { voiceRefreshUI(); } catch (e) { /* ignore */ }
+  }
+  input.value = String(text == null ? '' : text);
+  try {
+    input.focus();
+    const n = input.value.length;
+    input.setSelectionRange(n, n);
+  } catch (e) { /* ignore */ }
+  return true;
+}
+
+async function petTry(el) {
+  if (!el) return;
+  const mode = el.dataset.try || '';
+  const text = el.dataset.text || '';
+  try {
+    if (mode === 'bark') {
+      const line = checkBarks(true);
+      if (!line) petSay(barksEnabled() ? 'Nothing to bark about right now.' : 'Smart barks are off — turn them on in Customise.', 4500);
+      return;
+    }
+    if (mode === 'ask') {
+      if (text) await askPet(text);
+      return;
+    }
+    if (text) {
+      if (fillAskBar(text)) return;
+      await askPet(text);
+    }
+  } catch (e) { /* never throw */ }
+}
+
+function setupPetTab() {
+  initPetStage();
+  const actions = $('#pet-actions');
+  if (actions) {
+    actions.addEventListener('click', (ev) => {
+      const btn = ev.target && ev.target.closest ? ev.target.closest('[data-pet-action]') : null;
+      if (!btn) return;
+      runPetAction(btn.dataset.petAction);
+    });
+  }
+  const stage = $('#pet-stage');
+  if (stage) stage.addEventListener('click', () => { runPetAction('pet'); });
+  const can = document.querySelector('.pet-can-card');
+  if (can) {
+    can.addEventListener('click', (ev) => {
+      const btn = ev.target && ev.target.closest ? ev.target.closest('.pet-try') : null;
+      if (!btn) return;
+      petTry(btn);
+    });
+  }
+  const sound = $('#pet-sound-toggle');
+  if (sound) sound.addEventListener('change', () => { setPetPref('sound', !!sound.checked); });
+  const barks = $('#pet-barks-toggle');
+  if (barks) barks.addEventListener('change', () => { setPetPref('barks', !!barks.checked); });
+  syncPetPrefToggles();
+  renderPetTab();
 }
 
 function petWeatherText() {
@@ -4807,6 +5235,7 @@ function renderTimers() {
   clear(el);
   if (!list.length && !showStats) {
     el.hidden = true;
+    try { renderPetTab(); } catch (e) { /* ignore */ }
     return;
   }
   list.forEach((t) => {
@@ -4846,6 +5275,7 @@ function renderTimers() {
     el.appendChild(stat);
   }
   el.hidden = false;
+  try { renderPetTab(); } catch (e) { /* ignore */ }
 }
 
 function updateTimerChips() {
@@ -5090,11 +5520,12 @@ function checkBarks(force) {
       barksPrevAgents = cur;
     }
 
-    if (!line) return;
+    if (!line) return '';
     cd[ruleId] = now;
     cd._any = now;
     writeBarkCooldowns(cd);
     try { ctl.say(line, 5000); } catch (e) { /* ignore */ }
+    return line;
   } catch (e) { /* never throw */ }
 }
 
@@ -5586,6 +6017,15 @@ window.inkwellPet = {
     note: noteMascotActivity,
     lines: () => (window.Inky && window.Inky.MOOD_LINES) || {},
   },
+  petTab: {
+    render: renderPetTab,
+    action: runPetAction,
+    try: petTry,
+    fillAskBar: fillAskBar,
+    stage: () => (petStage && typeof petStage.state === 'function') ? petStage.state() : null,
+    history: petHistorySnapshot,
+    stageReact: reactPetStage,
+  },
   tama: {
     stats: mascotStatsSnapshot,
     init: initMascotStats,
@@ -5744,6 +6184,7 @@ async function init() {
   }
   setupHabitat();
   setupPetAssistant();
+  setupPetTab();
   updateHabitat();
   setInterval(() => { updateHabitat(); }, 300000);
   tickClock();

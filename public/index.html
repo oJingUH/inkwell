@@ -232,6 +232,139 @@
         </div>
       </div>
     </section>
+    <!-- ============ PET ============ -->
+    <section class="page" id="page-pet" data-page="pet" hidden>
+      <div class="grid pet-grid">
+        <article class="card s7 pet-hero-card">
+          <div class="card-head">
+            <div class="label">Companion</div>
+            <div class="card-meta" id="pet-hero-since">—</div>
+          </div>
+          <div class="pet-hero">
+            <button type="button" class="pet-stage" id="pet-stage" aria-label="Pet the companion" title="Pet">
+              <canvas id="pet-stage-canvas" width="32" height="32" aria-hidden="true"></canvas>
+            </button>
+            <div class="pet-id">
+              <input id="pet-tab-name-input" class="location-input pet-name-input" type="text" maxlength="20" autocomplete="off" spellcheck="false" placeholder="Inky" aria-label="Pet name">
+              <div class="pet-sub">
+                <span class="chip pet-mood-chip" id="pet-tab-mood" data-mood="neutral">mood: neutral</span>
+                <span class="pet-charline" id="pet-tab-charline">—</span>
+              </div>
+              <div class="pet-vitals">
+                <div class="pv-row"><span class="pv-k">⚡ Energy</span><div class="bar pv-bar"><i id="pet-vital-energy"></i></div><span class="pv-v num" id="pet-vital-energy-n">—</span></div>
+                <div class="pv-row"><span class="pv-k">♥ Happy</span><div class="bar pv-bar"><i id="pet-vital-happy"></i></div><span class="pv-v num" id="pet-vital-happy-n">—</span></div>
+              </div>
+              <div class="pet-milestones" id="pet-milestones" aria-label="Milestones"></div>
+              <div class="pet-accessories" id="pet-accessories"></div>
+            </div>
+          </div>
+          <div class="pet-actions" id="pet-actions" role="group" aria-label="Pet actions">
+            <button type="button" class="pet-act" data-pet-action="pet" aria-label="Pet"><span class="pa-ico" aria-hidden="true">♥</span><span class="pa-lbl">Pet</span></button>
+            <button type="button" class="pet-act" data-pet-action="play" aria-label="Play"><span class="pa-ico" aria-hidden="true">🎾</span><span class="pa-lbl">Play</span></button>
+            <button type="button" class="pet-act" data-pet-action="treat" aria-label="Treat"><span class="pa-ico" aria-hidden="true">🍪</span><span class="pa-lbl">Treat</span></button>
+            <button type="button" class="pet-act" data-pet-action="nap" aria-label="Nap"><span class="pa-ico" aria-hidden="true">😴</span><span class="pa-lbl">Nap</span></button>
+            <button type="button" class="pet-act" data-pet-action="wake" aria-label="Wake"><span class="pa-ico" aria-hidden="true">☀</span><span class="pa-lbl">Wake</span></button>
+            <button type="button" class="pet-act" data-pet-action="focus" id="pet-act-focus" aria-label="Focus session"><span class="pa-ico" aria-hidden="true">🎯</span><span class="pa-lbl" id="pet-act-focus-lbl">Focus</span></button>
+          </div>
+        </article>
+
+        <article class="card s5 pet-stats-card">
+          <div class="card-head">
+            <div class="label">Stats &amp; history</div>
+            <div class="card-meta" id="pet-days-together">—</div>
+          </div>
+          <div class="pet-stat-grid" id="pet-stat-grid">
+            <div class="pstat"><span class="pstat-k">Timers active</span><b class="pstat-v num" id="pstat-timers">—</b></div>
+            <div class="pstat"><span class="pstat-k">Pets</span><b class="pstat-v num" id="pstat-pets">—</b></div>
+            <div class="pstat"><span class="pstat-k">Plays</span><b class="pstat-v num" id="pstat-plays">—</b></div>
+            <div class="pstat"><span class="pstat-k">Treats</span><b class="pstat-v num" id="pstat-treats">—</b></div>
+            <div class="pstat"><span class="pstat-k">Focus today</span><b class="pstat-v num" id="pstat-focus-today">—</b></div>
+            <div class="pstat"><span class="pstat-k">Focus streak</span><b class="pstat-v num" id="pstat-focus-streak">—</b></div>
+          </div>
+          <div class="pet-days-line" id="pet-days-line">First seen: <span id="pstat-first-seen">—</span></div>
+        </article>
+
+        <article class="card s7 pet-can-card">
+          <div class="card-head">
+            <div class="label">What <span id="pet-can-name">Inky</span> can do</div>
+            <div class="card-meta">tap an example to try it</div>
+          </div>
+          <div class="pet-can-grid">
+            <section class="pet-can-sec pet-can-ask">
+              <div class="pcs-h">💬 Ask — type or talk</div>
+              <div class="pcs-chips">
+                <button type="button" class="pet-try" data-try="fill" data-text="What's up?">What's up?</button>
+                <button type="button" class="pet-try" data-try="fill" data-text="How's the weather?">Weather</button>
+                <button type="button" class="pet-try" data-try="fill" data-text="What time is it?">Time</button>
+                <button type="button" class="pet-try" data-try="fill" data-text="What's next on my calendar?">Next event</button>
+                <button type="button" class="pet-try" data-try="fill" data-text="Any unread mail?">Mail</button>
+              </div>
+            </section>
+            <section class="pet-can-sec pet-can-timers">
+              <div class="pcs-h">⏱ Timers &amp; reminders</div>
+              <div class="pcs-chips">
+                <button type="button" class="pet-try" data-try="fill" data-text="timer 10 min">timer 10 min</button>
+                <button type="button" class="pet-try" data-try="fill" data-text="remind me in 20 min to stretch">remind 20 min</button>
+                <button type="button" class="pet-try" data-try="fill" data-text="cancel timers">cancel timers</button>
+              </div>
+            </section>
+            <section class="pet-can-sec">
+              <div class="pcs-h">🎯 Focus sessions</div>
+              <div class="pcs-chips">
+                <button type="button" class="pet-try" data-try="ask" data-text="focus 25">Focus 25</button>
+                <button type="button" class="pet-try" data-try="ask" data-text="focus 45">Focus 45</button>
+                <button type="button" class="pet-try" data-try="ask" data-text="focus cancel">Stop focus</button>
+              </div>
+            </section>
+            <section class="pet-can-sec">
+              <div class="pcs-h">☀ Daily briefing</div>
+              <div class="pcs-chips">
+                <button type="button" class="pet-try" data-try="ask" data-text="what's up">Show my briefing</button>
+              </div>
+            </section>
+            <section class="pet-can-sec pet-can-barks">
+              <div class="pcs-h">🗨 Smart barks</div>
+              <div class="pcs-chips">
+                <button type="button" class="pet-try" data-try="bark" data-text="bark">Bark now</button>
+              </div>
+            </section>
+          </div>
+          <div class="pet-can-tip">Tap the mic in the ask bar to talk. Focus sessions make the pet nap; smart barks cover rain or snow, RAM/disk nearly full, sunrise &amp; sunset, full moon and fleet agents done.</div>
+        </article>
+
+        <article class="card s5 pet-custom-card">
+          <div class="card-head">
+            <div class="label">Customise</div>
+            <div class="card-meta">synced with Settings</div>
+          </div>
+          <div class="char-grid pet-char-grid" id="pet-char-grid" role="group" aria-label="Companion"></div>
+          <div class="name-row">
+            <label class="name-label" for="pet-custom-name-input">Pet name</label>
+            <input id="pet-custom-name-input" class="location-input name-input pet-name-input" type="text" maxlength="20" autocomplete="off" spellcheck="false" placeholder="Inky" aria-label="Pet name">
+          </div>
+          <div class="behavior-row pet-toggle-row">
+            <div>
+              <div class="behavior-label">Companion sounds</div>
+              <div class="behavior-sub">Tiny chirps on boops, pets and little celebrations.</div>
+            </div>
+            <label class="switch" aria-label="Companion sounds">
+              <input type="checkbox" id="pet-sound-toggle" checked>
+              <span class="switch-track" aria-hidden="true"></span>
+            </label>
+          </div>
+          <div class="behavior-row pet-toggle-row">
+            <div>
+              <div class="behavior-label">Smart barks</div>
+              <div class="behavior-sub">Occasional weather, system and fleet remarks from your companion.</div>
+            </div>
+            <label class="switch" aria-label="Smart barks">
+              <input type="checkbox" id="pet-barks-toggle" checked>
+              <span class="switch-track" aria-hidden="true"></span>
+            </label>
+          </div>
+        </article>
+      </div>
+    </section>
     </div>
     <aside class="rail" aria-label="Assistant">
       <div class="habitat" id="habitat" aria-hidden="true">
@@ -289,6 +422,12 @@
       <span class="pill">
         <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18"/><path d="M8 3v4"/><path d="M16 3v4"/></svg>
         <span class="tab-label">Calendar</span>
+      </span>
+    </a>
+    <a href="#pet" data-tab="pet" class="tab">
+      <span class="pill">
+        <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="7.2" cy="10" r="1.8"/><circle cx="11" cy="6.4" r="1.8"/><circle cx="15.8" cy="7.6" r="1.8"/><circle cx="18.8" cy="11.6" r="1.6"/><path d="M6.3 17c0-2.6 2.6-4.6 5.8-4.6s5.8 2 5.8 4.6c0 2-1.5 3.2-3.4 3.2-1 0-1.6-.4-2.4-.4s-1.4.4-2.4.4c-1.9 0-3.4-1.2-3.4-3.2z"/></svg>
+        <span class="tab-label">Pet</span>
       </span>
     </a>
   </nav>

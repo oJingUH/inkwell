@@ -1294,6 +1294,27 @@
       if (MILESTONES.indexOf(n) !== -1) celebrateMilestone(n);
     }
 
+    /* ---- one-shot pet (Pet tab action) ---- */
+    function petOnce() {
+      if (destroyed || petting || dragging) return false;
+      resetRoam(true, false);
+      resetBoopChain();
+      var now = performance.now();
+      currentAnim = 'boop';
+      animStart = now;
+      boopActive = true;
+      boopUntil = now + 420;
+      blinkActive = false;
+      for (var hi = 0; hi < 3; hi++) spawnHeart(hi > 0);
+      say(pickLine('pet'), true);
+      playVoice('pet');
+      syncSleepingClass();
+      var n = bumpPet(currentId);
+      notifyInteract('pet');
+      if (MILESTONES.indexOf(n) !== -1) celebrateMilestone(n);
+      return true;
+    }
+
     /* ---- mood ---- */
     function setMood(mood) {
       if (destroyed) return;
@@ -1653,6 +1674,7 @@
         return { id: m.id, name: m.name, tagline: m.tagline };
       },
       petCount: petCount,
+      petOnce: petOnce,
       playToy: playToy,
       giveTreat: giveTreat,
       setLastActivity: setLastActivity,
@@ -1717,10 +1739,189 @@
     };
   }
 
+  /* ---- animated stage preview (Pet tab) — lightweight, no gestures, no position ---- */
+  function mountPreview(canvas, opts) {
+    opts = opts || {};
+    if (!canvas) return null;
+    var ctx = null;
+    try { ctx = canvas.getContext('2d'); } catch (e) { ctx = null; }
+    if (!ctx) return null;
+
+    var destroyed = false;
+    var active = opts.active !== false;
+    var rafId = null;
+    var curId = hasCharacter(opts.character) ? String(opts.character).toLowerCase() : 'inky';
+    var manifest = null;
+    var img = null;
+    var ready = false;
+    var animName = 'idle';
+    var holdAnim = '';
+    var holdUntil = 0;
+    var animStart = performance.now();
+    var accList = [];
+    var accImgs = {};
+    var reduced = false;
+    try {
+      var mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+      if (mq) reduced = mq.matches;
+    } catch (e) { reduced = false; }
+
+    function animDefFor(name) {
+      var anims = (manifest && manifest.animations) || FALLBACK_ANIMS;
+      if (anims[name]) return anims[name];
+      if (name === 'hooray' && anims.wow) return anims.wow;
+      return anims.idle || FALLBACK_ANIMS.idle;
+    }
+
+    function draw() {
+      if (destroyed) return;
+      var now = performance.now();
+      if (holdAnim && now >= holdUntil) { holdAnim = ''; holdUntil = 0; }
+      var name = holdAnim || animName;
+      var def = animDefFor(name);
+      var frames = (def && def.frames && def.frames.length) ? def.frames : [0];
+      var fps = (def && def.fps) || 4;
+      var idx = 0;
+      if (!reduced || name === 'boop' || name === 'wow') {
+        idx = Math.floor(((now - animStart) / 1000) * fps);
+        if (idx < 0) idx = 0;
+        if (def && def.loop === false && !holdAnim) idx = Math.min(idx, frames.length - 1);
+        else idx = idx % frames.length;
+      }
+      var frame = frames[idx];
+      if (frame === undefined) frame = frames[0];
+      var cols = (manifest && manifest.cols) || 8;
+      var cell = (manifest && manifest.cell) || 32;
+      var col = frame % cols;
+      var row = Math.floor(frame / cols);
+      ctx.imageSmoothingEnabled = false;
+      try { ctx.imageSmoothingQuality = 'low'; } catch (e) { /* ignore */ }
+      ctx.clearRect(0, 0, 32, 32);
+      if (ready && img && img.complete && img.naturalWidth > 0) {
+        ctx.drawImage(img, col * cell, row * cell, cell, cell, 0, 0, 32, 32);
+        for (var i = 0; i < accList.length; i++) {
+          var a = accList[i];
+          var rec = accImgs[a.id];
+          if (!rec || !rec.ready || !rec.img || !rec.img.naturalWidth) continue;
+          var r = a.rect || [0, 0, 32, 32];
+          try { ctx.drawImage(rec.img, r[0], r[1], r[2], r[3], r[0], r[1], r[2], r[3]); } catch (e) { /* ignore */ }
+        }
+      }
+      rafId = active ? requestAnimationFrame(draw) : null;
+    }
+
+    function load(id) {
+      var key = hasCharacter(id) ? String(id).toLowerCase() : 'inky';
+      curId = key;
+      ready = false;
+      img = null;
+      manifest = null;
+      return fetchManifest(key).then(function (m) {
+        if (destroyed) return false;
+        if (!m || m.id !== key) m = fallbackManifest();
+        m.id = key;
+        manifest = m;
+        var im = new Image();
+        img = im;
+        im.onload = function () { if (!destroyed && im.naturalWidth > 0) ready = true; };
+        im.onerror = function () { ready = false; };
+        im.src = '/' + (m.image || 'assets/inky-sheet.png');
+        animStart = performance.now();
+        return true;
+      }).catch(function () { return false; });
+    }
+
+    function normalizeAcc(u) {
+      if (!u || !u.id || !u.image) return null;
+      var rect = (Array.isArray(u.rect) && u.rect.length === 4) ? u.rect.map(Number) : [0, 0, 32, 32];
+      for (var i = 0; i < 4; i++) if (!isFinite(rect[i])) return null;
+      if (rect[0] < 0 || rect[1] < 0 || rect[2] < 1 || rect[3] < 1 || rect[0] + rect[2] > 32 || rect[1] + rect[3] > 32) rect = [0, 0, 32, 32];
+      return { id: String(u.id), image: String(u.image), rect: rect };
+    }
+
+    function setAccessories(list) {
+      if (destroyed) return;
+      var src = Array.isArray(list) ? list : [];
+      accList = [];
+      for (var i = 0; i < src.length; i++) {
+        var e = normalizeAcc(src[i]);
+        if (!e) continue;
+        var dup = false;
+        for (var j = 0; j < accList.length; j++) if (accList[j].id === e.id) { dup = true; break; }
+        if (dup) continue;
+        accList.push(e);
+        if (!accImgs[e.id]) {
+          (function (entry) {
+            var im = new Image();
+            var rec = { img: im, ready: false };
+            accImgs[entry.id] = rec;
+            im.onload = function () { if (!destroyed && im.naturalWidth > 0) rec.ready = true; };
+            im.onerror = function () { rec.ready = false; };
+            im.src = '/' + String(entry.image).replace(/^\/+/, '');
+          })(e);
+        }
+      }
+    }
+
+    function setCharacter(id) {
+      if (destroyed) return Promise.resolve(false);
+      var key = hasCharacter(id) ? String(id).toLowerCase() : 'inky';
+      if (key === curId && manifest) return Promise.resolve(true);
+      return load(key);
+    }
+
+    function setAnim(name, holdMs) {
+      if (destroyed) return;
+      var n = String(name || 'idle');
+      if (holdMs) {
+        holdAnim = n;
+        holdUntil = performance.now() + holdMs;
+      } else {
+        animName = n;
+        animStart = performance.now();
+      }
+    }
+
+    function setActive(on) {
+      active = !!on;
+      if (active && !rafId && !destroyed) draw();
+      else if (!active && rafId) { cancelAnimationFrame(rafId); rafId = null; }
+    }
+
+    load(curId);
+    if (active) draw();
+
+    return {
+      setCharacter: setCharacter,
+      setAccessories: setAccessories,
+      setAnim: setAnim,
+      setActive: setActive,
+      state: function () {
+        return {
+          character: curId,
+          anim: holdAnim || animName,
+          accessories: accList.map(function (a) { return a.id; }),
+          active: active,
+          ready: ready,
+          asset: manifest ? manifest.image : null
+        };
+      },
+      destroy: function () {
+        if (destroyed) return;
+        destroyed = true;
+        if (rafId) cancelAnimationFrame(rafId);
+        rafId = null;
+        accList = [];
+        accImgs = {};
+      }
+    };
+  }
+
   window.Inky = {
     CHARACTERS: CHARACTERS,
     MOOD_LINES: MOOD_LINES,
     mount: mount,
+    mountPreview: mountPreview,
     drawPreview: drawPreview
   };
 })();

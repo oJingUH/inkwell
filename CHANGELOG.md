@@ -1,5 +1,26 @@
 # Changelog
 
+## v1.11.0 — 2026-12-19
+
+A dedicated **Pet** tab that brings the companion, its features and its controls onto one page.
+
+- **7th tab** — Pet joins the tab bar (Home, Music, Fleet, Hermes, System, Calendar, Pet) with a paw
+  icon; the bar stays single-row at 1280×800, 1316×823 and 800×1280.
+- **Companion card** — large animated preview of the chosen buddy, rename field, mood / energy /
+  happiness bars, pet milestones (5 / 10 / 25 / 50 / 100) and accessories (when accessory art is
+  installed; graceful placeholder otherwise), plus a one-tap action row: **Pet** (heart burst, stats
+  bump, milestone), **Play**, **Treat**, **Nap**, **Wake** and **Focus** (starts/cancels a 25-minute
+  focus session).
+- **What Inky can do** — a plain-language card listing Ask (typing or the mic), timer/reminder
+  phrasing, focus sessions, the daily briefing and smart barks, with tappable examples that fill the
+  ask bar (or start the action directly on portrait where the rail is hidden).
+- **Stats & history** — timers active, total pets, plays, treats, focus sessions today + streak, and
+  days together from the first-seen date (new `inkwell.mascot.history` `{firstSeen, plays, treats}`).
+- **Customise** — the same five companion tiles, rename and the sound + smart-barks toggles mirrored
+  from Settings, sharing the exact same localStorage keys and staying in sync both ways.
+- **Shell cache v23** — service worker cache bumped; versions bumped to 1.11.0
+  (`Inkwell-Setup-1.11.0.exe`, `inkwell-1.11.0.apk`, Android version code 14).
+
 ## v1.10.0 — 2026-12-18
 
 Tamagotchi-lite layer for the companion: stats, missed-you, accessories, rename and milestone rewards.
