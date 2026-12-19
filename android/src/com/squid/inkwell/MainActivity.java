@@ -525,6 +525,11 @@ public class MainActivity extends Activity {
         sv.setClickable(true);
         sv.setFocusable(true);
         sv.setFocusableInTouchMode(true);
+        // Both overlays start GONE; while hidden, their EditTexts must never be
+        // reachable by focus search / fullScroll(FOCUS_DOWN) — a hidden EditText
+        // grabbing focus takes the IME away from the WebView. show*() restores
+        // FOCUS_BEFORE_DESCENDANTS.
+        sv.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
         sv.setLayoutParams(new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         sv.setElevation(dp(8));
@@ -723,13 +728,26 @@ public class MainActivity extends Activity {
                 @Override
                 public WindowInsets onApplyWindowInsets(View v, WindowInsets insets) {
                     int ime = insets.getInsets(WindowInsets.Type.ime()).bottom;
+                    // ViewGroup.dispatchApplyWindowInsets has NO visibility check, so
+                    // this listener also fires while the overlay is GONE. Running
+                    // fullScroll(FOCUS_DOWN) on a hidden overlay focuses its EditText
+                    // and steals the IME from the WebView ~150 ms after the keyboard
+                    // opens for a WebView input. Only react while actually visible.
+                    if (v.getVisibility() != View.VISIBLE) {
+                        content.setPadding(content.getPaddingLeft(), content.getPaddingTop(),
+                                content.getPaddingRight(), basePadBottom);
+                        return insets;
+                    }
                     content.setPadding(content.getPaddingLeft(), content.getPaddingTop(),
                             content.getPaddingRight(), basePadBottom + ime);
                     if (ime > 0) {
-                        connectOverlay.post(new Runnable() {
+                        final ScrollView scroll = connectOverlay;
+                        scroll.post(new Runnable() {
                             @Override
                             public void run() {
-                                connectOverlay.fullScroll(View.FOCUS_DOWN);
+                                if (scroll.getVisibility() == View.VISIBLE) {
+                                    scroll.fullScroll(View.FOCUS_DOWN);
+                                }
                             }
                         });
                     }
@@ -776,16 +794,24 @@ public class MainActivity extends Activity {
             webView.stopLoading();
         }
         hideKeyboard();
+        connectOverlay.setDescendantFocusability(ViewGroup.FOCUS_BEFORE_DESCENDANTS);
         connectOverlay.setVisibility(View.VISIBLE);
         connectOverlay.bringToFront();
         connectOverlay.requestFocus();
+        connectOverlay.requestApplyInsets();
         hidePill();
     }
 
     private void hideConnect() {
         connectShown = false;
+        if (connectInput != null) {
+            connectInput.clearFocus();
+        }
         if (connectOverlay != null) {
+            connectOverlay.clearFocus();
             connectOverlay.setVisibility(View.GONE);
+            connectOverlay.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+            connectOverlay.requestApplyInsets();
         }
         if (webView != null) {
             webView.requestFocus();
@@ -908,13 +934,24 @@ public class MainActivity extends Activity {
                 @Override
                 public WindowInsets onApplyWindowInsets(View v, WindowInsets insets) {
                     int ime = insets.getInsets(WindowInsets.Type.ime()).bottom;
+                    // Insets are dispatched to GONE children too; ignore them while the
+                    // overlay is hidden (fullScroll(FOCUS_DOWN) would focus urlInput and
+                    // steal the IME from the WebView's field).
+                    if (v.getVisibility() != View.VISIBLE) {
+                        overlayContent.setPadding(overlayContent.getPaddingLeft(), overlayContent.getPaddingTop(),
+                                overlayContent.getPaddingRight(), basePadBottom);
+                        return insets;
+                    }
                     overlayContent.setPadding(overlayContent.getPaddingLeft(), overlayContent.getPaddingTop(),
                             overlayContent.getPaddingRight(), basePadBottom + ime);
                     if (ime > 0) {
-                        overlay.post(new Runnable() {
+                        final ScrollView scroll = overlay;
+                        scroll.post(new Runnable() {
                             @Override
                             public void run() {
-                                overlay.fullScroll(View.FOCUS_DOWN);
+                                if (scroll.getVisibility() == View.VISIBLE) {
+                                    scroll.fullScroll(View.FOCUS_DOWN);
+                                }
                             }
                         });
                     }
@@ -959,16 +996,24 @@ public class MainActivity extends Activity {
         if (imm != null) {
             imm.hideSoftInputFromWindow(urlInput.getWindowToken(), 0);
         }
+        overlay.setDescendantFocusability(ViewGroup.FOCUS_BEFORE_DESCENDANTS);
         overlay.setVisibility(View.VISIBLE);
         overlay.bringToFront();
         overlay.requestFocus();
+        overlay.requestApplyInsets();
         hidePill();
     }
 
     private void hideError() {
         errorShown = false;
+        if (urlInput != null) {
+            urlInput.clearFocus();
+        }
         if (overlay != null) {
+            overlay.clearFocus();
             overlay.setVisibility(View.GONE);
+            overlay.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+            overlay.requestApplyInsets();
         }
         if (webView != null) {
             webView.requestFocus();
