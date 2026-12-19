@@ -30,7 +30,7 @@ from email.utils import parsedate_to_datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-VERSION = "1.14.0"
+VERSION = "1.15.0"
 ROOT = Path(__file__).resolve().parent
 PUBLIC = (ROOT / "public").resolve()
 AGENT = (os.environ.get("INKWELL_AGENT_URL") or "http://127.0.0.1:8765").rstrip("/")
@@ -1698,6 +1698,7 @@ def _fetch_gmail_message(mid):
             date_iso = dt.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
         except Exception:
             pass
+    labels = data.get("labelIds") if isinstance(data.get("labelIds"), list) else []
     return {
         "id": str(data.get("id") or mid),
         "from": frm or addr or "(unknown sender)",
@@ -1706,17 +1707,19 @@ def _fetch_gmail_message(mid):
         "snippet": _clean_snippet(data.get("snippet") or ""),
         "date": date_iso,
         "ts": ts,
+        "unread": "UNREAD" in labels,
     }
 
 
 def _fetch_google_mail():
-    qs = urllib.parse.urlencode({"q": "is:unread in:inbox", "maxResults": 10})
+    # Newest 20 inbox messages (read + unread), sorted newest-first, keep 15.
+    qs = urllib.parse.urlencode({"q": "in:inbox", "maxResults": 20})
     data = _google_api_get("/gmail/v1/users/me/messages?" + qs)
     mids = []
     for m in (data.get("messages") or []):
         if isinstance(m, dict) and isinstance(m.get("id"), str) and m["id"]:
             mids.append(m["id"])
-    mids = mids[:10]
+    mids = mids[:20]
     items = []
     for mid in mids:
         try:
@@ -1725,6 +1728,16 @@ def _fetch_google_mail():
             raise
         except Exception:
             continue
+    items.sort(
+        key=lambda it: (it.get("ts") if isinstance(it.get("ts"), (int, float)) else 0, str(it.get("id") or "")),
+        reverse=True,
+    )
+    items = items[:15]
+    unread_items = [
+        {"id": it["id"], "from": it["from"], "subject": it["subject"], "ts": it["ts"]}
+        for it in items
+        if it.get("unread")
+    ]
     unread = None
     try:
         lab = _google_api_get("/gmail/v1/users/me/labels/INBOX")
@@ -1735,12 +1748,9 @@ def _fetch_google_mail():
             raise
         unread = None
     if unread is None:
-        est = data.get("resultSizeEstimate")
-        unread = len(items)
-        if isinstance(est, (int, float)):
-            unread = max(unread, int(est))
+        unread = len(unread_items)
         _google_clear_error()
-    return items, int(unread)
+    return items, unread_items, int(unread)
 
 
 def _google_mail_payload(force=False):
@@ -1750,6 +1760,7 @@ def _google_mail_payload(force=False):
         "account": str(g.get("account") or ""),
         "unread": 0,
         "items": [],
+        "unreadItems": [],
         "error": "",
         "updated": now_ms(),
     }
@@ -1769,12 +1780,13 @@ def _google_mail_payload(force=False):
             if val is not None:
                 return dict(val)
         try:
-            items, unread = _fetch_google_mail()
+            items, unread_items, unread = _fetch_google_mail()
             payload = {
                 "connected": True,
                 "account": str(_google_config().get("account") or ""),
                 "unread": unread,
                 "items": items,
+                "unreadItems": unread_items,
                 "error": "",
                 "updated": now_ms(),
             }
@@ -1970,7 +1982,7 @@ def _evaluate_announcements_locked():
                 timed_event(eid, title, _event_start_ms(ev))
 
         if mail_on and connected and isinstance(mail_payload, dict) and mail_payload.get("connected"):
-            items = mail_payload.get("items") if isinstance(mail_payload.get("items"), list) else []
+            items = mail_payload.get("unreadItems") if isinstance(mail_payload.get("unreadItems"), list) else []
             ids = [it.get("id") for it in items if isinstance(it, dict) and isinstance(it.get("id"), str)]
             baseline = st.get("unreadBaseline")
             if not isinstance(baseline, list):
@@ -2323,7 +2335,7 @@ def handle_google_callback(query):
         payload = _google_mail_payload(force=True)
         if isinstance(payload, dict) and payload.get("connected"):
             ids = [
-                it.get("id") for it in (payload.get("items") or [])
+                it.get("id") for it in (payload.get("unreadItems") or [])
                 if isinstance(it, dict) and isinstance(it.get("id"), str)
             ]
             with GOOGLE_STATE_LOCK:

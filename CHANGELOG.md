@@ -1,5 +1,59 @@
 # Changelog
 
+## v1.15.0 — 2026-12-19
+
+The **scrollable panels + newest 15 emails** release: long lists now scroll inside their card (theme
+scrollbar, fade cue on any edge that hides more content, scroll position kept across polls) so the page
+itself never scrolls, and the Calendar's mail card is now an **Inbox** showing the 15 newest inbox
+messages (read and unread).
+
+### Scrollable panels
+- **One inner-scroll pattern (`.panel-scroll`)** — the list inside each card scrolls, never the card:
+  thin theme scrollbar (`--scroll-thumb-hover`, transparent track, no arrow buttons), `scrollbar-gutter:
+  stable`, `overscroll-behavior: contain`, `min-height: 0`, and a CSS `mask` fade cue (`.fade-top` /
+  `.fade-bot`) toggled by JS only on an edge that actually hides more content. A short list that fits
+  draws no thumb and no fade. Rail height `calc(100dvh - 149px)` keeps every page at `maxScroll = 0`.
+- **Where it applies** — Inbox `#cal-mail` (max-height 215px), Upcoming `#cal-upcoming` (280px),
+  Fleet tasks `.task-scroll` (250px), Fleet live sessions `.sess-scroll` (250px), Fleet agents
+  `.fleet-agents` (306px, scrolls at 11+ agents), Home fleet `#home-fleet` (132px), Hermes cron
+  `#hermes-cron` (200px), Hermes recent sessions `#hermes-sessions` (250px), System Disks
+  `.disks-scroll` (94px — 2–3 drives fit, 5 drives scroll inside the box), and the Pet milestones /
+  accessories chip strips (56px, wheel-scrollable but not tab stops).
+- **Scroll position survives polls** — the Inbox skips DOM rebuilds when the row signature is
+  unchanged (same nodes, untouched scroll), and every other panel saves/restores `scrollTop` around
+  its re-render (`refillScroll` for whole-element bodies, `data-scroll-key` capture/apply for the
+  Fleet grid).
+- **Keyboard** — scrollable lists are focusable (`tabindex=0`, `aria-label`, `:focus-visible` ring in
+  the theme accent) so arrow / PageUp / PageDown / Home / End work; the read-only Pet chip strips opt
+  out with `focus: false`.
+- **Verified** — all 7 tabs at 1280×800 and 1316×823 with full data: page `maxScroll = 0`, panels scroll
+  internally with correct fade cues; 10 themes including the light Drafting Paper card; zero console
+  errors.
+
+### Inbox — newest 15 emails
+- **Server (`/api/mail`)** — fetches Gmail `in:inbox` with `maxResults=20`, sorts by `internalDate`
+  descending (id tiebreak) and keeps the **15** newest messages, read + unread. Each item gains
+  `unread: bool` (from `labelIds`), and the payload gains an additive `unreadItems` array
+  (`id`/`from`/`subject`/`ts`). `unread` stays the INBOX total (`messagesUnread`); `googleStatus` and all
+  existing keys are unchanged.
+- **Announcements & connect baseline** — the announcement block and the Google connect baseline now
+  read `unreadItems`, so **only new unread mail announces** (a newly arrived read message never does),
+  and connecting does not announce your existing unread mail.
+- **Calendar Inbox card** — card label is now **Inbox**; `#mail-count` remains the unread-count pill;
+  rows show the 15 newest inbox messages newest-first (sender, subject, snippet, time). Unread rows get
+  an accent dot with `aria-label="Unread"`, a bold sender and `--ink` text; read rows use `--dim-text`
+  (≥ 5.89:1 on every theme). Rows are read-only (opening mail is out of scope). Loading, empty
+  (`No mail in your inbox`), disconnected (`Connect Google in Settings to see mail`) and Google-error
+  states are handled.
+- **Pet companion** — unchanged shape: `N unread. Newest: <from> — <subject>.` using the newest inbox
+  item (read or unread); the daily briefing still reports the unread count.
+- **Docs** — README Inbox/panels sections and refreshed `docs/screenshots/ember-calendar.png`.
+
+### Also in this release
+- Service worker cache bumped to `inkwell-shell-v30` (v29 shipped in 1.14.0).
+- Versions: 1.15.0 everywhere (`Inkwell-Setup-1.15.0.exe`, `inkwell-1.15.0.apk`, Android versionCode 20,
+  `InkwellApp/1.15.0` user agent).
+
 ## v1.14.0 — 2026-12-19
 
 The **US federal holidays + Android ask-bar Enter** release: the Calendar now knows all 11 US federal

@@ -926,7 +926,10 @@ function renderHomeSys() {
 function renderHomeFleet() {
   const root = $('#home-fleet');
   if (!root) return;
-  clear(root);
+  refillScroll(root, () => fillHomeFleet(root));
+}
+
+function fillHomeFleet(root) {
   const countEl = $('#home-fleet-count');
   const setCount = (t) => { if (countEl) countEl.textContent = t || ''; };
   const w = S.work;
@@ -1542,6 +1545,7 @@ function renderFleet(force) {
   const activeEl = document.activeElement;
   const restoreFocusId = activeEl && activeEl.id && grid.contains(activeEl) ? activeEl.id : null;
   if (!force && restoreFocusId === 'tasks-board') return; // never yank the open board picker
+  const prevScroll = captureScroll(grid);
   clear(grid);
   const w = S.work;
   if (!w || w.ok === false || !w.hermes) {
@@ -1558,7 +1562,10 @@ function renderFleet(force) {
     note.appendChild(h('div', 'fleet-offline-msg', "Hermes isn't connected on this PC — install PhoneBox or Hermes Agent to see the fleet."));
     grid.appendChild(note);
   } else {
-    const agentGrid = h('div', 's12 fleet-agents');
+    const agentGrid = h('div', 's12 fleet-agents panel-scroll');
+    agentGrid.dataset.scrollKey = 'fleet-agents';
+    agentGrid.setAttribute('aria-label', 'Fleet agents');
+    wireScrollCue(agentGrid);
     agents.forEach((a) => {
       const rawStatus = a.status || 'offline';
       const status = rawStatus === 'online' ? 'idle' : rawStatus;
@@ -1597,6 +1604,10 @@ function renderFleet(force) {
   // sessions
   const sessCard = h('article', 'card s7');
   sessCard.appendChild(h('div', 'label', 'Live sessions'));
+  const sessBody = h('div', 'panel-scroll sess-scroll');
+  sessBody.dataset.scrollKey = 'fleet-sessions';
+  sessBody.setAttribute('aria-label', 'Live sessions');
+  sessCard.appendChild(sessBody);
   const sessions = Array.isArray(w.sessions) ? w.sessions.slice() : [];
   sessions.sort((a, b) => {
     const ab = a && a.status === 'busy' ? 1 : 0;
@@ -1605,7 +1616,7 @@ function renderFleet(force) {
     return ((b && b.heartbeat) || 0) - ((a && a.heartbeat) || 0);
   });
   if (!sessions.length) {
-    sessCard.appendChild(h('div', 'dim small', 'No live sessions'));
+    sessBody.appendChild(h('div', 'dim small', 'No live sessions'));
   } else {
     const shown = sessions.slice(0, 12);
     shown.forEach((s) => {
@@ -1623,10 +1634,10 @@ function renderFleet(force) {
       right.appendChild(chip);
       right.appendChild(h('div', 'small dim', compact(s.totalTokens) + ' tokens'));
       row.appendChild(right);
-      sessCard.appendChild(row);
+      sessBody.appendChild(row);
     });
     if (sessions.length > shown.length) {
-      sessCard.appendChild(h('div', 'more-line', '+' + (sessions.length - shown.length) + ' more'));
+      sessBody.appendChild(h('div', 'more-line', '+' + (sessions.length - shown.length) + ' more'));
     }
   }
   grid.appendChild(sessCard);
@@ -1676,10 +1687,14 @@ function renderFleet(force) {
     taskHead.appendChild(tools);
   }
   taskCard.appendChild(taskHead);
+  const taskBody = h('div', 'panel-scroll task-scroll');
+  taskBody.dataset.scrollKey = 'tasks';
+  taskBody.setAttribute('aria-label', 'Tasks');
+  taskCard.appendChild(taskBody);
   const tasks = S.tasks && Array.isArray(S.tasks.tasks) ? S.tasks.tasks : [];
   const taskErr = S.tasks && typeof S.tasks.error === 'string' && S.tasks.error ? S.tasks.error : '';
   if (!tasks.length) {
-    taskCard.appendChild(h('div', 'dim small', taskErr ? 'Board unavailable — pick another board' : 'Board is clear'));
+    taskBody.appendChild(h('div', 'dim small', taskErr ? 'Board unavailable — pick another board' : 'Board is clear'));
   } else {
     const groups = { running: [], ready: [], todo: [], blocked: [], review: [], scheduled: [], triage: [] };
     tasks.forEach((t) => {
@@ -1690,7 +1705,7 @@ function renderFleet(force) {
     const order = ['running', 'ready', 'todo', 'blocked', 'review', 'scheduled', 'triage'];
     order.forEach((g) => {
       if (!groups[g].length) return;
-      taskCard.appendChild(h('div', 'task-group-title', TASK_STATUS[g] + ' · ' + groups[g].length));
+      taskBody.appendChild(h('div', 'task-group-title', TASK_STATUS[g] + ' · ' + groups[g].length));
       groups[g].forEach((t) => {
         const row = h('div', 'task-row');
         row.appendChild(h('div', 'task-title', t.title || '(untitled)'));
@@ -1698,11 +1713,12 @@ function renderFleet(force) {
         if (t.assignee) meta.appendChild(h('span', 'chip assignee', t.assignee));
         meta.appendChild(h('span', null, 'created ' + relTime(t.created_at)));
         row.appendChild(meta);
-        taskCard.appendChild(row);
+        taskBody.appendChild(row);
       });
     });
   }
   grid.appendChild(taskCard);
+  applyScroll(grid, prevScroll);
   if (restoreFocusId) {
     const el = document.getElementById(restoreFocusId);
     if (el && typeof el.focus === 'function') {
@@ -1796,7 +1812,9 @@ function buildSystem() {
   // Disks
   const disksCard = h('article', 'card s4');
   disksCard.appendChild(h('div', 'label', 'Disks'));
-  const disksBox = h('div');
+  const disksBox = h('div', 'panel-scroll disks-scroll');
+  disksBox.setAttribute('aria-label', 'Disks');
+  wireScrollCue(disksBox);
   disksCard.appendChild(disksBox);
   grid.appendChild(disksCard);
 
@@ -1913,11 +1931,12 @@ function renderSystem() {
   r.ramUsed.v.textContent = (typeof pc.ramUsedGb === 'number' ? pc.ramUsedGb.toFixed(1) : '—') + ' / ' + (typeof pc.ramTotalGb === 'number' ? pc.ramTotalGb.toFixed(1) : '—') + ' GB';
 
   // Disks
-  clear(r.disksBox);
-  const disks = Array.isArray(pc.disks) ? pc.disks : [];
-  if (!disks.length) {
-    r.disksBox.appendChild(h('div', 'dim small', 'No disk data'));
-  } else {
+  refillScroll(r.disksBox, () => {
+    const disks = Array.isArray(pc.disks) ? pc.disks : [];
+    if (!disks.length) {
+      r.disksBox.appendChild(h('div', 'dim small', 'No disk data'));
+      return;
+    }
     disks.forEach((d) => {
       const pct = pctOf(d.usedGb, d.totalGb);
       const wrap = h('div', 'disk-row');
@@ -1935,7 +1954,7 @@ function renderSystem() {
       wrap.appendChild(bar);
       r.disksBox.appendChild(wrap);
     });
-  }
+  });
 
   // Network
   r.netDown.v.textContent = fmtBytesRate(pc.netDownBps);
@@ -2218,6 +2237,78 @@ function renderCalGoogleStatus() {
   if (txt.textContent !== m.text) txt.textContent = m.text;
 }
 
+/* ---- v1.15.0: scrollable panels ---- */
+const scrollCueRO = (typeof ResizeObserver === 'function')
+  ? new ResizeObserver((ents) => { ents.forEach((e) => syncScrollCue(e.target)); })
+  : null;
+
+function syncScrollCue(el) {
+  if (!el) return;
+  const max = el.scrollHeight - el.clientHeight;
+  const scrollable = max > 1;
+  const atTop = el.scrollTop <= 1;
+  const atBot = el.scrollTop >= max - 1;
+  el.classList.toggle('is-scrollable', scrollable);
+  el.classList.toggle('fade-top', scrollable && !atTop);
+  el.classList.toggle('fade-bot', scrollable && !atBot);
+}
+
+function wireScrollCue(el, opts) {
+  if (!el) return;
+  el.classList.add('panel-scroll');
+  if (opts && opts.focus === false) {
+    el.dataset.scrollNoFocus = '1';
+    el.removeAttribute('tabindex');
+  } else if (!el.dataset.scrollNoFocus) {
+    if (!el.hasAttribute('tabindex')) el.tabIndex = 0;
+  }
+  if (!el.dataset.scrollWired) {
+    el.dataset.scrollWired = '1';
+    el.addEventListener('scroll', () => syncScrollCue(el), { passive: true });
+    if (scrollCueRO) scrollCueRO.observe(el);
+  }
+  syncScrollCue(el);
+}
+
+function refillScroll(el, build) {
+  if (!el) { build(); return; }
+  const top = el.scrollTop;
+  clear(el);
+  build();
+  el.scrollTop = top;
+  wireScrollCue(el);
+}
+
+function captureScroll(root) {
+  const out = {};
+  if (!root) return out;
+  root.querySelectorAll('[data-scroll-key]').forEach((n) => { out[n.dataset.scrollKey] = n.scrollTop; });
+  return out;
+}
+
+function applyScroll(root, out) {
+  if (!root || !out) return;
+  root.querySelectorAll('[data-scroll-key]').forEach((n) => {
+    const k = n.dataset.scrollKey;
+    if (typeof out[k] === 'number' && out[k] > 0) n.scrollTop = out[k];
+    wireScrollCue(n);
+  });
+}
+
+function initPanelScrolls() {
+  const wire = (sel, label) => {
+    const el = $(sel);
+    if (!el) return;
+    wireScrollCue(el);
+    if (label) el.setAttribute('aria-label', label);
+  };
+  wire('#cal-mail', 'Inbox — newest 15 emails');
+  wire('#cal-upcoming', 'Upcoming events');
+  wire('#home-fleet', 'Hermes fleet');
+  wire('#hermes-cron', 'Cron jobs');
+  wire('#hermes-sessions', 'Recent sessions');
+}
+
 function renderCalendar() {
   const titleEl = $('#cal-title');
   const weekEl = $('#cal-weekdays');
@@ -2285,6 +2376,7 @@ function renderCalendar() {
   }
 
   // Upcoming: local + Google events from today onward, sorted by real start, next 5
+  const upTop = upEl ? upEl.scrollTop : 0;
   clear(upEl);
   const upcoming = calUpcoming();
   if (!upcoming.length) {
@@ -2309,18 +2401,58 @@ function renderCalendar() {
       upEl.appendChild(row);
     });
   }
+  if (upEl) { upEl.scrollTop = upTop; wireScrollCue(upEl); }
   renderMail();
+}
+
+const MAIL_ROWS = 15;
+
+function mailRow(it) {
+  const unread = it.unread === true;
+  const row = h('div', 'mail-row' + (unread ? ' is-unread' : ' is-read'));
+  const dot = h('span', 'mail-dot');
+  if (unread) {
+    dot.setAttribute('role', 'img');
+    dot.setAttribute('aria-label', 'Unread');
+    dot.title = 'Unread';
+  } else {
+    dot.setAttribute('aria-hidden', 'true');
+  }
+  row.appendChild(dot);
+  const main = h('div', 'mail-main');
+  const top = h('div', 'mail-top');
+  const fromTxt = it.from || it.fromAddress || '(unknown)';
+  const from = h('span', 'mail-from', fromTxt);
+  from.title = fromTxt;
+  top.appendChild(from);
+  let ts = typeof it.ts === 'number' && it.ts > 0 ? it.ts : NaN;
+  if (!isFinite(ts) && typeof it.date === 'string' && it.date) ts = Date.parse(it.date);
+  top.appendChild(h('span', 'mail-when', isFinite(ts) ? relTime(ts) : ''));
+  main.appendChild(top);
+  const subjTxt = it.subject || it.snippet || '(no subject)';
+  const subj = h('div', 'mail-subj', subjTxt);
+  subj.title = subjTxt;
+  main.appendChild(subj);
+  row.appendChild(main);
+  row.title = (it.from || '') + (it.subject ? ' — ' + it.subject : '');
+  return row;
 }
 
 function renderMail() {
   const el = $('#cal-mail');
   const pill = $('#mail-count');
   if (!el) return;
-  clear(el);
+  const showState = (txt, sig) => {
+    if (el.dataset.mailSig === sig) { syncScrollCue(el); return; }
+    el.dataset.mailSig = sig;
+    clear(el);
+    el.appendChild(h('div', sig === 'loading' ? 'loading' : 'dim small', txt));
+    wireScrollCue(el);
+  };
   const m = S.mail;
   if (!m || typeof m !== 'object') {
     if (pill) pill.textContent = '0';
-    el.appendChild(h('div', 'loading', 'Loading…'));
+    showState('Loading…', 'loading');
     return;
   }
   const unread = typeof m.unread === 'number' && isFinite(m.unread) ? m.unread : 0;
@@ -2329,32 +2461,25 @@ function renderMail() {
     pill.textContent = unreadTxt;
     pill.title = unread.toLocaleString('en-US') + ' unread';
   }
-  const items = Array.isArray(m.items) ? m.items : [];
-  if (!m.connected) {
-    el.appendChild(h('div', 'dim small', 'Connect Google in Settings to see mail'));
-    return;
-  }
-  if (m.error && !items.length) {
-    el.appendChild(h('div', 'dim small', googleErrText(m.error)));
-    return;
-  }
-  if (!items.length) {
-    el.appendChild(h('div', 'dim small', 'No unread mail'));
-    return;
-  }
-  items.slice(0, 4).forEach((it) => {
-    if (!it || typeof it !== 'object') return;
-    const row = h('div', 'mail-row');
-    const top = h('div', 'mail-top');
-    top.appendChild(h('span', 'mail-from', it.from || it.fromAddress || '(unknown)'));
-    let ts = typeof it.ts === 'number' && it.ts > 0 ? it.ts : NaN;
-    if (!isFinite(ts) && typeof it.date === 'string' && it.date) ts = Date.parse(it.date);
-    top.appendChild(h('span', 'mail-when', isFinite(ts) ? relTime(ts) : ''));
-    row.appendChild(top);
-    row.appendChild(h('div', 'mail-subj', it.subject || it.snippet || '(no subject)'));
-    row.title = (it.from || '') + (it.subject ? ' — ' + it.subject : '');
-    el.appendChild(row);
-  });
+  const items = (Array.isArray(m.items) ? m.items : [])
+    .filter((it) => it && typeof it === 'object')
+    .slice(0, MAIL_ROWS);
+  if (!m.connected) { showState('Connect Google in Settings to see mail', 'disconnected'); return; }
+  if (m.error && !items.length) { showState(googleErrText(m.error), 'err:' + m.error); return; }
+  if (!items.length) { showState('No mail in your inbox', 'empty'); return; }
+  // Same ids + flags + text => keep the DOM (and the scroll position) untouched.
+  const sig = items.map((it) => [
+    it.id, it.unread ? 1 : 0, it.from || '', it.subject || '', it.snippet || '', it.ts || '',
+  ].join('\u0001')).join('\u0002');
+  if (el.dataset.mailSig === sig && el.childElementCount) { syncScrollCue(el); return; }
+  el.dataset.mailSig = sig;
+  const prevTop = el.scrollTop;
+  clear(el);
+  const frag = document.createDocumentFragment();
+  items.forEach((it) => frag.appendChild(mailRow(it)));
+  el.appendChild(frag);
+  el.scrollTop = prevTop;
+  wireScrollCue(el);
 }
 
 async function pollCalendar(year) {
@@ -2864,7 +2989,10 @@ async function pollChatStatus() {
 function renderSessions(d) {
   const root = $('#hermes-sessions');
   if (!root) return;
-  clear(root);
+  refillScroll(root, () => fillSessions(root, d));
+}
+
+function fillSessions(root, d) {
   if (!d || d.ok === false) {
     root.appendChild(h('div', 'dim small', 'Sessions unavailable'));
     return;
@@ -2907,7 +3035,10 @@ async function pollSessions() {
 function renderCron(d) {
   const root = $('#hermes-cron');
   if (!root) return;
-  clear(root);
+  refillScroll(root, () => fillCron(root, d));
+}
+
+function fillCron(root, d) {
   if (!d || d.ok === false) {
     root.appendChild(h('div', 'dim small', 'Cron jobs unavailable'));
     return;
@@ -4831,39 +4962,45 @@ function setPetStat(sel, val) {
 function renderPetMilestones() {
   const box = $('#pet-milestones');
   if (!box) return;
-  clear(box);
-  const n = currentPetCount();
-  box.appendChild(h('span', 'pm-k', 'Milestones'));
-  let nextStep = null;
-  MILESTONE_STEPS.forEach((m) => { if (nextStep === null && n < m) nextStep = m; });
-  MILESTONE_STEPS.forEach((m) => {
-    const hit = n >= m;
-    const isNext = !hit && m === nextStep;
-    const chip = h('span', 'pm-chip' + (hit ? ' hit' : isNext ? ' next' : ''), String(m));
-    chip.title = hit ? m + ' pets reached' : (m + ' pets' + (isNext ? ' — next' : ''));
-    chip.setAttribute('aria-label', hit ? m + ' pets reached' : m + ' pets');
-    box.appendChild(chip);
+  refillScroll(box, () => {
+    const n = currentPetCount();
+    box.appendChild(h('span', 'pm-k', 'Milestones'));
+    let nextStep = null;
+    MILESTONE_STEPS.forEach((m) => { if (nextStep === null && n < m) nextStep = m; });
+    MILESTONE_STEPS.forEach((m) => {
+      const hit = n >= m;
+      const isNext = !hit && m === nextStep;
+      const chip = h('span', 'pm-chip' + (hit ? ' hit' : isNext ? ' next' : ''), String(m));
+      chip.title = hit ? m + ' pets reached' : (m + ' pets' + (isNext ? ' — next' : ''));
+      chip.setAttribute('aria-label', hit ? m + ' pets reached' : m + ' pets');
+      box.appendChild(chip);
+    });
   });
+  wireScrollCue(box, { focus: false });
+  box.setAttribute('aria-label', 'Milestones');
 }
 
 function renderPetAccessories() {
   const box = $('#pet-accessories');
   if (!box) return;
-  clear(box);
-  const ups = (accessoryCatalog && Array.isArray(accessoryCatalog.unlocks)) ? accessoryCatalog.unlocks : [];
-  if (!ups.length) {
-    box.appendChild(h('span', 'pa-empty', 'No accessories yet — unlock them at 10, 25, 50 and 100 pets.'));
-    return;
-  }
-  const n = currentPetCount();
-  const unlocked = unlockedAccessoriesFor(currentCharId()).map((u) => u.id);
-  box.appendChild(h('span', 'pm-k', 'Accessories'));
-  ups.forEach((u) => {
-    const hit = unlocked.indexOf(u.id) !== -1 || n >= Number(u.at);
-    const chip = h('span', 'pacc-chip' + (hit ? ' hit' : ''), (u.name || u.id) + (hit ? ' ✓' : ' · ' + u.at + ' pets'));
-    chip.title = hit ? (u.name || u.id) + ' unlocked' : 'Unlocks at ' + u.at + ' pets';
-    box.appendChild(chip);
+  refillScroll(box, () => {
+    const ups = (accessoryCatalog && Array.isArray(accessoryCatalog.unlocks)) ? accessoryCatalog.unlocks : [];
+    if (!ups.length) {
+      box.appendChild(h('span', 'pa-empty', 'No accessories yet — unlock them at 10, 25, 50 and 100 pets.'));
+      return;
+    }
+    const n = currentPetCount();
+    const unlocked = unlockedAccessoriesFor(currentCharId()).map((u) => u.id);
+    box.appendChild(h('span', 'pm-k', 'Accessories'));
+    ups.forEach((u) => {
+      const hit = unlocked.indexOf(u.id) !== -1 || n >= Number(u.at);
+      const chip = h('span', 'pacc-chip' + (hit ? ' hit' : ''), (u.name || u.id) + (hit ? ' ✓' : ' · ' + u.at + ' pets'));
+      chip.title = hit ? (u.name || u.id) + ' unlocked' : 'Unlocks at ' + u.at + ' pets';
+      box.appendChild(chip);
+    });
   });
+  wireScrollCue(box, { focus: false });
+  box.setAttribute('aria-label', 'Accessories');
 }
 
 function syncPetStage() {
@@ -6284,6 +6421,7 @@ function setupStatic() {
 
 async function init() {
   setupStatic();
+  initPanelScrolls();
   setupSettings();
   buildCharTiles();
   buildHomeNP();

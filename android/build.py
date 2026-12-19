@@ -2,7 +2,7 @@
 """Build inkwell.apk directly with Android SDK tools (no Gradle).
 
 Usage:  python build.py            -> debug build, output inkwell.apk
-        python build.py --release  -> release build, output dist/inkwell-1.14.0.apk
+        python build.py --release  -> release build, output dist/inkwell-1.15.0.apk
 Requires the private toolchain described in README.md:
   JDK 21          C:/Users/Rubixcube/tools/jdk21
   Android SDK     C:/Users/Rubixcube/Android/Sdk  (platforms/android-35, build-tools/35.0.0)
@@ -23,8 +23,8 @@ SDK_ROOT = Path(os.environ.get("INKWELL_SDK_ROOT", "C:/Users/Rubixcube/Android/S
 PLATFORM = os.environ.get("INKWELL_PLATFORM", "android-35")
 BUILD_TOOLS = os.environ.get("INKWELL_BUILD_TOOLS", "35.0.0")
 
-VERSION_CODE = "19"
-VERSION_NAME = "1.14.0"
+VERSION_CODE = "20"
+VERSION_NAME = "1.15.0"
 
 ANDROID_JAR = SDK_ROOT / "platforms" / PLATFORM / "android.jar"
 BT = SDK_ROOT / "build-tools" / BUILD_TOOLS

@@ -18,7 +18,7 @@ phone, or desktop. It shows:
   has a board picker so you can follow whichever board you want (the choice is remembered in the browser).
 - **Hermes** — chat with Hermes Agent (PIN protected), recent sessions, cron jobs and a dashboard link.
 - **System** — CPU, GPU, RAM, disks, network, uptime and a 60-second history chart.
-- **Calendar** — month view plus upcoming events from `events.json` and (optionally) Google Calendar, with US federal holidays built in (observed-date markers and a holiday row in *Upcoming*), an unread Gmail card and companion announcements.
+- **Calendar** — month view plus upcoming events from `events.json` and (optionally) Google Calendar, with US federal holidays built in (observed-date markers and a holiday row in *Upcoming*), an Inbox card (newest 15 emails) and companion announcements.
 - **Pet** — the companion's home base: a big animated preview of your chosen buddy, its name (rename right there), mood / energy / happiness, milestones and accessories, one-tap **Pet**, **Play**, **Treat**, **Nap**, **Wake** and **Focus** actions, a plain-language "What Inky can do" card with tappable examples (ask, timers, focus, briefing, barks), stats and history (timers, pets, plays, treats, focus today + streak, days together) and Customise (character picker, rename, sound + barks toggles — all synced with Settings).
 
 It comes with **ten themes** — five green skins (Phosphor, Cyberdeck, LimeWire, Mainframe, Moss),
@@ -58,7 +58,7 @@ Everything you download is on the
 
 ### 1. On your PC (Windows 10/11)
 
-1. Download **`Inkwell-Setup-1.14.0.exe`** and run it.
+1. Download **`Inkwell-Setup-1.15.0.exe`** and run it.
    If Windows shows *"Windows protected your PC"*, click **More info → Run anyway** (the installer is not
    code-signed, so SmartScreen warns about every unknown app).
 2. Click through the installer. It installs only for your user (no admin prompt) and keeps
@@ -69,7 +69,7 @@ Everything you download is on the
 5. A black Inkwell console window shows the address for your tablet — and, on first run, your chat PIN:
 
    ```
-   [inkwell] Inkwell v1.14.0 listening on 0.0.0.0:8787 (mode: standalone)
+   [inkwell] Inkwell v1.15.0 listening on 0.0.0.0:8787 (mode: standalone)
    [inkwell] Open on this PC: http://localhost:8787
    [inkwell] On your tablet/phone (same Wi-Fi): http://192.168.1.20:8787
    [inkwell] chat PIN: 123456 (also in config.json)
@@ -82,7 +82,7 @@ Everything you download is on the
 
 **Android app (recommended):**
 
-1. Download **`inkwell-1.14.0.apk`** from the same Releases page.
+1. Download **`inkwell-1.15.0.apk`** from the same Releases page.
 2. Open the downloaded file. Android will ask to allow installing from this source — allow it, then tap
    **Install**.
 3. Open **Inkwell**. On first launch it shows **Connect to Inkwell** — type the address from step 1.5
@@ -153,7 +153,7 @@ Hermes Agent isn't installed.
 
 ## Google Calendar & Gmail (optional)
 
-Inkwell can show your **Google Calendar** alongside `events.json`, show an **Unread mail** card on the
+Inkwell can show your **Google Calendar** alongside `events.json`, show an **Inbox** card on the
 Calendar page, and have your companion announce *"something is coming up"* or *"a new email came in"*.
 It is completely optional — nothing breaks if you skip it.
 
@@ -177,7 +177,8 @@ It is completely optional — nothing breaks if you skip it.
 - **What appears where.** A status chip at the top of the Calendar card shows whether Google Calendar is
   connected (`Google Calendar · you@gmail.com · 2 events`); tap it to open Settings. Google events are
   merged into the Calendar month grid and the *Upcoming* list (local events still work exactly as
-  before); the *Unread mail* card shows the inbox unread count and up to 4 recent unread messages. A
+  before); the *Inbox* card shows the unread-count pill and the newest 15 inbox messages (newest first,
+  unread marked with a dot and bold sender; read mail is shown dimmer). A
   background poller (calendar every 5 min, mail every 2 min by default) keeps them fresh and evaluates
   announcements.
 - **Announcements + quiet hours.** Events with a timed start are announced once per event `leadMin`
@@ -215,6 +216,9 @@ by the server with the standard library and returned by `/api/calendar` alongsid
   month view into another year fetches that year's window automatically (`/api/calendar?year=YYYY`), so
   markers near New Year — like Fri Dec 31 2027 for New Year's Day 2028 — show up on both sides of the
   month boundary.
+- **Scrollable panels.** Long lists scroll inside their card — Inbox (15 newest emails), Upcoming,
+  Tasks (up to 30), Fleet sessions, Hermes sessions/cron, Disks, and the Pet chip strips — with a thin
+  theme scrollbar and a fade cue on any edge that hides more content; the page itself doesn't scroll.
 
 ## Using it
 
@@ -387,7 +391,7 @@ prefer an Edge/Chrome app window, or `--pidfile FILE` to record the server PID.
 - Run from source: `python server.py --port 8790` (everything is in `server.py` and `public/`).
 - Android app: see [`android/`](android/).
 - Windows installer: `python installer/build.py` (uses Inno Setup 6; bundles embeddable Python 3.12.7
-  and writes `dist/Inkwell-Setup-1.14.0.exe`).
+  and writes `dist/Inkwell-Setup-1.15.0.exe`).
 - The local collector and server are stdlib-only; no pip packages required at runtime.
 
 ## Credits / licence
