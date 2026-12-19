@@ -188,6 +188,10 @@
     <section class="page" id="page-calendar" data-page="calendar" hidden>
       <div class="grid">
         <article class="card s7 cal-card">
+          <button class="cal-gstatus" id="cal-gstatus" type="button" data-state="loading" title="Open Google settings">
+            <span class="cal-gstatus-dot" aria-hidden="true"></span>
+            <span class="cal-gstatus-text" id="cal-gstatus-text" aria-live="polite">Google Calendar · checking…</span>
+          </button>
           <div class="cal-head">
             <button class="iconbtn" id="cal-prev" type="button" aria-label="Previous month">
               <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>
@@ -200,10 +204,19 @@
           <div class="cal-weekdays" id="cal-weekdays"></div>
           <div class="cal-grid" id="cal-grid"></div>
         </article>
-        <article class="card s5 cal-upcard">
-          <div class="label">Upcoming</div>
-          <div id="cal-upcoming"></div>
-        </article>
+        <div class="s5 cal-side">
+          <article class="card cal-upcard">
+            <div class="label">Upcoming</div>
+            <div id="cal-upcoming"></div>
+          </article>
+          <article class="card cal-mailcard">
+            <div class="card-head">
+              <div class="label">Unread mail</div>
+              <div class="mail-pill num" id="mail-count">0</div>
+            </div>
+            <div id="cal-mail"></div>
+          </article>
+        </div>
       </div>
     </section>
     </div>
@@ -365,6 +378,25 @@
         <button type="button" class="location-save" id="location-save">Save</button>
       </div>
       <div class="location-msg" id="location-msg" role="status" aria-live="polite"></div>
+      <div class="sheet-section">Google (Calendar + Gmail)</div>
+      <div class="google-status" id="google-status">Checking…</div>
+      <div class="google-row">
+        <input id="g-client-id" class="location-input" type="text" maxlength="512" autocomplete="off" spellcheck="false" placeholder="Client ID" aria-label="Google OAuth client ID">
+        <input id="g-client-secret" class="location-input" type="password" maxlength="512" autocomplete="off" placeholder="Client secret" aria-label="Google OAuth client secret">
+        <button type="button" class="location-save" id="g-save">Save</button>
+      </div>
+      <div class="behavior-sub">Desktop app OAuth client from Google Cloud Console.</div>
+      <div class="google-actions">
+        <button type="button" class="location-save" id="g-connect" disabled>Connect Google</button>
+        <button type="button" class="location-save g-secondary" id="g-disconnect" hidden>Disconnect</button>
+      </div>
+      <div class="location-msg" id="google-msg" role="status" aria-live="polite"></div>
+      <div class="google-notify">
+        <label class="g-check"><input type="checkbox" id="g-notify-events" checked> Announce upcoming events</label>
+        <label class="g-check"><input type="checkbox" id="g-notify-mail" checked> Announce new email</label>
+        <label class="g-num"><span>Lead</span><input type="number" id="g-lead-min" min="0" max="120" step="1" value="15"> min</label>
+        <label class="g-num"><span>Quiet</span><input type="number" id="g-quiet-start" min="0" max="23" step="1" value="23">–<input type="number" id="g-quiet-end" min="0" max="23" step="1" value="7"> h</label>
+      </div>
     </div>
   </div>
 

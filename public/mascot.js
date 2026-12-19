@@ -321,7 +321,7 @@
       return String(greet[idx]).replace(/\{host\}/g, host);
     }
 
-    function say(text, force) {
+    function say(text, force, ms) {
       if (!text || !speechOn) return;
       var now = performance.now();
       if (!force) {
@@ -335,7 +335,7 @@
       bubbleTimer = setTimeout(function () {
         bubble.classList.remove('show');
         bubbleTimer = null;
-      }, 4500);
+      }, ms || 4500);
     }
 
     function hideBubble() {
@@ -1102,7 +1102,7 @@
     return {
       setMood: setMood,
       boop: boop,
-      say: function (text) { say(text, true); },
+      say: function (text, durMs) { say(text, true, durMs); },
       sayKind: function (kind) { say(pickLine(kind), true); },
       pickLine: function (kind) { return pickLine(kind); },
       setSpeech: setSpeech,

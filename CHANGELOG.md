@@ -1,5 +1,55 @@
 # Changelog
 
+## v1.4.0 — 2026-12-18
+
+Google Calendar + Gmail (optional, read-only) — your calendar, your unread mail, and a companion that
+speaks up when something is coming up or a new email lands.
+
+- **Google (Calendar + Gmail) in Settings** — new section after Location with a live status line,
+  Client ID + Client secret fields (secret masked, "saved — leave blank to keep"), **Save**,
+  **Connect Google / Reconnect** and **Disconnect** buttons, and compact announcement controls
+  (announce upcoming events / new email, lead minutes, quiet-hours start/end).
+- **Read-only OAuth 2.0 + PKCE** — `GET /api/google/status`, `POST /api/google/config`,
+  `POST /api/google/connect` (S256 PKCE, `access_type=offline`, `prompt=consent`, opens the sign-in
+  browser on the server PC), `GET /api/google/callback` (self-contained dark success/error page) and
+  `POST /api/google/disconnect`. Scopes are only `openid email`, `calendar.readonly`, `gmail.readonly`.
+  Secrets/tokens live only in `config.json` `google` and are never returned by `/api/*` or logged
+  (`/api/config` strips the whole section). Tokens auto-refresh; a 401 retries once after a forced
+  refresh; `invalid_grant` sets `needsReconnect` + a short error while the endpoints still answer 200
+  with empty data.
+- **Calendar page** — merges Google events into the month grid (tooltip shows time + "Google") and the
+  **Upcoming** list (local + Google sorted by real start, times shown as `Mon, Dec 22 · 3:00 PM`, next 5
+  from today, past events skipped when their end is known). New **Unread mail** card under Upcoming with
+  a count pill and up to 4 recent unread rows (sender, subject, relative time), plus
+  `GET /api/mail` (unread inbox count from `labels/INBOX`, parsed From/Subject/snippet/date).
+- **Companion announcements** — `GET /api/announcements?since=<ts ms>` serves a 20-item ring buffer
+  emitted by the server: events are announced once per event `leadMin` minutes before start (real
+  remaining minutes if first seen later; `0` = "starts now"), all-day Google events say "… is today"
+  during 08:00–09:59, new unread mail (after the connect-time baseline) is announced once, newest first,
+  one per tick. Quiet hours (wrap-around supported), 12 h old-mail catch-up, and dedupe keys live in the
+  new git-ignored `google-state.json` (pruned after 3 days).
+- **Background poller** — single daemon thread (`google-poller`) refreshes calendar/mail on
+  `pollCalendarSec` / `pollMailSec` and evaluates announcements; endpoints evaluate on demand (throttled
+  ≥ 5 s). All network failures are captured as short errors and never crash the server. `_now()` clock
+  seam; `INKWELL_GOOGLE_API_BASE` / `INKWELL_GOOGLE_OAUTH_BASE` / `INKWELL_GOOGLE_AUTH_BASE` env
+  overrides for local fake-Google testing.
+- **Companion speech for announcements (any tab)** — global 15 s poller while visible, dedupes via
+  localStorage (`inkwell.announce.ts` / `inkwell.announce.seen` last 60 ids), calls `window.inky.say()`
+  with ~5.5 s bubble for events and ~4.5 s for mail, a brief `wow` mood pulse, no sounds, and nothing is
+  spoken while companion speech is off (ids are still recorded as seen). Speech bubble duration is now
+  optionally overridable on the mascot controller.
+- **Google Calendar status chip** — the top of the Calendar card now shows a compact chip with a status
+  dot: `Google Calendar · you@gmail.com · N events` (teal) when connected, plus `checking…`,
+  `not configured`, `not connected — connect in Settings` and `reconnect needed in Settings` states
+  (muted/amber). Tapping the chip opens Settings.
+- **Shell cache v16** — service worker cache bumped for the new client code.
+- **Config/docs** — `config.default.json` gains the `google` section; `google-state.json` added to
+  `.gitignore` and installer uninstall cleanup; README has a new **Google Calendar & Gmail (optional)**
+  section (read-only scopes, Desktop OAuth client console steps, tokens in `config.json`, Disconnect,
+  announcements/quiet hours); version refs updated to 1.4.0.
+- **Windows installer** — rebuilt as `dist/Inkwell-Setup-1.4.0.exe`; Android build `inkwell-1.4.0.apk`
+  (parallel).
+
 ## v1.3.3 — 2026-12-18
 
 Swipe between tabs — and the Music visualizer never goes blank again.

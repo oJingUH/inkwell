@@ -2,10 +2,14 @@
 """Inkwell — Squid's tablet dashboard server (stdlib only)."""
 
 import argparse
+import base64
 import ctypes
 import copy
+import hashlib
 import hmac
+import html as html_lib
 import json
+import math
 import os
 import platform
 import re
@@ -21,15 +25,34 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import webbrowser
+from datetime import datetime, timedelta, timezone
+from email.utils import parsedate_to_datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-VERSION = "1.3.3"
+VERSION = "1.4.0"
 ROOT = Path(__file__).resolve().parent
 PUBLIC = (ROOT / "public").resolve()
 AGENT = (os.environ.get("INKWELL_AGENT_URL") or "http://127.0.0.1:8765").rstrip("/")
 DENVER = {"city": "Denver", "lat": 39.739, "lon": -104.985}
 MEDIA_ACTIONS = {"playpause", "next", "prev", "seek"}
+
+GOOGLE_API_BASE = os.environ.get("INKWELL_GOOGLE_API_BASE", "https://www.googleapis.com").rstrip("/")
+GOOGLE_OAUTH_BASE = os.environ.get("INKWELL_GOOGLE_OAUTH_BASE", "https://oauth2.googleapis.com").rstrip("/")
+GOOGLE_AUTH_BASE = os.environ.get("INKWELL_GOOGLE_AUTH_BASE", "https://accounts.google.com").rstrip("/")
+
+DEFAULT_GOOGLE = {
+    "clientId": "",
+    "clientSecret": "",
+    "refreshToken": "",
+    "accessToken": "",
+    "tokenExpires": 0,
+    "account": "",
+    "calendarId": "primary",
+    "notify": {"events": True, "mail": True, "leadMin": 15, "quietStart": 23, "quietEnd": 7},
+    "pollCalendarSec": 300,
+    "pollMailSec": 120,
+}
 
 DEFAULT_CONFIG = {
     "port": 8787,
@@ -46,6 +69,7 @@ DEFAULT_CONFIG = {
         "timeoutSec": 240,
         "maxMessageChars": 2000,
     },
+    "google": copy.deepcopy(DEFAULT_GOOGLE),
 }
 
 MIME = {
@@ -87,9 +111,17 @@ def load_config():
                 weather = dict(cfg["weather"])
                 if isinstance(raw.get("weather"), dict):
                     weather.update(raw["weather"])
+                google = copy.deepcopy(DEFAULT_GOOGLE)
+                if isinstance(raw.get("google"), dict):
+                    for gk, gv in raw["google"].items():
+                        if gk == "notify" and isinstance(gv, dict):
+                            google["notify"].update(gv)
+                        else:
+                            google[gk] = gv
                 cfg.update(raw)
                 cfg["mascot"] = mascot
                 cfg["chat"] = chat
+                cfg["google"] = google
                 if isinstance(weather.get("city"), str) and weather["city"] and not weather.get("name"):
                     weather["name"] = weather["city"]
                 # mirror top-level unit into weather.unit on read
@@ -917,6 +949,1133 @@ def handle_weather_location(name):
 
 
 # ----------------------------------------------------------------------------
+# Google Calendar + Gmail (read-only OAuth, stdlib urllib)
+# ----------------------------------------------------------------------------
+GOOGLE_LOCK = threading.RLock()          # token refresh + pending oauth states
+GOOGLE_CAL_LOCK = threading.Lock()
+GOOGLE_MAIL_LOCK = threading.Lock()
+GOOGLE_STATE_LOCK = threading.RLock()
+GOOGLE_RING_LOCK = threading.Lock()
+GOOGLE_EVAL_LOCK = threading.Lock()
+GOOGLE_CAL_CACHE = Cache()
+GOOGLE_MAIL_CACHE = Cache()
+GOOGLE_ERROR = ""
+GOOGLE_NEEDS_RECONNECT = False
+GOOGLE_PENDING = {}
+GOOGLE_RING = []                         # last 20 emitted announcements
+GOOGLE_STATE = None                      # loaded from google-state.json
+GOOGLE_STATE_PATH = ROOT / "google-state.json"
+_LAST_EVAL = 0.0
+TAG_RE = re.compile(r"<[^>]+>")
+GOOGLE_SCOPES = (
+    "openid email "
+    "https://www.googleapis.com/auth/calendar.readonly "
+    "https://www.googleapis.com/auth/gmail.readonly"
+)
+
+
+class GoogleError(Exception):
+    pass
+
+
+def _now():
+    """Clock seam for announcement rules (tests may monkeypatch this)."""
+    return time.time()
+
+
+def _int_or(val, default, lo, hi):
+    try:
+        if isinstance(val, bool):
+            raise ValueError
+        n = int(val)
+    except Exception:
+        return default
+    return max(lo, min(hi, n))
+
+
+def _google_config():
+    g = CONFIG.get("google")
+    out = copy.deepcopy(DEFAULT_GOOGLE)
+    if isinstance(g, dict):
+        for k, v in g.items():
+            if k == "notify" and isinstance(v, dict):
+                out["notify"].update(v)
+            else:
+                out[k] = v
+    return out
+
+
+def _google_clear_cache(c):
+    with c.lock:
+        c.value = None
+        c.fetched = 0.0
+
+
+def _google_set_error(msg, needs_reconnect=False):
+    global GOOGLE_ERROR, GOOGLE_NEEDS_RECONNECT
+    GOOGLE_ERROR = str(msg or "")[:200]
+    if needs_reconnect:
+        GOOGLE_NEEDS_RECONNECT = True
+
+
+def _google_clear_error():
+    global GOOGLE_ERROR, GOOGLE_NEEDS_RECONNECT
+    GOOGLE_ERROR = ""
+    GOOGLE_NEEDS_RECONNECT = False
+
+
+def _google_write_cfg(mutator):
+    """Merge-defaults google section, mutate, save atomically, reload CONFIG."""
+    global CONFIG
+    raw = read_raw_config()
+    if raw is None:
+        raw = copy.deepcopy(CONFIG)
+    g = raw.get("google") if isinstance(raw.get("google"), dict) else {}
+    merged = copy.deepcopy(DEFAULT_GOOGLE)
+    for k, v in g.items():
+        if k == "notify" and isinstance(v, dict):
+            merged["notify"].update(v)
+        else:
+            merged[k] = v
+    mutator(merged)
+    raw["google"] = merged
+    write_config_atomic(raw)
+    CONFIG = load_config()
+
+
+# ---- google-state.json (emitted keys, unread baseline, announced mail) ----
+def _google_state_load():
+    global GOOGLE_STATE
+    if GOOGLE_STATE is not None:
+        return GOOGLE_STATE
+    st = {"emitted": {}, "unreadBaseline": None, "mailAnnounced": {}}
+    try:
+        if GOOGLE_STATE_PATH.exists():
+            raw = json.loads(GOOGLE_STATE_PATH.read_text(encoding="utf-8"))
+            if isinstance(raw, dict):
+                if isinstance(raw.get("emitted"), dict):
+                    st["emitted"] = {k: v for k, v in raw["emitted"].items() if isinstance(k, str)}
+                if isinstance(raw.get("mailAnnounced"), dict):
+                    st["mailAnnounced"] = {k: v for k, v in raw["mailAnnounced"].items() if isinstance(k, str)}
+                if isinstance(raw.get("unreadBaseline"), list):
+                    st["unreadBaseline"] = [x for x in raw["unreadBaseline"] if isinstance(x, str)]
+    except Exception:
+        pass
+    GOOGLE_STATE = st
+    return st
+
+
+def _google_state_save():
+    st = GOOGLE_STATE
+    if st is None:
+        return
+    try:
+        tmp = GOOGLE_STATE_PATH.with_name(GOOGLE_STATE_PATH.name + ".tmp")
+        tmp.write_text(json.dumps(st, indent=2) + "\n", encoding="utf-8")
+        os.replace(tmp, GOOGLE_STATE_PATH)
+    except Exception:
+        pass
+
+
+def _google_state_reset_locked():
+    global GOOGLE_STATE
+    GOOGLE_STATE = {"emitted": {}, "unreadBaseline": None, "mailAnnounced": {}}
+    _google_state_save()
+
+
+def _google_ring_clear():
+    with GOOGLE_RING_LOCK:
+        GOOGLE_RING.clear()
+
+
+# ---- HTTP helpers ----
+def _google_post_form(url, fields, timeout=12):
+    data = urllib.parse.urlencode(fields).encode("utf-8")
+    req = urllib.request.Request(
+        url, data=data, method="POST",
+        headers={"Content-Type": "application/x-www-form-urlencoded", "Accept": "application/json"},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            body = r.read()
+            try:
+                return r.status, json.loads(body.decode("utf-8", "replace"))
+            except Exception:
+                return r.status, None
+    except urllib.error.HTTPError as e:
+        raw = b""
+        try:
+            raw = e.read()
+        except Exception:
+            pass
+        try:
+            parsed = json.loads(raw.decode("utf-8", "replace"))
+        except Exception:
+            parsed = None
+        return e.code, parsed
+    except urllib.error.URLError as e:
+        reason = getattr(e, "reason", None)
+        if isinstance(reason, (socket.timeout, TimeoutError)):
+            raise GoogleError("timeout")
+        raise GoogleError("network error")
+    except (socket.timeout, TimeoutError):
+        raise GoogleError("timeout")
+    except Exception:
+        raise GoogleError("network error")
+
+
+def _google_token(force=False):
+    """Return a valid access token, refreshing via refresh_token when needed."""
+    with GOOGLE_LOCK:
+        g = _google_config()
+        tok = str(g.get("accessToken") or "")
+        try:
+            exp = float(g.get("tokenExpires") or 0)
+        except Exception:
+            exp = 0.0
+        if not force and tok and exp > time.time() + 60:
+            return tok
+        rt = str(g.get("refreshToken") or "")
+        if not rt:
+            raise GoogleError("not_connected")
+        cid = str(g.get("clientId") or "").strip()
+        sec = str(g.get("clientSecret") or "").strip()
+        if not cid or not sec:
+            raise GoogleError("not_configured")
+        status, data = _google_post_form(GOOGLE_OAUTH_BASE + "/token", {
+            "client_id": cid,
+            "client_secret": sec,
+            "refresh_token": rt,
+            "grant_type": "refresh_token",
+        })
+        if status != 200 or not isinstance(data, dict) or not data.get("access_token"):
+            err = str(data.get("error") or "") if isinstance(data, dict) else ""
+            if err == "invalid_grant":
+                _google_set_error("invalid_grant — reconnect Google", needs_reconnect=True)
+                raise GoogleError("invalid_grant")
+            if status:
+                _google_set_error(f"HTTP {status}")
+                raise GoogleError(f"HTTP {status}")
+            _google_set_error("token refresh failed")
+            raise GoogleError("token refresh failed")
+        now = time.time()
+        try:
+            expires_in = float(data.get("expires_in") or 3600)
+        except Exception:
+            expires_in = 3600.0
+        new_access = str(data.get("access_token") or "")
+        new_exp = int(now + expires_in - 60)
+        new_refresh = str(data.get("refresh_token") or "")
+
+        def apply(gg):
+            gg["accessToken"] = new_access
+            gg["tokenExpires"] = new_exp
+            if new_refresh:
+                gg["refreshToken"] = new_refresh
+
+        _google_write_cfg(apply)
+        _google_clear_error()
+        return new_access
+
+
+def _google_api_get(path, retry=True):
+    tok = _google_token()
+    url = GOOGLE_API_BASE + path
+    for attempt in range(2):
+        req = urllib.request.Request(
+            url, headers={"Authorization": "Bearer " + tok, "Accept": "application/json"},
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=12) as r:
+                raw = r.read()
+                try:
+                    data = json.loads(raw.decode("utf-8", "replace"))
+                except Exception:
+                    _google_set_error("bad response")
+                    raise GoogleError("bad response")
+                _google_clear_error()
+                return data if isinstance(data, dict) else {}
+        except urllib.error.HTTPError as e:
+            try:
+                e.read()
+            except Exception:
+                pass
+            if e.code == 401 and attempt == 0 and retry:
+                tok = _google_token(force=True)
+                continue
+            if e.code == 401:
+                _google_set_error("HTTP 401")
+                raise GoogleError("HTTP 401")
+            _google_set_error(f"HTTP {e.code}")
+            raise GoogleError(f"HTTP {e.code}")
+        except GoogleError:
+            raise
+        except urllib.error.URLError as e:
+            reason = getattr(e, "reason", None)
+            if isinstance(reason, (socket.timeout, TimeoutError)):
+                _google_set_error("timeout")
+                raise GoogleError("timeout")
+            _google_set_error("network error")
+            raise GoogleError("network error")
+        except (socket.timeout, TimeoutError):
+            _google_set_error("timeout")
+            raise GoogleError("timeout")
+        except Exception:
+            _google_set_error("network error")
+            raise GoogleError("network error")
+    _google_set_error("HTTP 401")
+    raise GoogleError("HTTP 401")
+
+
+# ---- calendar ----
+def _parse_google_dt(s):
+    if not isinstance(s, str) or not s:
+        return None
+    t = s.strip()
+    if t.endswith("Z") or t.endswith("z"):
+        t = t[:-1] + "+00:00"
+    try:
+        return datetime.fromisoformat(t)
+    except Exception:
+        return None
+
+
+def _normalize_google_event(it):
+    if not isinstance(it, dict):
+        return None
+    if it.get("status") == "cancelled":
+        return None
+    start = it.get("start") if isinstance(it.get("start"), dict) else {}
+    end = it.get("end") if isinstance(it.get("end"), dict) else {}
+    sdt_raw = start.get("dateTime")
+    sdate_raw = start.get("date")
+    if isinstance(sdt_raw, str) and sdt_raw:
+        dt = _parse_google_dt(sdt_raw)
+        if dt is None:
+            return None
+        local = dt.astimezone() if dt.tzinfo is not None else dt
+        date = local.strftime("%Y-%m-%d")
+        time_s = local.strftime("%H:%M")
+        all_day = False
+        start_iso = sdt_raw
+    elif isinstance(sdate_raw, str) and sdate_raw:
+        try:
+            d = datetime.strptime(sdate_raw[:10], "%Y-%m-%d")
+        except Exception:
+            return None
+        date = d.strftime("%Y-%m-%d")
+        time_s = None
+        all_day = True
+        start_iso = sdate_raw
+    else:
+        return None
+    end_raw = end.get("dateTime") or end.get("date") or ""
+    return {
+        "id": str(it.get("id") or ""),
+        "title": str(it.get("summary") or "(no title)"),
+        "date": date,
+        "time": time_s,
+        "start": start_iso,
+        "end": str(end_raw),
+        "allDay": all_day,
+        "source": "google",
+    }
+
+
+def _fetch_google_calendar():
+    g = _google_config()
+    cal_id = str(g.get("calendarId") or "primary")
+    now = _now()
+    tmin = datetime.fromtimestamp(now, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    tmax = datetime.fromtimestamp(now + 60 * 86400, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    qs = urllib.parse.urlencode({
+        "timeMin": tmin,
+        "timeMax": tmax,
+        "singleEvents": "true",
+        "orderBy": "startTime",
+        "maxResults": "250",
+    })
+    path = "/calendar/v3/calendars/" + urllib.parse.quote(cal_id, safe="") + "/events?" + qs
+    data = _google_api_get(path)
+    items = []
+    for it in (data.get("items") or []):
+        ev = _normalize_google_event(it)
+        if ev is not None:
+            items.append(ev)
+    return items
+
+
+def _google_calendar_data(force=False):
+    """Return (items, error). Cached for pollCalendarSec."""
+    g = _google_config()
+    if not str(g.get("refreshToken") or "").strip():
+        return [], ""
+    if GOOGLE_NEEDS_RECONNECT:
+        return [], (GOOGLE_ERROR or "needs_reconnect")
+    ttl = _int_or(g.get("pollCalendarSec"), 300, 60, 3600)
+    if not force:
+        val, _ = GOOGLE_CAL_CACHE.get(ttl)
+        if val is not None:
+            return val, ""
+    with GOOGLE_CAL_LOCK:
+        if not force:
+            val, _ = GOOGLE_CAL_CACHE.get(ttl)
+            if val is not None:
+                return val, ""
+        try:
+            items = _fetch_google_calendar()
+            GOOGLE_CAL_CACHE.set(items)
+            return items, ""
+        except GoogleError as e:
+            _google_clear_cache(GOOGLE_CAL_CACHE)
+            return [], (GOOGLE_ERROR or str(e))
+        except Exception:
+            _google_set_error("calendar failed")
+            _google_clear_cache(GOOGLE_CAL_CACHE)
+            return [], GOOGLE_ERROR
+
+
+# ---- mail ----
+def _parse_from_header(v):
+    v = (v or "").strip()
+    if not v:
+        return "", ""
+    m = re.match(r'^\s*"?([^"<]*?)"?\s*<([^>]+)>\s*$', v)
+    if m:
+        name = m.group(1).strip().strip('"').strip()
+        addr = m.group(2).strip()
+        if not name:
+            name = addr.split("@")[0] if "@" in addr else addr
+        return name, addr
+    addr = v.strip().strip("<>").strip()
+    local = addr.split("@")[0] if "@" in addr else addr
+    return local, addr
+
+
+def _clean_snippet(s, limit=120):
+    if not isinstance(s, str):
+        return ""
+    t = html_lib.unescape(s)
+    t = TAG_RE.sub(" ", t)
+    t = re.sub(r"\s+", " ", t).strip()
+    return t[:limit]
+
+
+def _fetch_gmail_message(mid):
+    qs = urllib.parse.urlencode(
+        {"format": "metadata", "metadataHeaders": ["From", "Subject", "Date"]}, doseq=True
+    )
+    data = _google_api_get(
+        "/gmail/v1/users/me/messages/" + urllib.parse.quote(mid, safe="") + "?" + qs
+    )
+    headers = {}
+    payload = data.get("payload") if isinstance(data.get("payload"), dict) else {}
+    for hd in (payload.get("headers") or []):
+        if isinstance(hd, dict):
+            name = str(hd.get("name") or "").lower()
+            if name in ("from", "subject", "date") and name not in headers:
+                headers[name] = str(hd.get("value") or "")
+    frm, addr = _parse_from_header(headers.get("from", ""))
+    subject = headers.get("subject", "")
+    ts = 0
+    try:
+        iv = int(str(data.get("internalDate") or ""))
+        if 0 < iv < 10 ** 16:
+            ts = iv if iv >= 10 ** 12 else iv * 1000
+    except Exception:
+        ts = 0
+    date_iso = ""
+    if ts:
+        try:
+            date_iso = datetime.fromtimestamp(ts / 1000.0, timezone.utc).isoformat().replace("+00:00", "Z")
+        except Exception:
+            date_iso = ""
+    if not ts and headers.get("date"):
+        try:
+            dt = parsedate_to_datetime(headers["date"])
+            if dt.tzinfo is None:
+                dt = dt.replace(tzinfo=timezone.utc)
+            ts = int(dt.timestamp() * 1000)
+            date_iso = dt.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+        except Exception:
+            pass
+    return {
+        "id": str(data.get("id") or mid),
+        "from": frm or addr or "(unknown sender)",
+        "fromAddress": addr,
+        "subject": subject,
+        "snippet": _clean_snippet(data.get("snippet") or ""),
+        "date": date_iso,
+        "ts": ts,
+    }
+
+
+def _fetch_google_mail():
+    qs = urllib.parse.urlencode({"q": "is:unread in:inbox", "maxResults": 10})
+    data = _google_api_get("/gmail/v1/users/me/messages?" + qs)
+    mids = []
+    for m in (data.get("messages") or []):
+        if isinstance(m, dict) and isinstance(m.get("id"), str) and m["id"]:
+            mids.append(m["id"])
+    mids = mids[:10]
+    items = []
+    for mid in mids:
+        try:
+            items.append(_fetch_gmail_message(mid))
+        except GoogleError:
+            raise
+        except Exception:
+            continue
+    unread = None
+    try:
+        lab = _google_api_get("/gmail/v1/users/me/labels/INBOX")
+        if isinstance(lab.get("messagesUnread"), int):
+            unread = lab["messagesUnread"]
+    except GoogleError as e:
+        if GOOGLE_NEEDS_RECONNECT or str(e) in ("HTTP 401", "invalid_grant"):
+            raise
+        unread = None
+    if unread is None:
+        est = data.get("resultSizeEstimate")
+        unread = len(items)
+        if isinstance(est, (int, float)):
+            unread = max(unread, int(est))
+        _google_clear_error()
+    return items, int(unread)
+
+
+def _google_mail_payload(force=False):
+    g = _google_config()
+    base = {
+        "connected": bool(str(g.get("refreshToken") or "").strip()),
+        "account": str(g.get("account") or ""),
+        "unread": 0,
+        "items": [],
+        "error": "",
+        "updated": now_ms(),
+    }
+    if not base["connected"]:
+        return base
+    if GOOGLE_NEEDS_RECONNECT:
+        base["error"] = GOOGLE_ERROR or "needs_reconnect"
+        return base
+    ttl = _int_or(g.get("pollMailSec"), 120, 30, 1800)
+    if not force:
+        val, _ = GOOGLE_MAIL_CACHE.get(ttl)
+        if val is not None:
+            return dict(val)
+    with GOOGLE_MAIL_LOCK:
+        if not force:
+            val, _ = GOOGLE_MAIL_CACHE.get(ttl)
+            if val is not None:
+                return dict(val)
+        try:
+            items, unread = _fetch_google_mail()
+            payload = {
+                "connected": True,
+                "account": str(_google_config().get("account") or ""),
+                "unread": unread,
+                "items": items,
+                "error": "",
+                "updated": now_ms(),
+            }
+            GOOGLE_MAIL_CACHE.set(payload)
+            return payload
+        except GoogleError as e:
+            _google_clear_cache(GOOGLE_MAIL_CACHE)
+            out = dict(base)
+            out["error"] = GOOGLE_ERROR or str(e)
+            out["updated"] = now_ms()
+            return out
+        except Exception:
+            _google_set_error("mail failed")
+            _google_clear_cache(GOOGLE_MAIL_CACHE)
+            out = dict(base)
+            out["error"] = GOOGLE_ERROR or "mail failed"
+            out["updated"] = now_ms()
+            return out
+
+
+# ---- announcements (ring buffer + rules) ----
+def _in_quiet_hours(hour, quiet_start, quiet_end):
+    s = _int_or(quiet_start, 23, 0, 23)
+    e = _int_or(quiet_end, 7, 0, 23)
+    if s == e:
+        return False
+    if s > e:
+        return hour >= s or hour < e
+    return s <= hour < e
+
+
+def _read_local_events():
+    out = []
+    try:
+        p = ROOT / "events.json"
+        if p.exists():
+            raw = json.loads(p.read_text(encoding="utf-8"))
+            if isinstance(raw, list):
+                for ev in raw:
+                    if not isinstance(ev, dict):
+                        continue
+                    date = ev.get("date")
+                    title = ev.get("title")
+                    if not isinstance(date, str) or not isinstance(title, str):
+                        continue
+                    t = ev.get("time") if isinstance(ev.get("time"), str) and ev.get("time") else None
+                    out.append({"date": date, "title": title, "time": t})
+    except Exception:
+        return []
+    return out
+
+
+def _local_event_id(ev):
+    raw = f"{ev.get('date')}|{ev.get('time') or ''}|{ev.get('title')}"
+    return "local-" + hashlib.sha1(raw.encode("utf-8")).hexdigest()[:12]
+
+
+def _event_start_ms(ev):
+    start = ev.get("start")
+    if isinstance(start, str) and start and not ev.get("allDay", False):
+        dt = _parse_google_dt(start)
+        if dt is not None:
+            if dt.tzinfo is None:
+                dt = dt.replace(tzinfo=timezone.utc)
+            return int(dt.timestamp() * 1000)
+    date = ev.get("date")
+    t = ev.get("time")
+    if isinstance(date, str) and isinstance(t, str) and re.match(r"^\d{1,2}:\d{2}$", t):
+        try:
+            hh, mm = [int(x) for x in t.split(":")[:2]]
+            d = datetime.strptime(date, "%Y-%m-%d").replace(hour=hh, minute=mm)
+            return int(d.timestamp() * 1000)
+        except Exception:
+            return None
+    return None
+
+
+def _announce_emit(new_items, emitted, key, kind, text, until):
+    if key in emitted:
+        return False
+    ts = now_ms()
+    emitted[key] = ts
+    new_items.append({"id": key, "kind": kind, "text": text, "ts": ts, "until": int(until)})
+    return True
+
+
+def _evaluate_announcements():
+    global _LAST_EVAL
+    if not GOOGLE_EVAL_LOCK.acquire(blocking=False):
+        return
+    try:
+        _LAST_EVAL = _now()
+        _evaluate_announcements_locked()
+    except Exception:
+        pass
+    finally:
+        GOOGLE_EVAL_LOCK.release()
+
+
+def _maybe_evaluate_announcements():
+    if _now() - _LAST_EVAL < 5.0:
+        return
+    _evaluate_announcements()
+
+
+def _evaluate_announcements_locked():
+    now = _now()
+    now_ms_v = int(now * 1000)
+    g = _google_config()
+    notify = g.get("notify") if isinstance(g.get("notify"), dict) else {}
+    notify = dict(DEFAULT_GOOGLE["notify"], **notify)
+    events_on = bool(notify.get("events", True))
+    mail_on = bool(notify.get("mail", True))
+    lead = _int_or(notify.get("leadMin"), 15, 0, 120)
+    qs = _int_or(notify.get("quietStart"), 23, 0, 23)
+    qe = _int_or(notify.get("quietEnd"), 7, 0, 23)
+    connected = bool(str(g.get("refreshToken") or "").strip())
+    local_now = datetime.fromtimestamp(now)
+    today_str = local_now.strftime("%Y-%m-%d")
+    now_hour = local_now.hour
+    quiet_now = _in_quiet_hours(now_hour, qs, qe)
+
+    local_events = _read_local_events()
+    cal_events = []
+    if connected and events_on:
+        try:
+            cal_events, _ = _google_calendar_data()
+        except Exception:
+            cal_events = []
+    mail_payload = None
+    if connected and mail_on:
+        try:
+            mail_payload = _google_mail_payload()
+        except Exception:
+            mail_payload = None
+
+    new_items = []
+    with GOOGLE_STATE_LOCK:
+        st = _google_state_load()
+        emitted = st.get("emitted")
+        if not isinstance(emitted, dict):
+            emitted = {}
+            st["emitted"] = emitted
+        cutoff = now_ms_v - 3 * 86400 * 1000
+        changed = False
+        for k in [k for k, v in emitted.items() if not isinstance(v, (int, float)) or v < cutoff]:
+            emitted.pop(k, None)
+            changed = True
+
+        def timed_event(ev_id, title, start_ms):
+            nonlocal changed
+            if start_ms is None:
+                return
+            start_hour = datetime.fromtimestamp(start_ms / 1000.0).hour
+            if _in_quiet_hours(start_hour, qs, qe):
+                return
+            if not (start_ms - lead * 60000 <= now_ms_v < start_ms):
+                return
+            key = f"evt:{ev_id}:{lead}"
+            if key in emitted:
+                return
+            if lead == 0:
+                text = f"{title} starts now"
+            else:
+                rem = max(1, int(math.ceil((start_ms - now_ms_v) / 60000.0)))
+                text = f"{title} in {rem} min"
+            if _announce_emit(new_items, emitted, key, "event", text, start_ms + 5 * 60000):
+                changed = True
+
+        if events_on:
+            for ev in local_events:
+                title = ev.get("title")
+                if not isinstance(title, str):
+                    continue
+                if not ev.get("time"):
+                    continue
+                timed_event(_local_event_id(ev), title, _event_start_ms(ev))
+            end_of_day = datetime(local_now.year, local_now.month, local_now.day) + timedelta(days=1)
+            eod_ms = int(end_of_day.timestamp() * 1000) - 1
+            for ev in cal_events:
+                if not isinstance(ev, dict):
+                    continue
+                eid = str(ev.get("id") or "")
+                title = str(ev.get("title") or "(no title)")
+                if ev.get("allDay"):
+                    date = ev.get("date")
+                    if date == today_str and 8 <= now_hour <= 9 and not quiet_now:
+                        key = f"allday:{eid}:{date}"
+                        if key not in emitted:
+                            if _announce_emit(new_items, emitted, key, "event", f"{title} is today", eod_ms):
+                                changed = True
+                    continue
+                timed_event(eid, title, _event_start_ms(ev))
+
+        if mail_on and connected and isinstance(mail_payload, dict) and mail_payload.get("connected"):
+            items = mail_payload.get("items") if isinstance(mail_payload.get("items"), list) else []
+            ids = [it.get("id") for it in items if isinstance(it, dict) and isinstance(it.get("id"), str)]
+            baseline = st.get("unreadBaseline")
+            if not isinstance(baseline, list):
+                st["unreadBaseline"] = ids
+                changed = True
+            else:
+                mail_ann = st.get("mailAnnounced")
+                if not isinstance(mail_ann, dict):
+                    mail_ann = {}
+                    st["mailAnnounced"] = mail_ann
+                for k in [k for k, v in mail_ann.items() if not isinstance(v, (int, float)) or v < cutoff]:
+                    mail_ann.pop(k, None)
+                    changed = True
+                base_set = set(str(x) for x in baseline)
+                candidates = []
+                for it in items:
+                    if not isinstance(it, dict):
+                        continue
+                    mid = it.get("id")
+                    if not isinstance(mid, str) or not mid:
+                        continue
+                    if mid in base_set or mid in mail_ann or ("mail:" + mid) in emitted:
+                        continue
+                    ts = it.get("ts") if isinstance(it.get("ts"), (int, float)) else 0
+                    if ts > 0 and (now_ms_v - ts) > 12 * 3600 * 1000:
+                        mail_ann[mid] = now_ms_v
+                        changed = True
+                        continue
+                    candidates.append(it)
+                candidates.sort(
+                    key=lambda it: (it.get("ts") if isinstance(it.get("ts"), (int, float)) else 0),
+                    reverse=True,
+                )
+                if candidates and not quiet_now:
+                    it = candidates[0]
+                    mid = it["id"]
+                    sender = str(it.get("from") or "").strip() or "someone"
+                    subj = str(it.get("subject") or "").strip()
+                    text = f"New email from {sender}: {subj[:48]}" if subj else f"New email from {sender}"
+                    key = "mail:" + mid
+                    if _announce_emit(new_items, emitted, key, "mail", text, now_ms_v + 30 * 60000):
+                        mail_ann[mid] = now_ms_v
+                        changed = True
+
+        if changed:
+            _google_state_save()
+
+    if new_items:
+        with GOOGLE_RING_LOCK:
+            GOOGLE_RING.extend(new_items)
+            while len(GOOGLE_RING) > 20:
+                GOOGLE_RING.pop(0)
+
+
+def google_status():
+    g = _google_config()
+    cid = str(g.get("clientId") or "").strip()
+    sec = str(g.get("clientSecret") or "").strip()
+    rt = str(g.get("refreshToken") or "").strip()
+    notify = g.get("notify") if isinstance(g.get("notify"), dict) else {}
+    clean_notify = {
+        "events": bool(notify.get("events", True)),
+        "mail": bool(notify.get("mail", True)),
+        "leadMin": _int_or(notify.get("leadMin"), 15, 0, 120),
+        "quietStart": _int_or(notify.get("quietStart"), 23, 0, 23),
+        "quietEnd": _int_or(notify.get("quietEnd"), 7, 0, 23),
+    }
+    err = GOOGLE_ERROR
+    if GOOGLE_NEEDS_RECONNECT and not err:
+        err = "needs_reconnect"
+    return {
+        "configured": bool(cid and sec),
+        "connected": bool(rt),
+        "account": str(g.get("account") or ""),
+        "hasSecret": bool(sec),
+        "clientIdTail": cid[-14:] if cid else "",
+        "error": err,
+        "needsReconnect": bool(GOOGLE_NEEDS_RECONNECT),
+        "notify": clean_notify,
+        "pollCalendarSec": _int_or(g.get("pollCalendarSec"), 300, 60, 3600),
+        "pollMailSec": _int_or(g.get("pollMailSec"), 120, 30, 1800),
+    }
+
+
+def _google_html_page(title, message, ok):
+    accent = "#7ed957" if ok else "#ff9b7e"
+    body = f"""<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{html_lib.escape(title)}</title>
+<style>
+  :root {{ color-scheme: dark; }}
+  html, body {{ margin: 0; min-height: 100%; background: #0f0c0a; color: #f2e9df;
+    font-family: ui-rounded, "Segoe UI", system-ui, sans-serif; }}
+  main {{ min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px; }}
+  .box {{ width: min(440px, 100%); background: #1b1613; border: 1px solid rgba(255, 226, 200, .16);
+    border-radius: 16px; padding: 26px 26px 24px; box-shadow: 0 18px 50px rgba(0, 0, 0, .5); }}
+  h1 {{ margin: 0 0 10px; font-size: 19px; letter-spacing: .02em; color: {accent}; }}
+  p {{ margin: 0; font-size: 15px; line-height: 1.5; color: #d9cbbd; overflow-wrap: anywhere; }}
+</style></head>
+<body><main><div class="box"><h1>{html_lib.escape(title)}</h1><p>{html_lib.escape(message)}</p></div></main></body></html>"""
+    return body
+
+
+def handle_google_config(data):
+    if not isinstance(data, dict):
+        return {"ok": False, "error": "bad_request"}, 400
+    g = _google_config()
+    client_id = str(g.get("clientId") or "")
+    client_secret = str(g.get("clientSecret") or "")
+    clear_all = False
+    ignore_secret = False
+    if "clientId" in data:
+        v = data.get("clientId")
+        if not isinstance(v, str):
+            return {"ok": False, "error": "bad_clientId"}, 400
+        v = v.strip()
+        if len(v) > 512:
+            return {"ok": False, "error": "bad_clientId"}, 400
+        if v == "":
+            client_id = ""
+            client_secret = ""
+            clear_all = True
+            ignore_secret = True
+        else:
+            client_id = v
+    if "clientSecret" in data and not ignore_secret:
+        v = data.get("clientSecret")
+        if not isinstance(v, str):
+            return {"ok": False, "error": "bad_clientSecret"}, 400
+        v = v.strip()
+        if len(v) > 512:
+            return {"ok": False, "error": "bad_clientSecret"}, 400
+        if v:
+            client_secret = v
+    notify_updates = {}
+    if "notify" in data:
+        n = data.get("notify")
+        if not isinstance(n, dict):
+            return {"ok": False, "error": "bad_notify"}, 400
+        for k in ("events", "mail"):
+            if k in n:
+                if not isinstance(n[k], bool):
+                    return {"ok": False, "error": "bad_notify"}, 400
+                notify_updates[k] = n[k]
+        if "leadMin" in n:
+            v = n["leadMin"]
+            if isinstance(v, bool) or not isinstance(v, int) or not (0 <= v <= 120):
+                return {"ok": False, "error": "bad_notify"}, 400
+            notify_updates["leadMin"] = v
+        for k in ("quietStart", "quietEnd"):
+            if k in n:
+                v = n[k]
+                if isinstance(v, bool) or not isinstance(v, int) or not (0 <= v <= 23):
+                    return {"ok": False, "error": "bad_notify"}, 400
+                notify_updates[k] = v
+    poll_updates = {}
+    for k, lo, hi in (("pollCalendarSec", 60, 3600), ("pollMailSec", 30, 1800)):
+        if k in data:
+            v = data[k]
+            if isinstance(v, bool) or not isinstance(v, int) or not (lo <= v <= hi):
+                return {"ok": False, "error": "bad_" + k}, 400
+            poll_updates[k] = v
+
+    def apply(gg):
+        if "clientId" in data or "clientSecret" in data:
+            gg["clientId"] = client_id
+            gg["clientSecret"] = client_secret
+        if clear_all:
+            gg["refreshToken"] = ""
+            gg["accessToken"] = ""
+            gg["tokenExpires"] = 0
+            gg["account"] = ""
+        if notify_updates:
+            gg["notify"].update(notify_updates)
+        for k, v in poll_updates.items():
+            gg[k] = v
+
+    try:
+        _google_write_cfg(apply)
+    except Exception:
+        return {"ok": False, "error": "write_failed"}, 500
+    _google_clear_cache(GOOGLE_CAL_CACHE)
+    _google_clear_cache(GOOGLE_MAIL_CACHE)
+    if clear_all:
+        _google_clear_error()
+        with GOOGLE_STATE_LOCK:
+            _google_state_reset_locked()
+    global _LAST_EVAL
+    _LAST_EVAL = 0.0
+    return google_status(), 200
+
+
+def handle_google_connect():
+    g = _google_config()
+    cid = str(g.get("clientId") or "").strip()
+    sec = str(g.get("clientSecret") or "").strip()
+    if not cid or not sec:
+        return {"error": "not_configured"}, 400
+    state = secrets.token_urlsafe(24)
+    verifier = secrets.token_urlsafe(48)
+    challenge = base64.urlsafe_b64encode(
+        hashlib.sha256(verifier.encode("ascii")).digest()
+    ).decode("ascii").rstrip("=")
+    redirect = f"http://127.0.0.1:{PORT}/api/google/callback"
+    nowt = time.time()
+    with GOOGLE_LOCK:
+        for k in [k for k, v in GOOGLE_PENDING.items() if not isinstance(v, dict) or v.get("expires", 0) < nowt]:
+            GOOGLE_PENDING.pop(k, None)
+        GOOGLE_PENDING[state] = {"verifier": verifier, "expires": nowt + 600, "redirect": redirect}
+    params = [
+        ("client_id", cid),
+        ("redirect_uri", redirect),
+        ("response_type", "code"),
+        ("scope", GOOGLE_SCOPES),
+        ("access_type", "offline"),
+        ("prompt", "consent"),
+        ("state", state),
+        ("code_challenge", challenge),
+        ("code_challenge_method", "S256"),
+    ]
+    auth_url = GOOGLE_AUTH_BASE + "/o/oauth2/v2/auth?" + urllib.parse.urlencode(
+        params, quote_via=urllib.parse.quote
+    )
+    opened = False
+    try:
+        if not os.environ.get("INKWELL_GOOGLE_NO_BROWSER"):
+            opened = bool(webbrowser.open(auth_url))
+    except Exception:
+        opened = False
+    return {"ok": True, "authUrl": auth_url, "opened": opened}, 200
+
+
+def handle_google_callback(query):
+    if not query:
+        return _google_html_page(
+            "Inkwell",
+            "Couldn't link Google (no sign-in data). Start again from Inkwell Settings.",
+            False,
+        ), 400
+    params = urllib.parse.parse_qs(query, keep_blank_values=True)
+
+    def one(k):
+        v = params.get(k)
+        return v[0] if v else ""
+
+    err = one("error")
+    if err:
+        return _google_html_page("Inkwell — Google sign-in failed", f"Google returned: {err}", False), 400
+    state = one("state")
+    code = one("code")
+    nowt = time.time()
+    pend = None
+    with GOOGLE_LOCK:
+        for k in [k for k, v in GOOGLE_PENDING.items() if not isinstance(v, dict) or v.get("expires", 0) < nowt]:
+            GOOGLE_PENDING.pop(k, None)
+        if state:
+            pend = GOOGLE_PENDING.pop(state, None)
+    if not pend or pend.get("expires", 0) < nowt:
+        return _google_html_page(
+            "Inkwell — Google link failed",
+            "Couldn't link Google (bad or expired state). Start again from Inkwell Settings.",
+            False,
+        ), 400
+    if not code:
+        return _google_html_page(
+            "Inkwell — Google link failed",
+            "Couldn't link Google (missing code). Start again from Inkwell Settings.",
+            False,
+        ), 400
+    g = _google_config()
+    fields = {
+        "code": code,
+        "client_id": str(g.get("clientId") or ""),
+        "client_secret": str(g.get("clientSecret") or ""),
+        "redirect_uri": pend.get("redirect") or f"http://127.0.0.1:{PORT}/api/google/callback",
+        "grant_type": "authorization_code",
+        "code_verifier": pend.get("verifier") or "",
+    }
+    try:
+        status, data = _google_post_form(GOOGLE_OAUTH_BASE + "/token", fields)
+    except GoogleError as e:
+        return _google_html_page(
+            "Inkwell — Google link failed",
+            f"Couldn't link Google ({e}). Start again from Inkwell Settings.",
+            False,
+        ), 400
+    if status != 200 or not isinstance(data, dict) or not data.get("access_token"):
+        reason = ""
+        if isinstance(data, dict):
+            reason = str(data.get("error_description") or data.get("error") or "")
+        if not reason:
+            reason = f"HTTP {status}"
+        return _google_html_page(
+            "Inkwell — Google link failed",
+            f"Couldn't link Google ({reason}). Start again from Inkwell Settings.",
+            False,
+        ), 400
+    access = str(data.get("access_token") or "")
+    new_refresh = str(data.get("refresh_token") or "")
+    try:
+        expires_in = float(data.get("expires_in") or 3600)
+    except Exception:
+        expires_in = 3600.0
+    old_refresh = str(g.get("refreshToken") or "")
+    refresh = new_refresh or old_refresh
+    if not refresh:
+        return _google_html_page(
+            "Inkwell — Google link failed",
+            "Couldn't link Google (no refresh token). Start again from Inkwell Settings.",
+            False,
+        ), 400
+    account = ""
+    try:
+        req = urllib.request.Request(
+            GOOGLE_API_BASE + "/oauth2/v2/userinfo",
+            headers={"Authorization": "Bearer " + access, "Accept": "application/json"},
+        )
+        with urllib.request.urlopen(req, timeout=12) as r:
+            info = json.loads(r.read().decode("utf-8", "replace"))
+        if isinstance(info, dict):
+            account = str(info.get("email") or "")
+    except Exception:
+        account = ""
+
+    def apply(gg):
+        gg["accessToken"] = access
+        gg["refreshToken"] = refresh
+        gg["tokenExpires"] = int(time.time() + expires_in - 60)
+        if account:
+            gg["account"] = account
+
+    try:
+        _google_write_cfg(apply)
+    except Exception:
+        return _google_html_page(
+            "Inkwell — Google link failed",
+            "Couldn't save Google credentials. Check that config.json is writable and try again.",
+            False,
+        ), 500
+    _google_clear_error()
+    _google_clear_cache(GOOGLE_CAL_CACHE)
+    _google_clear_cache(GOOGLE_MAIL_CACHE)
+    _google_ring_clear()
+    global GOOGLE_STATE
+    with GOOGLE_STATE_LOCK:
+        GOOGLE_STATE = {"emitted": {}, "unreadBaseline": None, "mailAnnounced": {}}
+    # immediate calendar + mail refresh; baseline current unread ids (no announcements for them)
+    try:
+        _google_calendar_data(force=True)
+        payload = _google_mail_payload(force=True)
+        if isinstance(payload, dict) and payload.get("connected"):
+            ids = [
+                it.get("id") for it in (payload.get("items") or [])
+                if isinstance(it, dict) and isinstance(it.get("id"), str)
+            ]
+            with GOOGLE_STATE_LOCK:
+                st = _google_state_load()
+                st["unreadBaseline"] = ids
+                _google_state_save()
+    except Exception:
+        pass
+    return _google_html_page(
+        "Inkwell is connected to Google",
+        "Inkwell is connected to Google — you can close this tab and go back to your tablet.",
+        True,
+    ), 200
+
+
+def handle_google_disconnect():
+    def apply(gg):
+        gg["refreshToken"] = ""
+        gg["accessToken"] = ""
+        gg["tokenExpires"] = 0
+        gg["account"] = ""
+
+    try:
+        _google_write_cfg(apply)
+    except Exception:
+        return {"ok": False, "error": "write_failed"}, 500
+    _google_clear_error()
+    _google_clear_cache(GOOGLE_CAL_CACHE)
+    _google_clear_cache(GOOGLE_MAIL_CACHE)
+    _google_ring_clear()
+    with GOOGLE_STATE_LOCK:
+        _google_state_reset_locked()
+    return google_status(), 200
+
+
+def handle_announcements(since=None):
+    _maybe_evaluate_announcements()
+    now = now_ms()
+    with GOOGLE_RING_LOCK:
+        items = [dict(it) for it in GOOGLE_RING]
+    if since is not None:
+        items = [it for it in items if it.get("ts", 0) > since]
+    return {"now": now, "items": items}
+
+
+def handle_mail():
+    _maybe_evaluate_announcements()
+    return _google_mail_payload()
+
+
+# ----------------------------------------------------------------------------
 # /api/calendar
 # ----------------------------------------------------------------------------
 def handle_calendar():
@@ -948,7 +2107,43 @@ def handle_calendar():
             agent_events = cal["events"]
     except Exception:
         agent_events = []
-    return {"local": local, "agent": agent_events}
+    _maybe_evaluate_announcements()
+    g = _google_config()
+    connected = bool(str(g.get("refreshToken") or "").strip())
+    google_events = []
+    err = ""
+    if connected:
+        google_events, err = _google_calendar_data()
+    return {
+        "local": local,
+        "agent": agent_events,
+        "google": google_events,
+        "googleStatus": {
+            "connected": connected,
+            "account": str(g.get("account") or ""),
+            "error": err,
+        },
+    }
+
+
+def google_poller():
+    while True:
+        try:
+            g = _google_config()
+            connected = bool(str(g.get("refreshToken") or "").strip())
+            if connected and not GOOGLE_NEEDS_RECONNECT:
+                ttl_cal = _int_or(g.get("pollCalendarSec"), 300, 60, 3600)
+                age = GOOGLE_CAL_CACHE.age()
+                if age is None or age >= ttl_cal:
+                    _google_calendar_data()
+                ttl_mail = _int_or(g.get("pollMailSec"), 120, 30, 1800)
+                age = GOOGLE_MAIL_CACHE.age()
+                if age is None or age >= ttl_mail:
+                    _google_mail_payload()
+            _evaluate_announcements()
+        except Exception:
+            pass
+        time.sleep(30)
 
 
 # ----------------------------------------------------------------------------
@@ -1491,6 +2686,26 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/calendar":
             return self.send_json(handle_calendar())
 
+        if path == "/api/mail":
+            return self.send_json(handle_mail())
+
+        if path == "/api/announcements":
+            since = None
+            try:
+                q = urllib.parse.parse_qs(query or "")
+                if q.get("since"):
+                    since = int(float(q["since"][0]))
+            except Exception:
+                since = None
+            return self.send_json(handle_announcements(since))
+
+        if path == "/api/google/status":
+            return self.send_json(google_status())
+
+        if path == "/api/google/callback":
+            body, status = handle_google_callback(query)
+            return self.send_bytes(status, body.encode("utf-8"), "text/html; charset=utf-8", "no-store")
+
         if path == "/api/chat/status":
             return self.send_json(chat_status())
 
@@ -1506,6 +2721,7 @@ class Handler(BaseHTTPRequestHandler):
             chat = dict(out.get("chat") or {})
             chat.pop("pin", None)
             out["chat"] = chat
+            out.pop("google", None)
             return self.send_json(out)
 
         if path == "/api/spectrum":
@@ -1574,7 +2790,7 @@ class Handler(BaseHTTPRequestHandler):
             payload, status = handle_weather_location(name)
             return self.send_json(payload, status)
 
-        if path in ("/api/chat", "/api/chat/pin", "/api/chat/pin/change"):
+        if path in ("/api/chat", "/api/chat/pin", "/api/chat/pin/change", "/api/google/config", "/api/google/connect", "/api/google/disconnect", "/api/announcements/ack"):
             if ln > MAX_BODY:
                 if ln <= 1_000_000:
                     try:
@@ -1597,6 +2813,16 @@ class Handler(BaseHTTPRequestHandler):
                         data = parsed
                 except Exception:
                     data = {}
+            if path.startswith("/api/google/"):
+                if path == "/api/google/config":
+                    payload, status = handle_google_config(data)
+                elif path == "/api/google/connect":
+                    payload, status = handle_google_connect()
+                else:
+                    payload, status = handle_google_disconnect()
+                return self.send_json(payload, status)
+            if path == "/api/announcements/ack":
+                return self.send_json({"ok": True}, 200)
             if path == "/api/chat/pin":
                 payload, status = handle_pin(data)
                 return self.send_json(payload, status)
@@ -1843,6 +3069,7 @@ def main():
 
     threading.Thread(target=state_poller, name="state-poller", daemon=True).start()
     threading.Thread(target=local_collector, name="local-collector", daemon=True).start()
+    threading.Thread(target=google_poller, name="google-poller", daemon=True).start()
 
     ip = lan_ip()
     print(f"[inkwell] Inkwell v{VERSION} listening on {args.host}:{PORT} (mode: {MODE})", flush=True)

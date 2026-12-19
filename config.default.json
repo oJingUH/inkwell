@@ -21,5 +21,23 @@
     "pin": "",
     "timeoutSec": 240,
     "maxMessageChars": 2000
+  },
+  "google": {
+    "clientId": "",
+    "clientSecret": "",
+    "refreshToken": "",
+    "accessToken": "",
+    "tokenExpires": 0,
+    "account": "",
+    "calendarId": "primary",
+    "notify": {
+      "events": true,
+      "mail": true,
+      "leadMin": 15,
+      "quietStart": 23,
+      "quietEnd": 7
+    },
+    "pollCalendarSec": 300,
+    "pollMailSec": 120
   }
 }

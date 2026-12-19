@@ -14,6 +14,8 @@ const S = {
   weather: null,
   weatherTried: false,
   calendar: null,
+  mail: null,
+  googleStatus: null,
   online: null, // null=connecting, true=live, false=offline
   failures: 0,
   host: null,
@@ -1662,18 +1664,27 @@ function calEventsMap() {
   const map = {};
   const cal = S.calendar;
   if (!cal) return map;
-  const add = (ev) => {
+  const add = (ev, source) => {
     if (!ev || typeof ev.date !== 'string' || typeof ev.title !== 'string') return;
     if (!map[ev.date]) map[ev.date] = [];
-    map[ev.date].push({ date: ev.date, title: ev.title, time: typeof ev.time === 'string' ? ev.time : null, local: ev.__local === true });
+    map[ev.date].push({
+      date: ev.date,
+      title: ev.title,
+      time: typeof ev.time === 'string' && ev.time ? ev.time : null,
+      local: source === 'local',
+      source: source || 'local',
+    });
   };
   (Array.isArray(cal.local) ? cal.local : []).forEach((ev) => {
     if (ev && typeof ev.date === 'string' && typeof ev.title === 'string') {
-      add({ date: ev.date, title: ev.title, time: ev.time, __local: true });
+      add({ date: ev.date, title: ev.title, time: ev.time }, 'local');
     }
   });
   (Array.isArray(cal.agent) ? cal.agent : []).forEach((ev) => {
-    if (ev && typeof ev.date === 'string' && typeof ev.title === 'string') add(ev);
+    add(ev, 'agent');
+  });
+  (Array.isArray(cal.google) ? cal.google : []).forEach((ev) => {
+    add(ev, 'google');
   });
   return map;
 }
@@ -1684,12 +1695,117 @@ function fmtEventDate(dateStr) {
   return d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
 }
 
+function fmtTime12(t) {
+  if (typeof t !== 'string') return '';
+  const m = /^(\d{1,2}):(\d{2})$/.exec(t);
+  if (!m) return t;
+  let h = Number(m[1]);
+  const ampm = h >= 12 ? 'PM' : 'AM';
+  h = h % 12;
+  if (h === 0) h = 12;
+  return h + ':' + m[2] + ' ' + ampm;
+}
+
+function localDateTimeMs(dateStr, timeStr) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr || '');
+  if (!m) return null;
+  let hh = 0;
+  let mm = 0;
+  const tm = /^(\d{1,2}):(\d{2})$/.exec(timeStr || '');
+  if (tm) { hh = Number(tm[1]); mm = Number(tm[2]); }
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), hh, mm, 0, 0);
+  const t = d.getTime();
+  return isNaN(t) ? null : t;
+}
+
+function parseIsoMs(s) {
+  if (typeof s !== 'string' || !s) return null;
+  const t = Date.parse(s);
+  return isNaN(t) ? null : t;
+}
+
+function calUpcoming() {
+  const cal = S.calendar || {};
+  const now = new Date();
+  const nowMs = now.getTime();
+  const todayKey = dateKey(now);
+  const items = [];
+  const push = (ev, source) => {
+    if (!ev || typeof ev.date !== 'string' || typeof ev.title !== 'string') return;
+    if (ev.date < todayKey) return;
+    const tm = typeof ev.time === 'string' && /^\d{1,2}:\d{2}$/.test(ev.time) ? ev.time : null;
+    let startMs = null;
+    let endMs = null;
+    let allDay = ev.allDay === true;
+    if (source === 'google') {
+      const iso = typeof ev.start === 'string' && ev.start.indexOf('T') !== -1 ? ev.start : null;
+      if (iso) {
+        startMs = parseIsoMs(iso);
+        allDay = false;
+      }
+      if (startMs === null) startMs = localDateTimeMs(ev.date, tm);
+      const endIso = typeof ev.end === 'string' && ev.end.indexOf('T') !== -1 ? ev.end : null;
+      if (endIso) endMs = parseIsoMs(endIso);
+      else if (typeof ev.end === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(ev.end)) endMs = localDateTimeMs(ev.end, null);
+    } else {
+      startMs = localDateTimeMs(ev.date, tm);
+      if (!tm) allDay = false;
+    }
+    if (startMs === null) return;
+    if (endMs !== null && endMs <= nowMs) return;
+    items.push({ title: ev.title, date: ev.date, time: tm, allDay, startMs, endMs, source });
+  };
+  (Array.isArray(cal.local) ? cal.local : []).forEach((ev) => push(ev, 'local'));
+  (Array.isArray(cal.google) ? cal.google : []).forEach((ev) => push(ev, 'google'));
+  items.sort((a, b) => {
+    if (a.startMs !== b.startMs) return a.startMs - b.startMs;
+    return a.title < b.title ? -1 : a.title > b.title ? 1 : 0;
+  });
+  return items.filter((it) => it.date >= todayKey).slice(0, 5);
+}
+
+function calGoogleChipState() {
+  const calGs = (S.calendar && typeof S.calendar === 'object' && S.calendar.googleStatus && typeof S.calendar.googleStatus === 'object') ? S.calendar.googleStatus : null;
+  const st = (S.googleStatus && typeof S.googleStatus === 'object') ? S.googleStatus : null;
+  if (!calGs && !st) return { state: 'loading', text: 'Google Calendar · checking…' };
+  const err = (calGs && typeof calGs.error === 'string' && calGs.error) || (st && typeof st.error === 'string' && st.error) || '';
+  if ((st && st.needsReconnect) || err === 'needs_reconnect') {
+    return { state: 'warn', text: 'Google Calendar · reconnect needed in Settings' };
+  }
+  if (err) {
+    const short = err.length <= 40 ? err : 'reconnect needed in Settings';
+    return { state: 'warn', text: 'Google Calendar · ' + short };
+  }
+  const connected = !!((calGs && calGs.connected) || (st && st.connected));
+  if (connected) {
+    const account = (calGs && typeof calGs.account === 'string' && calGs.account) || (st && typeof st.account === 'string' && st.account) || 'connected';
+    let text = 'Google Calendar · ' + account;
+    const evs = (S.calendar && Array.isArray(S.calendar.google)) ? S.calendar.google.length : 0;
+    if (evs > 0) text += ' · ' + evs + ' events';
+    return { state: 'connected', text };
+  }
+  if (st && st.configured === false) {
+    return { state: 'muted', text: 'Google Calendar · not configured' };
+  }
+  return { state: 'warn', text: 'Google Calendar · not connected — connect in Settings' };
+}
+
+function renderCalGoogleStatus() {
+  const chip = $('#cal-gstatus');
+  const txt = $('#cal-gstatus-text');
+  if (!chip || !txt) return;
+  const m = calGoogleChipState();
+  chip.dataset.state = m.state;
+  if (txt.textContent !== m.text) txt.textContent = m.text;
+}
+
 function renderCalendar() {
   const titleEl = $('#cal-title');
   const weekEl = $('#cal-weekdays');
   const gridEl = $('#cal-grid');
   const upEl = $('#cal-upcoming');
   if (!gridEl) return;
+  renderCalGoogleStatus();
   if (!S.calView) {
     const now = new Date();
     S.calView = { y: now.getFullYear(), m: now.getMonth() };
@@ -1728,37 +1844,74 @@ function renderCalendar() {
         cell.appendChild(h('div', 'dim', '+' + (evs.length - 1)));
       }
     }
-    cell.title = evs.map((e) => e.title + (e.time ? ' ' + e.time : '')).join(' | ');
+    cell.title = evs.map((e) => {
+      let tip = e.title + (e.time ? ' ' + e.time : '');
+      if (e.source === 'google') tip += ' · Google';
+      return tip;
+    }).join(' | ');
     gridEl.appendChild(cell);
   }
 
-  // Upcoming (local events >= today, sorted, next 5)
+  // Upcoming: local + Google events from today onward, sorted by real start, next 5
   clear(upEl);
-  const local = S.calendar && Array.isArray(S.calendar.local) ? S.calendar.local : [];
-  const upcoming = local
-    .filter((e) => e && typeof e.date === 'string' && typeof e.title === 'string' && e.date >= todayKey)
-    .slice()
-    .sort((a, b) => {
-      if (a.date !== b.date) return a.date < b.date ? -1 : 1;
-      const at = a.time || '';
-      const bt = b.time || '';
-      if (at === bt) return 0;
-      if (!at) return -1;
-      if (!bt) return 1;
-      return at < bt ? -1 : 1;
-    })
-    .slice(0, 5);
+  const upcoming = calUpcoming();
   if (!upcoming.length) {
-    upEl.appendChild(h('div', 'dim small', 'No events yet. Add some in events.json.'));
+    const calGs = (S.calendar && typeof S.calendar === 'object' && S.calendar.googleStatus) || {};
+    const connected = !!(calGs.connected || (S.googleStatus && S.googleStatus.connected));
+    upEl.appendChild(h('div', 'dim small', connected ? 'No upcoming events' : 'No events yet. Add some in events.json.'));
   } else {
     upcoming.forEach((ev) => {
       const row = h('div', 'up-row');
-      const dateLine = fmtEventDate(ev.date) + (ev.time ? ' · ' + ev.time : '');
+      let dateLine = fmtEventDate(ev.date);
+      if (ev.time) dateLine += ' · ' + fmtTime12(ev.time);
+      else if (ev.allDay && ev.source === 'google') dateLine += ' · All day';
       row.appendChild(h('div', 'up-date', dateLine));
       row.appendChild(h('div', 'up-title', ev.title));
       upEl.appendChild(row);
     });
   }
+  renderMail();
+}
+
+function renderMail() {
+  const el = $('#cal-mail');
+  const pill = $('#mail-count');
+  if (!el) return;
+  clear(el);
+  const m = S.mail;
+  if (!m || typeof m !== 'object') {
+    if (pill) pill.textContent = '0';
+    el.appendChild(h('div', 'dim small', 'Loading…'));
+    return;
+  }
+  const unread = typeof m.unread === 'number' && isFinite(m.unread) ? m.unread : 0;
+  if (pill) pill.textContent = String(unread);
+  const items = Array.isArray(m.items) ? m.items : [];
+  if (!m.connected) {
+    el.appendChild(h('div', 'dim small', 'Connect Google in Settings to see mail'));
+    return;
+  }
+  if (m.error && !items.length) {
+    el.appendChild(h('div', 'dim small', String(m.error)));
+    return;
+  }
+  if (!items.length) {
+    el.appendChild(h('div', 'dim small', 'No unread mail'));
+    return;
+  }
+  items.slice(0, 4).forEach((it) => {
+    if (!it || typeof it !== 'object') return;
+    const row = h('div', 'mail-row');
+    const top = h('div', 'mail-top');
+    top.appendChild(h('span', 'mail-from', it.from || it.fromAddress || '(unknown)'));
+    let ts = typeof it.ts === 'number' && it.ts > 0 ? it.ts : NaN;
+    if (!isFinite(ts) && typeof it.date === 'string' && it.date) ts = Date.parse(it.date);
+    top.appendChild(h('span', 'mail-when', isFinite(ts) ? relTime(ts) : ''));
+    row.appendChild(top);
+    row.appendChild(h('div', 'mail-subj', it.subject || it.snippet || '(no subject)'));
+    row.title = (it.from || '') + (it.subject ? ' — ' + it.subject : '');
+    el.appendChild(row);
+  });
 }
 
 async function pollCalendar() {
@@ -1767,6 +1920,16 @@ async function pollCalendar() {
     if (d && typeof d === 'object') {
       S.calendar = d;
       renderCalendar();
+    }
+  } catch (e) { /* keep last */ }
+}
+
+async function pollMail() {
+  try {
+    const d = await getJSON('/api/mail');
+    if (d && typeof d === 'object') {
+      S.mail = d;
+      renderMail();
     }
   } catch (e) { /* keep last */ }
 }
@@ -2443,6 +2606,7 @@ function setPage(page) {
     addPoller(pollState, 1500);
   } else if (page === 'calendar') {
     addPoller(pollCalendar, 60000);
+    addPoller(pollMail, 30000);
   }
   if (page === 'system') {
     if (!S.history.length) S.historyStart = Date.now();
@@ -2834,6 +2998,233 @@ async function savePin() {
   }
 }
 
+/* ------------------------------------------------------------------ */
+/* Google (Calendar + Gmail) settings                                  */
+/* ------------------------------------------------------------------ */
+const GOOGLE_POLL_MS = 3000;
+let googleConnectTimer = null;
+let googleConnectStarted = 0;
+
+function googleSetMsg(text, cls) {
+  const msg = $('#google-msg');
+  if (!msg) return;
+  msg.textContent = text || '';
+  msg.className = 'location-msg' + (cls ? ' ' + cls : '');
+}
+
+function stopGoogleConnectPoll() {
+  if (googleConnectTimer) {
+    clearInterval(googleConnectTimer);
+    googleConnectTimer = null;
+  }
+}
+
+function syncGoogleFields() {
+  const st = S.googleStatus;
+  const cid = $('#g-client-id');
+  const sec = $('#g-client-secret');
+  if (cid) {
+    cid.placeholder = st && st.configured && st.clientIdTail ? ('saved — …' + st.clientIdTail) : 'Client ID';
+  }
+  if (sec) {
+    sec.placeholder = st && st.hasSecret ? 'saved — leave blank to keep' : 'Client secret';
+  }
+}
+
+function renderGoogleStatus() {
+  renderCalGoogleStatus();
+  const el = $('#google-status');
+  if (!el) return;
+  const st = S.googleStatus;
+  if (!st) {
+    el.textContent = 'Checking…';
+    el.className = 'google-status';
+    return;
+  }
+  let text = '';
+  let cls = '';
+  if (st.error || st.needsReconnect) {
+    text = st.error || 'Reconnect Google';
+    cls = 'warn';
+  } else if (!st.configured) {
+    text = 'Not configured — add your Google OAuth client below';
+  } else if (!st.connected) {
+    text = 'Not connected';
+  } else {
+    text = 'Connected as ' + (st.account || 'Google account');
+    cls = 'ok';
+  }
+  el.textContent = text;
+  el.className = 'google-status' + (cls ? ' ' + cls : '');
+  const connectBtn = $('#g-connect');
+  if (connectBtn) {
+    connectBtn.disabled = !(st.configured || st.connected);
+    connectBtn.textContent = (st.connected || st.error || st.needsReconnect) ? 'Reconnect' : 'Connect Google';
+  }
+  const discBtn = $('#g-disconnect');
+  if (discBtn) discBtn.hidden = !st.connected;
+  const n = (st.notify && typeof st.notify === 'object') ? st.notify : {};
+  const ev = $('#g-notify-events');
+  if (ev) ev.checked = n.events !== false;
+  const ml = $('#g-notify-mail');
+  if (ml) ml.checked = n.mail !== false;
+  const lm = $('#g-lead-min');
+  if (lm && document.activeElement !== lm) lm.value = String(typeof n.leadMin === 'number' ? n.leadMin : 15);
+  const qsEl = $('#g-quiet-start');
+  if (qsEl && document.activeElement !== qsEl) qsEl.value = String(typeof n.quietStart === 'number' ? n.quietStart : 23);
+  const qeEl = $('#g-quiet-end');
+  if (qeEl && document.activeElement !== qeEl) qeEl.value = String(typeof n.quietEnd === 'number' ? n.quietEnd : 7);
+  syncGoogleFields();
+}
+
+async function fetchGoogleStatus() {
+  try {
+    const d = await getJSON('/api/google/status');
+    if (d && typeof d === 'object') {
+      S.googleStatus = d;
+      renderGoogleStatus();
+    }
+  } catch (e) { /* keep last */ }
+}
+
+function mapGoogleConfigError(err) {
+  if (err === 'bad_clientId') return 'Enter a valid Client ID (max 512 characters).';
+  if (err === 'bad_clientSecret') return 'Enter a valid Client secret (max 512 characters).';
+  if (err === 'bad_notify') return 'Announcement settings were invalid — try again.';
+  if (err === 'write_failed') return "Couldn't save to config.json.";
+  return "Couldn't save Google settings — try again.";
+}
+
+async function saveGoogleConfig() {
+  const cid = $('#g-client-id');
+  const sec = $('#g-client-secret');
+  const btn = $('#g-save');
+  if (!cid || !sec || !btn) return;
+  const clientId = String(cid.value || '').trim();
+  const clientSecret = String(sec.value || '').trim();
+  if (!clientId) {
+    googleSetMsg('Enter the OAuth Client ID.', 'err');
+    return;
+  }
+  btn.disabled = true;
+  googleSetMsg('Saving…', '');
+  let res = null;
+  try {
+    res = await postJSONBody('/api/google/config', { clientId, clientSecret });
+  } catch (e) { res = null; }
+  btn.disabled = false;
+  if (res && res.status === 200 && res.data && typeof res.data.configured === 'boolean') {
+    S.googleStatus = res.data;
+    renderGoogleStatus();
+    cid.value = '';
+    sec.value = '';
+    googleSetMsg('Saved.', 'ok');
+    return;
+  }
+  const err = res && res.data && res.data.error;
+  googleSetMsg(mapGoogleConfigError(err), 'err');
+}
+
+function startGoogleConnectPoll() {
+  stopGoogleConnectPoll();
+  googleConnectStarted = Date.now();
+  googleConnectTimer = setInterval(async () => {
+    if (Date.now() - googleConnectStarted > 180000) {
+      stopGoogleConnectPoll();
+      googleSetMsg('Google sign-in timed out — try Connect again.', 'err');
+      return;
+    }
+    let d = null;
+    try { d = await getJSON('/api/google/status'); } catch (e) { d = null; }
+    if (!d || typeof d !== 'object') return;
+    S.googleStatus = d;
+    renderGoogleStatus();
+    if (d.connected && !d.error && !d.needsReconnect) {
+      stopGoogleConnectPoll();
+      googleSetMsg('Connected as ' + (d.account || 'Google account'), 'ok');
+      try { await pollCalendar(); } catch (e) { /* ignore */ }
+      try { await pollMail(); } catch (e) { /* ignore */ }
+      try { await pollAnnouncements(); } catch (e) { /* ignore */ }
+    }
+  }, GOOGLE_POLL_MS);
+}
+
+async function connectGoogle() {
+  const btn = $('#g-connect');
+  if (!btn) return;
+  btn.disabled = true;
+  googleSetMsg('Starting Google sign-in…', '');
+  let res = null;
+  try { res = await postJSON('/api/google/connect'); } catch (e) { res = null; }
+  if (res && res.status === 400 && res.data && res.data.error === 'not_configured') {
+    renderGoogleStatus();
+    googleSetMsg('Add your Google OAuth Client ID and secret first.', 'err');
+    return;
+  }
+  if (!res || res.status !== 200 || !res.data || !res.data.ok) {
+    renderGoogleStatus();
+    googleSetMsg("Couldn't start Google sign-in — try again.", 'err');
+    return;
+  }
+  googleSetMsg('Opening Google sign-in in the browser on this PC…', 'ok');
+  startGoogleConnectPoll();
+  renderGoogleStatus();
+}
+
+async function disconnectGoogle() {
+  const btn = $('#g-disconnect');
+  if (btn) btn.disabled = true;
+  let res = null;
+  try { res = await postJSON('/api/google/disconnect'); } catch (e) { res = null; }
+  if (btn) btn.disabled = false;
+  stopGoogleConnectPoll();
+  if (res && res.status === 200 && res.data && typeof res.data.connected === 'boolean') {
+    S.googleStatus = res.data;
+    renderGoogleStatus();
+    googleSetMsg('Disconnected from Google.', 'ok');
+    try { await pollMail(); } catch (e) { /* ignore */ }
+    try { await pollCalendar(); } catch (e) { /* ignore */ }
+    return;
+  }
+  googleSetMsg("Couldn't disconnect — try again.", 'err');
+}
+
+async function saveGoogleNotify() {
+  const st = S.googleStatus || {};
+  const prev = (st.notify && typeof st.notify === 'object') ? st.notify : {};
+  const eventsEl = $('#g-notify-events');
+  const mailEl = $('#g-notify-mail');
+  const leadEl = $('#g-lead-min');
+  const qsEl = $('#g-quiet-start');
+  const qeEl = $('#g-quiet-end');
+  const clampInt = (el, fallback, lo, hi) => {
+    if (!el) return fallback;
+    const n = parseInt(String(el.value), 10);
+    if (!isFinite(n)) return fallback;
+    return Math.max(lo, Math.min(hi, n));
+  };
+  const notify = {
+    events: eventsEl ? !!eventsEl.checked : prev.events !== false,
+    mail: mailEl ? !!mailEl.checked : prev.mail !== false,
+    leadMin: clampInt(leadEl, typeof prev.leadMin === 'number' ? prev.leadMin : 15, 0, 120),
+    quietStart: clampInt(qsEl, typeof prev.quietStart === 'number' ? prev.quietStart : 23, 0, 23),
+    quietEnd: clampInt(qeEl, typeof prev.quietEnd === 'number' ? prev.quietEnd : 7, 0, 23),
+  };
+  if (leadEl) leadEl.value = String(notify.leadMin);
+  if (qsEl) qsEl.value = String(notify.quietStart);
+  if (qeEl) qeEl.value = String(notify.quietEnd);
+  let res = null;
+  try {
+    res = await postJSONBody('/api/google/config', { notify });
+  } catch (e) { res = null; }
+  if (res && res.status === 200 && res.data && typeof res.data.configured === 'boolean') {
+    S.googleStatus = res.data;
+    renderGoogleStatus();
+  } else {
+    googleSetMsg("Couldn't save announcement settings.", 'err');
+  }
+}
+
 function openSettings() {
   const ov = $('#settings-overlay');
   if (!ov) return;
@@ -2850,6 +3241,9 @@ function openSettings() {
     pinMsg.textContent = '';
     pinMsg.className = 'location-msg';
   }
+  googleSetMsg('', '');
+  syncGoogleFields();
+  fetchGoogleStatus();
   ov.hidden = false;
   updateCharTiles();
   positionMascotForSheet();
@@ -2942,6 +3336,105 @@ function setupSettings() {
       }
     });
   });
+  const gSave = $('#g-save');
+  if (gSave) gSave.addEventListener('click', () => { saveGoogleConfig(); });
+  const gConnect = $('#g-connect');
+  if (gConnect) gConnect.addEventListener('click', () => { connectGoogle(); });
+  const gDisc = $('#g-disconnect');
+  if (gDisc) gDisc.addEventListener('click', () => { disconnectGoogle(); });
+  const gCid = $('#g-client-id');
+  const gSec = $('#g-client-secret');
+  [gCid, gSec].forEach((el) => {
+    if (!el) return;
+    el.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Enter') {
+        ev.preventDefault();
+        saveGoogleConfig();
+      }
+    });
+  });
+  ['g-notify-events', 'g-notify-mail'].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.addEventListener('change', () => { saveGoogleNotify(); });
+  });
+  ['g-lead-min', 'g-quiet-start', 'g-quiet-end'].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.addEventListener('change', () => { saveGoogleNotify(); });
+  });
+}
+
+/* ------------------------------------------------------------------ */
+/* companion announcements (Google Calendar + Gmail)                    */
+/* ------------------------------------------------------------------ */
+const ANN_TS_KEY = 'inkwell.announce.ts';
+const ANN_SEEN_KEY='inkwell.announce.seen';
+
+function annStorageGet(key, fallback) {
+  try {
+    const v = localStorage.getItem(key);
+    return v === null ? fallback : v;
+  } catch (e) { return fallback; }
+}
+
+function annStorageSet(key, val) {
+  try { localStorage.setItem(key, val); } catch (e) { /* ignore */ }
+}
+
+function speechEnabled() {
+  const raw = annStorageGet('inkwell.mascot.speech', '');
+  if (raw === 'false') return false;
+  if (raw === 'true') return true;
+  return !(CFG.mascot && CFG.mascot.speech === false);
+}
+
+async function pollAnnouncements() {
+  if (document.hidden) return;
+  const since = Number(annStorageGet(ANN_TS_KEY, '0')) || 0;
+  let d = null;
+  try {
+    d = await getJSON('/api/announcements?since=' + encodeURIComponent(String(since)));
+  } catch (e) { return; }
+  if (!d || typeof d !== 'object' || !Array.isArray(d.items)) return;
+  const now = (typeof d.now === 'number' && isFinite(d.now)) ? d.now : Date.now();
+  let seen = [];
+  try {
+    const raw = JSON.parse(annStorageGet(ANN_SEEN_KEY, '[]'));
+    if (Array.isArray(raw)) seen = raw.filter((x) => typeof x === 'string');
+  } catch (e) { seen = []; }
+  const seenSet = new Set(seen);
+  const items = d.items
+    .filter((it) => it && typeof it.id === 'string' && typeof it.ts === 'number')
+    .slice()
+    .sort((a, b) => a.ts - b.ts);
+  let newest = since;
+  items.forEach((it) => {
+    if (it.ts > newest) newest = it.ts;
+    if (seenSet.has(it.id)) return;
+    seenSet.add(it.id);
+    seen.push(it.id);
+    const until = typeof it.until === 'number' ? it.until : it.ts;
+    const fresh = now <= until && it.ts >= now - 45 * 60000;
+    if (!fresh) return;
+    if (!speechEnabled()) return;
+    const ctl = (typeof window !== 'undefined' && window.inky) || inky;
+    if (!ctl || typeof ctl.say !== 'function') return;
+    try {
+      if (it.kind === 'mail') ctl.say(String(it.text || ''), 4500);
+      else ctl.say(String(it.text || ''), 5500);
+    } catch (e) { /* ignore */ }
+    try {
+      if (typeof ctl.setMood === 'function') {
+        ctl.setMood('wow');
+        setTimeout(() => {
+          try { computeMood(); } catch (e2) { /* ignore */ }
+        }, 1400);
+      }
+    } catch (e) { /* ignore */ }
+  });
+  annStorageSet(ANN_SEEN_KEY, JSON.stringify(seen.slice(-60)));
+  const nextTs = Math.max(now, newest);
+  if (nextTs > since) annStorageSet(ANN_TS_KEY, String(nextTs));
+  else if (!items.length) annStorageSet(ANN_TS_KEY, String(now));
 }
 
 /* ------------------------------------------------------------------ */
@@ -2974,6 +3467,8 @@ function setupStatic() {
 
   const prevBtn = $('#cal-prev');
   const nextBtn = $('#cal-next');
+  const gChip = $('#cal-gstatus');
+  if (gChip) gChip.addEventListener('click', openSettings);
   if (prevBtn) {
     prevBtn.addEventListener('click', () => {
       if (!S.calView) renderCalendar();
@@ -3016,6 +3511,7 @@ async function init() {
     if (!document.hidden) {
       activePollers.forEach((p) => p.run());
       pollHealth();
+      pollAnnouncements();
     }
   });
 
@@ -3068,6 +3564,10 @@ async function init() {
     updateCharTiles();
   }
   tickClock();
+
+  // companion announcements (checked on every tab while visible)
+  try { pollAnnouncements(); } catch (e) { /* ignore */ }
+  setInterval(pollAnnouncements, 15000);
 
   // reduce-motion change also affects mascot internally; compute mood periodically for sleep timer
   setInterval(computeMood, 5000);

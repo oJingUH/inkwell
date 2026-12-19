@@ -17,7 +17,7 @@ phone, or desktop. It shows:
 - **Fleet** — Hermes agents, live sessions and tasks.
 - **Hermes** — chat with Hermes Agent (PIN protected), recent sessions, cron jobs and a dashboard link.
 - **System** — CPU, GPU, RAM, disks, network, uptime and a 60-second history chart.
-- **Calendar** — month view plus upcoming events from `events.json`.
+- **Calendar** — month view plus upcoming events from `events.json` and (optionally) Google Calendar, with an unread Gmail card and companion announcements.
 
 It comes with **five themes** (Ember, Phosphor, Cyberdeck, Limewire, Mainframe) and **five pixel
 companions** — Inky, Mochi, Bloop, Watt and Pip — one of whom lives on every page (pick your favourite in
@@ -35,7 +35,7 @@ Everything you download is on the
 
 ### 1. On your PC (Windows 10/11)
 
-1. Download **`Inkwell-Setup-1.3.3.exe`** and run it.
+1. Download **`Inkwell-Setup-1.4.0.exe`** and run it.
    If Windows shows *"Windows protected your PC"*, click **More info → Run anyway** (the installer is not
    code-signed, so SmartScreen warns about every unknown app).
 2. Click through the installer. It installs only for your user (no admin prompt) and keeps
@@ -47,7 +47,7 @@ Everything you download is on the
    your chat PIN:
 
    ```
-   [inkwell] Inkwell v1.3.3 listening on 0.0.0.0:8787 (mode: standalone)
+   [inkwell] Inkwell v1.4.0 listening on 0.0.0.0:8787 (mode: standalone)
    [inkwell] Open on this PC: http://localhost:8787
    [inkwell] On your tablet/phone (same Wi-Fi): http://192.168.1.20:8787
    [inkwell] chat PIN: 123456 (also in config.json)
@@ -60,7 +60,7 @@ Everything you download is on the
 
 **Android app (recommended):**
 
-1. Download **`inkwell-1.3.3.apk`** from the same Releases page.
+1. Download **`inkwell-1.4.0.apk`** from the same Releases page.
 2. Open the downloaded file. Android will ask to allow installing from this source — allow it, then tap
    **Install**.
 3. Open **Inkwell**. On first launch it shows **Connect to Inkwell** — type the address from step 1.5
@@ -81,6 +81,7 @@ Tap the **gear** (top right) → **Settings**:
 - **Behaviour** — turn companion speech bubbles and companion sounds on or off.
 - **Hermes chat PIN** — enter the current PIN and a new 6-digit PIN, then hit **Save**; change it without touching `config.json`.
 - **Location** — type your city (`Austin` or `Denver, CO`) and hit **Save**; weather updates right away.
+- **Google (Calendar + Gmail)** — optional read-only Google connection: paste your own OAuth client ID + secret, hit **Save**, then **Connect Google**; toggle event/mail announcements, lead minutes and quiet hours there too (see below).
 
 ### Removing it
 
@@ -126,12 +127,48 @@ Without them, System still shows real local numbers (GPU details via `nvidia-smi
 shows quiet empty states, Fleet says "Hermes not detected", and the chat card explains that Hermes Agent
 isn't installed.
 
+## Google Calendar & Gmail (optional)
+
+Inkwell can show your **Google Calendar** alongside `events.json`, show an **Unread mail** card on the
+Calendar page, and have your companion announce *"something is coming up"* or *"a new email came in"*.
+It is completely optional — nothing breaks if you skip it.
+
+- **Read-only, always.** Inkwell only asks for `openid email`, `calendar.readonly` and `gmail.readonly`.
+  It never edits, deletes, sends or marks anything read.
+- **You bring your own OAuth client.** Create a **Desktop app** OAuth client in the
+  [Google Cloud Console](https://console.cloud.google.com/): enable *Google Calendar API* and *Gmail API*,
+  configure the OAuth consent screen (add your own Google account as a test user while the app is in
+  testing mode), then *Credentials → Create credentials → OAuth client ID → Desktop app*. Copy the Client
+  ID and Client secret into **gear → Settings → Google (Calendar + Gmail)** and press **Save**.
+- **Connect** opens Google sign-in in the browser **on the PC running Inkwell** (the loopback callback
+  lands on `http://127.0.0.1:8787/api/google/callback`). Finish the consent screen, return to the tablet
+  and the status line flips to *Connected as you@gmail.com*. **Reconnect** repeats the flow if a token is
+  revoked (`needsReconnect` shows an error line in Settings).
+- **Where tokens live.** Client ID/secret and the resulting refresh/access tokens are stored only in
+  `config.json` on the PC (`google` section). They are never returned by `/api/*`, never logged and never
+  rendered in the page. Runtime dedupe state lives in the git-ignored `google-state.json`.
+- **Disconnect** clears the refresh/access tokens and the announcement baseline from `config.json` and
+  `google-state.json` (your Client ID/secret are kept so you can reconnect without retyping them).
+- **What appears where.** A status chip at the top of the Calendar card shows whether Google Calendar is
+  connected (`Google Calendar · you@gmail.com · 2 events`); tap it to open Settings. Google events are
+  merged into the Calendar month grid and the *Upcoming* list (local events still work exactly as
+  before); the *Unread mail* card shows the inbox unread count and up to 4 recent unread messages. A
+  background poller (calendar every 5 min, mail every 2 min by default) keeps them fresh and evaluates
+  announcements.
+- **Announcements + quiet hours.** Events with a timed start are announced once per event `leadMin`
+  minutes before they start (default 15; 0 = "starts now"); all-day Google events say *"… is today"*
+  during the 08:00–09:59 window. New unread mail (after the baseline at connect time) is announced once
+  per message, newest first. Quiet hours (default 23 → 7, local time) suppress both; old mail older than
+  12 h is quietly marked as seen instead of announced late. Turn announcements off per kind or change
+  lead/quiet hours in the same Settings section. Announcements are spoken by your companion through
+  the speech bubble in any tab (and respect the companion speech toggle).
+
 ## Using it
 
 Six tabs along the bottom: **Home · Music · Fleet · Hermes · System · Calendar**.
 Swipe left or right anywhere (except controls/sliders/chat input) to move between tabs.
 
-- **Gear button** (top right) opens **Settings**: Appearance, Companion, Behaviour, Hermes chat PIN, Location (see step 3 above).
+- **Gear button** (top right) opens **Settings**: Appearance, Companion, Behaviour, Hermes chat PIN, Location, Google (Calendar + Gmail) (see step 3 above).
 - **Companions** — your buddy hangs out in the assistant rail: tap for a boop, double-tap for speech
   bubbles, hold to pet, drag to move.
 - **Themes** are remembered per device; **chat PIN** is remembered per browser.
@@ -184,6 +221,18 @@ On first run Inkwell creates `config.json` from `config.default.json` (in the in
     "pin": "123456",
     "timeoutSec": 240,
     "maxMessageChars": 2000
+  },
+  "google": {
+    "clientId": "",
+    "clientSecret": "",
+    "refreshToken": "",
+    "accessToken": "",
+    "tokenExpires": 0,
+    "account": "",
+    "calendarId": "primary",
+    "notify": { "events": true, "mail": true, "leadMin": 15, "quietStart": 23, "quietEnd": 7 },
+    "pollCalendarSec": 300,
+    "pollMailSec": 120
   }
 }
 ```
@@ -196,6 +245,12 @@ On first run Inkwell creates `config.json` from `config.default.json` (in the in
 - `weather.name/lat/lon` — location used by `/api/weather`; updated by Settings → Location.
 - `chat.*` — Hermes chat enable flag, profile, named session, PIN, timeout and max message length. The PIN
   can also be changed from Settings → **Hermes chat PIN**.
+- `google.*` — optional Google Calendar + Gmail connection: OAuth client id/secret, refresh/access tokens
+  (written by the Connect flow — never returned by the API), account address, calendar id, announcement
+  settings (`notify.events`, `notify.mail`, `notify.leadMin`, `notify.quietStart`, `notify.quietEnd`) and
+  poll intervals. Usually managed from Settings → **Google (Calendar + Gmail)**.
+- `google-state.json` (created at runtime, git-ignored) — announcement dedupe keys, unread-mail baseline
+  and already-announced mail ids; cleared by **Disconnect**.
 - `events.json` — calendar events: `[{"date":"2026-12-25","title":"Dinner","time":"18:00"}]`.
 
 ## Troubleshooting
@@ -215,6 +270,13 @@ On first run Inkwell creates `config.json` from `config.default.json` (in the in
   Hermes chat PIN**.
 - **Themes won't change** — reload the page once (Ctrl+F5); the service worker caches the app shell.
 - **Weather unavailable** — Inkwell needs internet access to open-meteo.com.
+- **Google shows “Not connected” / won't connect** — check the Client ID + secret are from a **Desktop app**
+  OAuth client with Calendar API and Gmail API enabled, and that the consent screen lists your Google
+  account as a test user (while in testing mode). Connect opens the browser on the PC running Inkwell, so
+  run it there. If the status line says `invalid_grant — reconnect Google`, press **Reconnect**.
+- **No announcements** — check Settings → Google (Calendar + Gmail) toggles, the lead minutes and quiet
+  hours (default 23 → 7), and that **Companion speech bubbles** is on under Behaviour. Existing unread mail
+  present at connect time is intentionally not announced; only mail that arrives afterwards is.
 - **Windows warns about the installer or the APK** — they're unsigned / sideloaded, so Windows
   SmartScreen and Android's "unknown apps" prompt are expected. Choose *More info → Run anyway* on Windows
   and *Allow* on Android.
@@ -236,7 +298,7 @@ prefer an Edge/Chrome app window, or `--pidfile FILE` to record the server PID.
 - Run from source: `python server.py --port 8790` (everything is in `server.py` and `public/`).
 - Android app: see [`android/`](android/).
 - Windows installer: `python installer/build.py` (uses Inno Setup 6; bundles embeddable Python 3.12.7
-  and writes `dist/Inkwell-Setup-1.3.3.exe`).
+  and writes `dist/Inkwell-Setup-1.4.0.exe`).
 - The local collector and server are stdlib-only; no pip packages required at runtime.
 
 ## Credits / licence
