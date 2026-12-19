@@ -13,6 +13,7 @@ const S = {
   tasks: null,
   weather: null,
   weatherTried: false,
+  wxPage: 0,
   habitats: null,
   calendar: null,
   mail: null,
@@ -340,6 +341,7 @@ function renderWeather() {
   const w = S.weather;
   if (!w) {
     body.appendChild(h('div', 'dim small', S.weatherTried ? 'Weather unavailable' : 'Loading weather…'));
+    renderMoon();
     return;
   }
   if (w.ok === false) {
@@ -351,6 +353,7 @@ function renderWeather() {
     body.appendChild(h('div', 'dim small', 'Weather unavailable'));
     const err = h('div', 'dim small', w.error || '');
     body.appendChild(err);
+    renderMoon();
     return;
   }
   const now = w.now || {};
@@ -411,6 +414,167 @@ function renderWeather() {
     });
     body.appendChild(strip);
   }
+  renderMoon();
+}
+
+function fmtMoonDate(at) {
+  const d = new Date(at);
+  if (isNaN(d.getTime())) return '—';
+  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+}
+
+function fmtInDays(n) {
+  const d = Math.max(0, Math.round(Number(n) || 0));
+  if (d <= 0) return 'today';
+  return d === 1 ? 'in 1 day' : 'in ' + d + ' days';
+}
+
+function renderMoon() {
+  const root = $('#wx-moon');
+  if (!root) return;
+  clear(root);
+  const w = S.weather;
+  const m = (w && w.ok !== false && w.moon && typeof w.moon === 'object') ? w.moon : null;
+  if (!m) {
+    root.appendChild(h('div', 'dim small', 'Moon data unavailable'));
+    return;
+  }
+
+  const head = h('div', 'wx-moon-head');
+  const img = document.createElement('img');
+  img.className = 'wx-moon-big';
+  img.src = '/assets/moon/' + (m.slug || 'new') + '.png';
+  img.width = 72;
+  img.height = 72;
+  img.alt = m.name || 'Moon';
+  img.draggable = false;
+  head.appendChild(img);
+  const info = h('div', 'wx-moon-info');
+  info.appendChild(h('div', 'wx-moon-name', m.name || ''));
+  const illum = Math.round(Number(m.illum) || 0);
+  const age = Number(m.ageDays);
+  const dayNo = Number.isFinite(age) ? Math.floor(age) + 1 : 1;
+  info.appendChild(h('div', 'wx-moon-lit', illum + '% lit · Day ' + dayNo + ' of 29.5'));
+  head.appendChild(info);
+  root.appendChild(head);
+
+  const nxt = h('div', 'wx-moon-next');
+  const addNext = (label, nd) => {
+    const blk = h('div', 'wx-moon-np');
+    blk.appendChild(h('span', 'wx-moon-k', label));
+    const line = (nd && typeof nd === 'object')
+      ? fmtMoonDate(nd.at) + ' · ' + fmtInDays(nd.inDays)
+      : '—';
+    blk.appendChild(h('span', 'wx-moon-v', line));
+    nxt.appendChild(blk);
+  };
+  addNext('Next full', m.nextFull);
+  addNext('Next new', m.nextNew);
+  root.appendChild(nxt);
+
+  const days = Array.isArray(m.days) ? m.days : [];
+  if (days.length) {
+    const strip = h('div', 'wx-moon-nights');
+    days.slice(0, 5).forEach((d) => {
+      const cell = h('div', 'wx-moon-night');
+      let wd = '';
+      try {
+        wd = new Date(d.date + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'short' }).toUpperCase();
+      } catch (e) { wd = d.date || ''; }
+      cell.appendChild(h('span', 'd', wd));
+      const mi = document.createElement('img');
+      mi.src = '/assets/moon/' + (d.slug || 'new') + '.png';
+      mi.width = 28;
+      mi.height = 28;
+      mi.alt = d.slug || '';
+      mi.draggable = false;
+      cell.appendChild(mi);
+      cell.appendChild(h('span', 'p', Math.round(Number(d.illum) || 0) + '%'));
+      strip.appendChild(cell);
+    });
+    root.appendChild(strip);
+  }
+}
+
+let wxDrag = null;
+
+function setWxPage(n, animate = true) {
+  n = Math.max(0, Math.min(1, Math.round(Number(n) || 0)));
+  S.wxPage = n;
+  const track = $('#wx-track');
+  if (track) {
+    const instant = animate === false || (reduceMotion && reduceMotion.matches);
+    track.style.transition = instant ? 'none' : '';
+    track.style.transform = 'translateX(-' + (n * 100) + '%)';
+  }
+  document.querySelectorAll('#wx-dots .wx-dot').forEach((dot) => {
+    const on = Number(dot.dataset.wxPage) === n;
+    dot.setAttribute('aria-selected', on ? 'true' : 'false');
+  });
+  const upd = $('#wx-updated');
+  if (upd) upd.style.visibility = n === 1 ? 'hidden' : '';
+}
+
+function setupWxPager() {
+  const pager = $('#wx-pager');
+  document.querySelectorAll('#wx-dots .wx-dot').forEach((dot) => {
+    dot.addEventListener('click', () => setWxPage(Number(dot.dataset.wxPage)));
+    dot.addEventListener('keydown', (ev) => {
+      if (ev.key !== 'ArrowLeft' && ev.key !== 'ArrowRight') return;
+      ev.preventDefault();
+      const cur = Number(dot.dataset.wxPage) === 0 ? 0 : 1;
+      const next = Math.max(0, Math.min(1, cur + (ev.key === 'ArrowRight' ? 1 : -1)));
+      setWxPage(next);
+      const target = document.querySelector('#wx-dots .wx-dot[data-wx-page="' + next + '"]');
+      if (target) target.focus();
+    });
+  });
+  if (!pager) return;
+  pager.addEventListener('pointerdown', (ev) => {
+    ev.stopPropagation();
+    if (ev.pointerType === 'mouse' && ev.button !== 0) return;
+    if (wxDrag) return;
+    wxDrag = { id: ev.pointerId, x: ev.clientX, y: ev.clientY, dx: 0, dy: 0, active: false };
+  });
+  pager.addEventListener('pointermove', (ev) => {
+    if (!wxDrag || ev.pointerId !== wxDrag.id) return;
+    const dx = ev.clientX - wxDrag.x;
+    const dy = ev.clientY - wxDrag.y;
+    wxDrag.dx = dx;
+    wxDrag.dy = dy;
+    if (!wxDrag.active) {
+      if (Math.abs(dx) > 10 && Math.abs(dx) > 1.5 * Math.abs(dy)) {
+        wxDrag.active = true;
+        try { pager.setPointerCapture(ev.pointerId); } catch (e) { /* synthetic */ }
+      } else {
+        return;
+      }
+    }
+    ev.preventDefault();
+    const track = $('#wx-track');
+    if (track) {
+      track.style.transition = 'none';
+      track.style.transform = 'translateX(calc(-' + (S.wxPage * 100) + '% + ' + dx + 'px))';
+    }
+  });
+  const endDrag = (ev) => {
+    if (!wxDrag || ev.pointerId !== wxDrag.id) return;
+    const g = wxDrag;
+    wxDrag = null;
+    if (!g.active) return;
+    let n = S.wxPage;
+    if (Math.abs(g.dx) > 40) n = g.dx < 0 ? S.wxPage + 1 : S.wxPage - 1;
+    n = Math.max(0, Math.min(1, n));
+    const track = $('#wx-track');
+    if (track) {
+      track.style.transition = '';
+      void track.offsetWidth;
+    }
+    setWxPage(n, true);
+  };
+  pager.addEventListener('pointerup', endDrag);
+  pager.addEventListener('pointercancel', endDrag);
+  setWxPage(S.wxPage, false);
 }
 
 function habitatTod(hour) {
@@ -2717,7 +2881,7 @@ function pageFromHash() {
 /* ------------------------------------------------------------------ */
 /* swipe navigation (touch only)                                       */
 /* ------------------------------------------------------------------ */
-const SWIPE_IGNORE = '.sheet-overlay, #mascot-root, .inky-wrap, .tabbar, input, textarea, select, [contenteditable], #pin-pad, .music-progress-wrap, .volume-row, [data-no-swipe], .sheet, dialog';
+const SWIPE_IGNORE = '.sheet-overlay, #mascot-root, .inky-wrap, .tabbar, input, textarea, select, [contenteditable], #pin-pad, .music-progress-wrap, .volume-row, [data-no-swipe], .sheet, dialog, .weather-card';
 const activeTouchPointers = new Set();
 let swipe = null;
 let suppressClickUntil = 0;
@@ -3582,6 +3746,7 @@ async function init() {
 
   window.addEventListener('hashchange', () => setPage(pageFromHash()));
   setupSwipe();
+  setupWxPager();
 
   // interaction tracking (sleep mood)
   ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart'].forEach((evt) => {

@@ -30,7 +30,7 @@ from email.utils import parsedate_to_datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-VERSION = "1.5.0"
+VERSION = "1.6.0"
 ROOT = Path(__file__).resolve().parent
 PUBLIC = (ROOT / "public").resolve()
 AGENT = (os.environ.get("INKWELL_AGENT_URL") or "http://127.0.0.1:8765").rstrip("/")
@@ -795,6 +795,167 @@ def weather_location():
     return name, lat, lon, unit
 
 
+def _moon_jde(k, kind="new"):
+    """Truncated Meeus 'Phases of the Moon' (Astronomical Algorithms ch. 49).
+
+    kind: "new" (k + 0), "first" (k + 0.25), "full" (k + 0.5), "last" (k + 0.75).
+    Quarter kinds add the quarter correction series plus/minus W.
+    """
+    T = k / 1236.85
+    jde = (2451550.09766 + 29.530588861 * k + 0.00015437 * T ** 2
+           - 0.000000150 * T ** 3 + 0.00000000073 * T ** 4)
+    E = 1 - 0.002516 * T - 0.0000074 * T ** 2
+    M = math.radians(2.5534 + 29.10535670 * k - 0.0000014 * T ** 2 - 0.00000011 * T ** 3)
+    Mp = math.radians(201.5643 + 385.81693528 * k + 0.0107582 * T ** 2
+                      + 0.00001238 * T ** 3 - 0.000000058 * T ** 4)
+    F = math.radians(160.7108 + 390.67050284 * k - 0.0016118 * T ** 2
+                     - 0.00000227 * T ** 3 + 0.000000011 * T ** 4)
+    Om = math.radians(124.7746 - 1.56375588 * k + 0.0020672 * T ** 2 + 0.00000215 * T ** 3)
+    s = math.sin
+    if kind == "full":
+        corr = (-0.40614 * s(Mp) + 0.17302 * E * s(M) + 0.01614 * s(2 * Mp)
+                + 0.01043 * s(2 * F) + 0.00734 * E * s(Mp - M) - 0.00515 * E * s(Mp + M)
+                + 0.00209 * E * E * s(2 * M) - 0.00111 * s(Mp - 2 * F) - 0.00057 * s(Mp + 2 * F)
+                + 0.00056 * E * s(2 * Mp + M) - 0.00042 * s(3 * Mp) + 0.00042 * E * s(M + 2 * F)
+                + 0.00038 * E * s(M - 2 * F) - 0.00024 * E * s(2 * Mp - M) - 0.00017 * s(Om))
+    elif kind == "new":
+        corr = (-0.40720 * s(Mp) + 0.17241 * E * s(M) + 0.01608 * s(2 * Mp)
+                + 0.01039 * s(2 * F) + 0.00739 * E * s(Mp - M) - 0.00514 * E * s(Mp + M)
+                + 0.00208 * E * E * s(2 * M) - 0.00111 * s(Mp - 2 * F) - 0.00057 * s(Mp + 2 * F)
+                + 0.00056 * E * s(2 * Mp + M) - 0.00042 * s(3 * Mp) + 0.00042 * E * s(M + 2 * F)
+                + 0.00038 * E * s(M - 2 * F) - 0.00024 * E * s(2 * Mp - M) - 0.00017 * s(Om)
+                - 0.00007 * s(Mp + 2 * M))
+    else:  # "first" or "last" quarter
+        corr = (-0.62801 * s(Mp) + 0.17172 * E * s(M) - 0.01183 * E * s(Mp + M)
+                + 0.00862 * s(2 * Mp) + 0.00804 * s(2 * F) + 0.00454 * E * s(Mp - M)
+                + 0.00204 * E * E * s(2 * M) - 0.00180 * s(Mp - 2 * F) - 0.00070 * s(Mp + 2 * F)
+                - 0.00040 * s(3 * Mp) - 0.00034 * E * s(2 * Mp - M) + 0.00032 * E * s(M + 2 * F)
+                + 0.00032 * E * s(M - 2 * F) - 0.00028 * E * E * s(Mp + 2 * M)
+                + 0.00027 * E * s(2 * Mp + M) - 0.00017 * s(Om) - 0.00005 * s(Mp - M - 2 * F)
+                + 0.00004 * s(2 * Mp + 2 * F) - 0.00004 * s(Mp + M + 2 * F)
+                + 0.00003 * s(Mp - M + 2 * F) + 0.00003 * s(3 * Mp + M)
+                + 0.00003 * s(4 * Mp) - 0.00002 * s(Mp - 3 * F)
+                - 0.00002 * s(Mp + F - 2 * M) + 0.00002 * s(2 * Mp - F)
+                + 0.00002 * s(2 * Mp + F + 2 * F) - 0.00002 * s(2 * Mp - F - 2 * F))
+        W = (0.00306 - 0.00038 * E * math.cos(M) + 0.00026 * math.cos(Mp)
+             - 0.00002 * math.cos(Mp - M) + 0.00002 * math.cos(Mp + M)
+             + 0.00002 * math.cos(2 * F))
+        corr += W if kind == "first" else -W
+    return jde + corr - 69.0 / 86400.0  # TT -> UTC (~69 s)
+
+
+def _jde_ms(jde):
+    return int(round((jde - 2440587.5) * 86400000.0))
+
+
+def _moon_name_slug(phase):
+    if phase < 0.034 or phase >= 0.966:
+        return "New Moon", "new"
+    if phase < 0.216:
+        return "Waxing Crescent", "waxing-crescent"
+    if phase < 0.284:
+        return "First Quarter", "first-quarter"
+    if phase < 0.466:
+        return "Waxing Gibbous", "waxing-gibbous"
+    if phase < 0.534:
+        return "Full Moon", "full"
+    if phase < 0.716:
+        return "Waning Gibbous", "waning-gibbous"
+    if phase < 0.784:
+        return "Last Quarter", "last-quarter"
+    return "Waning Crescent", "waning-crescent"
+
+
+def _moon_k_for_new(t_ms):
+    """Largest integer k whose new-moon instant is <= t_ms."""
+    jde_t = t_ms / 86400000.0 + 2440587.5
+    year = datetime.fromtimestamp(t_ms / 1000.0).year
+    k = int((year - 2000) * 12.3685)
+    for _ in range(200):
+        if _moon_jde(k, "new") <= jde_t:
+            break
+        k -= 1
+    for _ in range(200):
+        if _moon_jde(k + 1, "new") > jde_t:
+            break
+        k += 1
+    return k
+
+
+def _moon_events(k):
+    """(new, first quarter, full, last quarter, next new) in ms epoch for lunation k."""
+    return (
+        _jde_ms(_moon_jde(k, "new")),
+        _jde_ms(_moon_jde(k + 0.25, "first")),
+        _jde_ms(_moon_jde(k + 0.5, "full")),
+        _jde_ms(_moon_jde(k + 0.75, "last")),
+        _jde_ms(_moon_jde(k + 1, "new")),
+    )
+
+
+def _moon_at(t_ms):
+    """Moon state at instant t_ms: piece-wise linear elongation between phase events."""
+    k = _moon_k_for_new(t_ms)
+    n0, fq, full, lq, n1 = _moon_events(k)
+    marks = ((n0, 0.0), (fq, 90.0), (full, 180.0), (lq, 270.0), (n1, 360.0))
+    elong = 360.0
+    if t_ms <= n0:
+        elong = 0.0
+    else:
+        for (ta, ea), (tb, eb) in zip(marks, marks[1:]):
+            if t_ms <= tb:
+                span = tb - ta
+                elong = ea if span <= 0 else ea + (eb - ea) * (t_ms - ta) / span
+                break
+    elong = max(0.0, min(360.0, elong))
+    phase = elong / 360.0
+    illum = int(round((1 - math.cos(math.radians(elong))) / 2 * 100))
+    name, slug = _moon_name_slug(phase)
+    next_full = full if full > t_ms else _jde_ms(_moon_jde(k + 1.5, "full"))
+    return {
+        "phase": phase,
+        "illum": illum,
+        "name": name,
+        "slug": slug,
+        "waxing": elong < 180.0,
+        "ageDays": max(0, t_ms - n0) / 86400000.0,
+        "nextFull": next_full,
+        "nextNew": n1,
+    }
+
+
+def moon_info(now=None):
+    now = int(now if now is not None else now_ms())
+    cur = _moon_at(now)
+    days = []
+    for i in range(5):
+        t = now + i * 86400000
+        st = cur if i == 0 else _moon_at(t)
+        days.append({
+            "date": datetime.fromtimestamp(t / 1000.0).strftime("%Y-%m-%d"),
+            "phase": round(st["phase"], 3),
+            "illum": st["illum"],
+            "slug": st["slug"],
+        })
+    return {
+        "phase": round(cur["phase"], 3),
+        "ageDays": round(cur["ageDays"], 1),
+        "illum": cur["illum"],
+        "name": cur["name"],
+        "slug": cur["slug"],
+        "waxing": cur["waxing"],
+        "nextFull": {
+            "at": cur["nextFull"],
+            "inDays": round((cur["nextFull"] - now) / 86400000.0, 1),
+        },
+        "nextNew": {
+            "at": cur["nextNew"],
+            "inDays": round((cur["nextNew"] - now) / 86400000.0, 1),
+        },
+        "days": days,
+    }
+
+
 def fetch_weather():
     city, lat, lon, unit = weather_location()
     is_metric = unit.upper() == "C"
@@ -836,7 +997,7 @@ def fetch_weather():
             "code": hcode[i] if i < len(hcode) else None,
             "precip": hprec[i] if i < len(hprec) else None,
         })
-    return {
+    out = {
         "ok": True,
         "city": city,
         "unit": "C" if is_metric else "F",
@@ -854,6 +1015,11 @@ def fetch_weather():
         "sunset": (daily.get("sunset") or [None])[0],
         "updated": now_ms(),
     }
+    try:
+        out["moon"] = moon_info()
+    except Exception:
+        pass
+    return out
 
 
 def clear_weather_cache():

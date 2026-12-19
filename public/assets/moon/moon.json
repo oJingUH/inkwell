@@ -1,0 +1,36 @@
+{
+  "phases": [
+    {
+      "slug": "new",
+      "name": "New Moon"
+    },
+    {
+      "slug": "waxing-crescent",
+      "name": "Waxing Crescent"
+    },
+    {
+      "slug": "first-quarter",
+      "name": "First Quarter"
+    },
+    {
+      "slug": "waxing-gibbous",
+      "name": "Waxing Gibbous"
+    },
+    {
+      "slug": "full",
+      "name": "Full Moon"
+    },
+    {
+      "slug": "waning-gibbous",
+      "name": "Waning Gibbous"
+    },
+    {
+      "slug": "last-quarter",
+      "name": "Last Quarter"
+    },
+    {
+      "slug": "waning-crescent",
+      "name": "Waning Crescent"
+    }
+  ]
+}

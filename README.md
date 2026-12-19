@@ -9,7 +9,7 @@
 Inkwell is a tiny self-hosted dashboard that runs on your PC and opens in any browser on your tablet,
 phone, or desktop. It shows:
 
-- **Home** — big clock and date, local weather with a 5-day strip, now playing, system at a glance,
+- **Home** — big clock and date, local weather with a 5-day strip that swipes to a Moon page (phase, illumination, next full/new, next nights), now playing, system at a glance,
   and the Hermes fleet summary.
 - **Music** — large album art, transport controls, seek bar, volume and a live spectrum (needs the
   optional PhoneBox agent on the same PC; the spectrum animates whenever a track plays — live bands when
@@ -35,7 +35,7 @@ Everything you download is on the
 
 ### 1. On your PC (Windows 10/11)
 
-1. Download **`Inkwell-Setup-1.5.0.exe`** and run it.
+1. Download **`Inkwell-Setup-1.6.0.exe`** and run it.
    If Windows shows *"Windows protected your PC"*, click **More info → Run anyway** (the installer is not
    code-signed, so SmartScreen warns about every unknown app).
 2. Click through the installer. It installs only for your user (no admin prompt) and keeps
@@ -47,7 +47,7 @@ Everything you download is on the
    your chat PIN:
 
    ```
-   [inkwell] Inkwell v1.5.0 listening on 0.0.0.0:8787 (mode: standalone)
+   [inkwell] Inkwell v1.6.0 listening on 0.0.0.0:8787 (mode: standalone)
    [inkwell] Open on this PC: http://localhost:8787
    [inkwell] On your tablet/phone (same Wi-Fi): http://192.168.1.20:8787
    [inkwell] chat PIN: 123456 (also in config.json)
@@ -60,7 +60,7 @@ Everything you download is on the
 
 **Android app (recommended):**
 
-1. Download **`inkwell-1.5.0.apk`** from the same Releases page.
+1. Download **`inkwell-1.6.0.apk`** from the same Releases page.
 2. Open the downloaded file. Android will ask to allow installing from this source — allow it, then tap
    **Install**.
 3. Open **Inkwell**. On first launch it shows **Connect to Inkwell** — type the address from step 1.5
@@ -300,7 +300,7 @@ prefer an Edge/Chrome app window, or `--pidfile FILE` to record the server PID.
 - Run from source: `python server.py --port 8790` (everything is in `server.py` and `public/`).
 - Android app: see [`android/`](android/).
 - Windows installer: `python installer/build.py` (uses Inno Setup 6; bundles embeddable Python 3.12.7
-  and writes `dist/Inkwell-Setup-1.5.0.exe`).
+  and writes `dist/Inkwell-Setup-1.6.0.exe`).
 - The local collector and server are stdlib-only; no pip packages required at runtime.
 
 ## Credits / licence

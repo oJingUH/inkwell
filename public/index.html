@@ -65,7 +65,20 @@
             <div class="label" id="wx-label">Weather</div>
             <div class="card-meta num" id="wx-updated"></div>
           </div>
-          <div id="wx-body" class="wx-body"><div class="dim small">Loading weather…</div></div>
+          <div class="wx-pager" id="wx-pager" aria-label="Weather and moon">
+            <div class="wx-track" id="wx-track">
+              <section class="wx-page" id="wx-page-weather" aria-label="Weather">
+                <div id="wx-body" class="wx-body"><div class="dim small">Loading weather…</div></div>
+              </section>
+              <section class="wx-page" id="wx-page-moon" aria-label="Moon">
+                <div id="wx-moon" class="wx-moon"></div>
+              </section>
+            </div>
+          </div>
+          <div class="wx-dots" id="wx-dots" role="tablist" aria-label="Weather card pages">
+            <button type="button" class="wx-dot" role="tab" aria-selected="true" aria-label="Weather" data-wx-page="0"></button>
+            <button type="button" class="wx-dot" role="tab" aria-selected="false" aria-label="Moon" data-wx-page="1"></button>
+          </div>
         </article>
 
         <article class="card s7 np-card">

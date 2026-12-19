@@ -1,5 +1,22 @@
 # Changelog
 
+## v1.6.0 — 2026-12-18
+
+Lunar phase panel — the Home weather card now swipes between Weather and Moon.
+
+- **Swipeable Weather / Moon card** — the weather card is a two-page pager with dots (click, Left/Right
+  keyboard) and pointer drag/swipe; `#wx-updated` hides on the Moon page and the card keeps one height
+  across pages. Reduced motion flips pages instantly, and the pager never triggers the tab swipe.
+- **Moon page** — phase sprite from `public/assets/moon/` (72 px) with phase name, `% lit · Day N of 29.5`,
+  next full / next new blocks (date + days away) and a 5-night strip (weekday, sprite, illumination).
+  Falls back to "Moon data unavailable" when `moon` is absent.
+- **Moon data in `/api/weather`** — computed locally in `server.py` with stdlib math (truncated Meeus
+  "Phases of the Moon", no extra network calls): `phase`, `ageDays`, `illum`, `name`, `slug`, `waxing`,
+  `nextFull`, `nextNew` and a 5-day `days` preview, wrapped in try/except.
+- **Shell cache v18** — service worker cache bumped for the new client code.
+- **Installer / APK** — versions bumped to 1.6.0 (`Inkwell-Setup-1.6.0.exe`, `inkwell-1.6.0.apk`,
+  Android version code 9); README updated.
+
 ## v1.5.0 — 2026-12-18
 
 Companion habitats — each buddy gets its own little room behind the assistant rail, plus toys and treats.
