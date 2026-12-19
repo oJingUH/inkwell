@@ -13,6 +13,7 @@ const S = {
   tasks: null,
   weather: null,
   weatherTried: false,
+  habitats: null,
   calendar: null,
   mail: null,
   googleStatus: null,
@@ -412,6 +413,82 @@ function renderWeather() {
   }
 }
 
+function habitatTod(hour) {
+  const h = Number(hour);
+  if (h >= 6 && h < 17) return 'day';
+  if (h >= 17 && h < 20) return 'dusk';
+  return 'night';
+}
+
+function setupHabitat() {
+  const tools = document.querySelector('.habitat-tools');
+  if (tools) tools.hidden = !inky;
+  const toyBtn = $('#hab-toy');
+  if (toyBtn) {
+    toyBtn.addEventListener('click', () => {
+      if (inky && typeof inky.playToy === 'function') {
+        try { inky.playToy(); } catch (e) { /* ignore */ }
+      }
+    });
+  }
+  const treatBtn = $('#hab-treat');
+  if (treatBtn) {
+    treatBtn.addEventListener('click', () => {
+      if (inky && typeof inky.giveTreat === 'function') {
+        try { inky.giveTreat(); } catch (e) { /* ignore */ }
+      }
+    });
+  }
+}
+
+async function updateHabitat() {
+  const el = $('#habitat');
+  if (!el) return;
+  if (!S.habitats) {
+    try {
+      const j = await getJSON('/assets/habitat/habitats.json');
+      S.habitats = (j && typeof j === 'object') ? j : {};
+    } catch (e) {
+      S.habitats = {};
+    }
+  }
+  let id = 'inky';
+  if (inky && typeof inky.character === 'function') {
+    try {
+      const c = inky.character();
+      if (c && c.id) id = String(c.id);
+    } catch (e) { /* ignore */ }
+  }
+  const habits = S.habitats || {};
+  const useId = habits[id] ? id : (habits.inky ? 'inky' : id);
+  const tod = habitatTod(new Date().getHours());
+  const entry = habits[useId] || null;
+  const wall = entry && entry.wall ? entry.wall[tod] : '';
+  el.style.backgroundImage = "url('/assets/habitat/" + useId + "-" + tod + ".png')";
+  if (wall) el.style.setProperty('--hab-wall', wall);
+  else el.style.removeProperty('--hab-wall');
+  try {
+    el.dataset.character = useId;
+    el.dataset.tod = tod;
+  } catch (e) { /* ignore */ }
+
+  const wx = $('#habitat-weather');
+  if (wx) {
+    clear(wx);
+    const w = S.weather;
+    if (w && w.ok !== false && w.now) {
+      const info = wmoInfo(w.now.code);
+      wx.appendChild(wxIcon(info.kind, 'hab-wx-icon'));
+      if (typeof w.now.temp === 'number') {
+        wx.appendChild(h('span', 'num', Math.round(w.now.temp) + '°'));
+      }
+      wx.hidden = false;
+    } else {
+      wx.hidden = true;
+    }
+  }
+}
+
 async function pollWeather() {
   try {
     const d = await getJSON('/api/weather');
@@ -419,10 +496,12 @@ async function pollWeather() {
     if (d && d.ok !== false) S.weather = d;
     else if (!S.weather) S.weather = d;
     renderWeather();
+    updateHabitat();
   } catch (e) {
     S.weatherTried = true;
     if (!S.weather) renderWeather();
     else renderWeather();
+    updateHabitat();
   }
 }
 
@@ -2841,6 +2920,7 @@ async function chooseCharacter(id) {
   if (!ok) return;
   try { localStorage.setItem(CHAR_KEY, id); } catch (e) { /* ignore */ }
   updateCharTiles();
+  updateHabitat();
   // When the mascot stays behind the sheet overlay (portrait), the picked preview hops instead.
   if (!document.body.classList.contains('mascot-front')) {
     const tile = document.querySelector('#char-grid .char-tile[data-char-choice="' + id + '"]');
@@ -2937,6 +3017,7 @@ async function saveLocation() {
     input.value = res.data.name;
     show('Saved — updating weather', 'ok');
     try { await pollWeather(); } catch (e) { /* weather will refresh on next poll */ }
+    updateHabitat();
     return;
   }
   const err = res && res.data && res.data.error;
@@ -3563,6 +3644,9 @@ async function init() {
     }
     updateCharTiles();
   }
+  setupHabitat();
+  updateHabitat();
+  setInterval(() => { updateHabitat(); }, 300000);
   tickClock();
 
   // companion announcements (checked on every tab while visible)

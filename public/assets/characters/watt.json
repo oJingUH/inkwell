@@ -129,6 +129,23 @@
       "Friend status: maxed \u2665",
       "Best circuity.",
       "Beep boop bestie."
+    ],
+    "play": [
+      "Fetch query: accepted.",
+      "Rolling ball detected.",
+      "Catch routine complete.",
+      "Ball. Must chase."
+    ],
+    "treat": [
+      "Fuel module: cookie.",
+      "Battery snack. Yum.",
+      "Crunch.exe running.",
+      "Nom verified."
+    ],
+    "roam": [
+      "Routine walk.",
+      "Checking the dock.",
+      "Patrol loop: active."
     ]
   }
 }

@@ -129,6 +129,23 @@
       "Best friends! \u2665",
       "That's a lot of pets!",
       "Purr patrol, off duty."
+    ],
+    "play": [
+      "Pounce!",
+      "Ball? Ball!",
+      "Got it. Batted it.",
+      "Oh no, it's rolling."
+    ],
+    "treat": [
+      "Crunch crunch.",
+      "Snack time. Obviously.",
+      "A cookie. For me? Purr.",
+      "Nom."
+    ],
+    "roam": [
+      "Exploring the sill.",
+      "Tail patrol.",
+      "Just checking the room."
     ]
   }
 }

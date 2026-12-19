@@ -129,6 +129,23 @@
       "Hoo-ray! \u2665",
       "Fluffiest friends.",
       "Best flock of two."
+    ],
+    "play": [
+      "Hooo! A toy!",
+      "Dive? Dive!",
+      "Caught it. Hoo.",
+      "Toss it again."
+    ],
+    "treat": [
+      "Hoo \u2014 cookie!",
+      "Nom nom. Talons full.",
+      "A fine little snack.",
+      "Munch munch."
+    ],
+    "roam": [
+      "Hopping around.",
+      "Night patrol.",
+      "Stretching the wings."
     ]
   }
 }

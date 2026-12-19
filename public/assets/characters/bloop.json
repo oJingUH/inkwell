@@ -129,6 +129,23 @@
       "Best puddles! \u2665",
       "Jiggle of joy!",
       "Squish pals forever."
+    ],
+    "play": [
+      "Boing!",
+      "Catch it!",
+      "Wobble chase!",
+      "Bounce or bloop?"
+    ],
+    "treat": [
+      "Slurp. Nom.",
+      "Cookie! *jiggle*",
+      "Sweet. Very sweet.",
+      "Gulp."
+    ],
+    "roam": [
+      "Sliding around.",
+      "Ooze patrol.",
+      "Wobbling over there."
     ]
   }
 }

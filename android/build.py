@@ -23,8 +23,8 @@ SDK_ROOT = Path(os.environ.get("INKWELL_SDK_ROOT", "C:/Users/Rubixcube/Android/S
 PLATFORM = os.environ.get("INKWELL_PLATFORM", "android-35")
 BUILD_TOOLS = os.environ.get("INKWELL_BUILD_TOOLS", "35.0.0")
 
-VERSION_CODE = "7"
-VERSION_NAME = "1.4.0"
+VERSION_CODE = "8"
+VERSION_NAME = "1.5.0"
 
 ANDROID_JAR = SDK_ROOT / "platforms" / PLATFORM / "android.jar"
 BT = SDK_ROOT / "build-tools" / BUILD_TOOLS

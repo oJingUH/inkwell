@@ -1,5 +1,28 @@
 # Changelog
 
+## v1.5.0 — 2026-12-18
+
+Companion habitats — each buddy gets its own little room behind the assistant rail, plus toys and treats.
+
+- **Companion habitat in the Assistant rail** — the rail now shows a pixel-art habitat for the current
+  companion (Inky's Aquarium, Mochi's Windowsill, Bloop's Mossy Grove, Watt's Charging Nook, Pip's
+  Moonlit Branch) with **day / dusk / night** lighting driven by local time, a wall-colour fill above
+  the art, and a compact weather chip (icon + temperature) when weather is available. Falls back
+  cleanly when weather is missing; hidden automatically under 900 px where the rail is hidden.
+- **Toy + treat buttons** — top-right of the habitat: **Throw a toy** (fetch: ball drops in, the
+  companion hops to it, bats it, sparkles) and **Give a treat** (snack drop-in, boop + groove frames,
+  hearts). Both reuse companion speech lines (`play` / `treat`) and voices, respect reduced motion,
+  and are cancelled cleanly by tapping the companion.
+- **Free-roam + naps** — every 45–110 s an idle companion may wander ±26 px within the rail and
+  occasionally nap for 18–30 s. Never roams when dragged out of the rail, returns home on resize/mood
+  changes/touch, and never touches the saved drag position.
+- **Character lines** — manifests now include `lines.play`, `lines.treat` and `lines.roam`; the
+  built-in fallback lines match Inky's.
+- **Shell cache v17** — service worker cache bumped for the new client code (habitat art stays under
+  `/assets/` and is not added to the shell).
+- **Installer / APK** — versions bumped to 1.5.0 (`Inkwell-Setup-1.5.0.exe`, `inkwell-1.5.0.apk`,
+  Android version code 8); README updated.
+
 ## v1.4.0 — 2026-12-18
 
 Google Calendar + Gmail (optional, read-only) — your calendar, your unread mail, and a companion that
