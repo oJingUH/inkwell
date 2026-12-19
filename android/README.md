@@ -7,11 +7,12 @@ client for the Inkwell desktop app / server (for example on `PHYXEON`).
 
 - Package: `com.squid.inkwell`
 - Label: **Inkwell**
-- versionName `1.3.3`, versionCode `6`, minSdk 26, targetSdk 34
+- versionName `1.8.0`, versionCode `11`, minSdk 26, targetSdk 34
 - No hard-coded server address: the first launch asks for the address.
-- WebView wrapper only: new web features (such as the v1.3.0 Companions —
-  selectable mascots, tap/boop, speech bubbles, long-press petting) come from
-  the Inkwell server and need no APK change.
+- WebView wrapper: most features (such as the v1.3.0 Companions and the v1.7.0
+  Ask Inky pet assistant) come from the Inkwell server and need no APK change.
+  The v1.8.0 **voice bridge** (`window.inkwellVoice`, see below) is native and
+  ships in the APK.
 
 ## First run (Connect to Inkwell)
 
@@ -64,6 +65,48 @@ delivered to `onNewIntent` and take effect without restarting the app. A
 delivery log line is written for debugging: `adb logcat -s Inkwell` prints
 `onNewIntent reset=... url=...`.
 
+## Voice bridge (v1.8.0)
+
+The APK injects a native speech bridge into the WebView before any page loads:
+
+- `window.inkwellVoice` (installed with `webView.addJavascriptInterface(..., "inkwellVoice")`):
+
+  | Method | Behaviour |
+  |---|---|
+  | `available()` | `true` iff `SpeechRecognizer.isRecognitionAvailable()` (does not need RECORD_AUDIO) |
+  | `start()` | starts a session; requests `RECORD_AUDIO` at runtime when missing; a second `start()` while active emits `error/busy` only (the session continues) |
+  | `stop()` | `SpeechRecognizer.stopListening()` → final result; 5 s watchdog falls back to `error/no-speech` |
+  | `cancel()` | aborts the session (`SpeechRecognizer.cancel()`), emits `error/cancelled` then `end`; idle → no-op |
+
+- Native events are pushed back with `webView.evaluateJavascript("window.inkwellVoiceOn({...})")`:
+  `{"type":"partial","text":...}`, `{"type":"final","text":...}`,
+  `{"type":"error","code":"no-speech|no-match|network|busy|audio|no-permission|unsupported|cancelled|unknown"}`,
+  `{"type":"end"}`. Per session: partials, then one `final` or one `error`, then exactly one `end`.
+- `@JavascriptInterface` methods hop to the main looper before touching
+  `SpeechRecognizer` or `evaluateJavascript`. The recognizer is created per
+  session and destroyed after `final`/`error`/`cancel`.
+- `RECORD_AUDIO` is declared in the manifest plus a `<queries>` entry for
+  `android.speech.RecognitionService` (Android 11+ package visibility, otherwise
+  `isRecognitionAvailable()` returns false). The runtime dialog uses request
+  code `4101`; grant → the session starts seamlessly; deny → `error/no-permission`
+  + `end` (the web side hides the mic and keeps the ask bar as plain typing).
+- `onPause()` cancels a live session (`cancelled` + `end`) so it never survives
+  backgrounding. Two Android-specific details handled here:
+  - the system `RECORD_AUDIO` dialog pauses the activity on Android 17, so
+    `onPause` leaves a pending permission request alone (no recognizer exists
+    yet) — `onRequestPermissionsResult` finishes it;
+  - while that dialog is up `webView.onPause()` is skipped, because it flips
+    `document.hidden` and the web side cancels a listening session on
+    `visibilitychange`.
+- `onDestroy()` removes the watchdog, cancels/destroys the recognizer and drops
+  the WebView reference — no `evaluateJavascript` after `onDestroy`.
+- Logging (`adb logcat -s Inkwell`) is greppable and never contains transcript
+  text: `voice available=<b>`, `voice start`, `voice stop`, `voice cancel`,
+  `voice partial len=<n>`, `voice final len=<n>`, `voice error <code>`,
+  `voice end`.
+
+Full contract: `docs/dev/SPEC-VOICE.md` (git-ignored).
+
 ## Build
 
 No Gradle; built directly with SDK tools via `build.py` (Python 3.14) or
@@ -72,11 +115,11 @@ No Gradle; built directly with SDK tools via `build.py` (Python 3.14) or
     # Debug build (debug.keystore) -> inkwell.apk
     python build.py
 
-    # Release build (keystore/inkwell-release.jks) -> dist/inkwell-1.3.3.apk
+    # Release build (keystore/inkwell-release.jks) -> dist/inkwell-1.8.0.apk
     python build.py --release
 
 Both print the output path, size and sha256. Pipeline: aapt2 compile → aapt2
-link (versionCode 6, versionName 1.3.3) → javac → d8 → add classes.dex →
+link (versionCode 11, versionName 1.8.0) → javac → d8 → add classes.dex →
 zipalign → apksigner sign. The release path signs with
 `apksigner sign --v2-signing-enabled true --v3-signing-enabled true`.
 
@@ -111,13 +154,15 @@ needs `JAVA_HOME`/`java` on PATH when run manually (build.py sets it itself).
 
 ## Install
 
-    adb install -r dist/inkwell-1.3.3.apk
+    adb install -r dist/inkwell-1.8.0.apk
     adb shell am start -n com.squid.inkwell/.MainActivity
 
 ## Verifying a build
 
-    apksigner verify --verbose dist/inkwell-1.3.3.apk
-    aapt2 dump badging dist/inkwell-1.3.3.apk | head -3
+    apksigner verify --verbose dist/inkwell-1.8.0.apk
+    aapt2 dump badging dist/inkwell-1.8.0.apk | head -3
+    aapt2 dump badging dist/inkwell-1.8.0.apk | grep RECORD_AUDIO
+    aapt2 dump xmltree --file AndroidManifest.xml dist/inkwell-1.8.0.apk | grep -A3 "E: queries"
 
 ## Tablet quirks (Galaxy Tab S10 FE, serial R52Y303RX0P)
 
@@ -135,6 +180,15 @@ needs `JAVA_HOME`/`java` on PATH when run manually (build.py sets it itself).
   and relaunch with `--es url http://127.0.0.1:8787`.
 - Back button: hides the error overlay, or goes back in the WebView, or sends
   the app to the background — it never finishes the activity.
+- Voice bridge testing on this tablet: the system `RECORD_AUDIO` dialog pauses
+  the activity and `webView.onPause()` hides the page (`document.hidden`) — the
+  APK skips the WebView pause while its own permission request is pending (see
+  Voice bridge above). If the rail's Ask button or the mic is missing after a
+  web update, the service worker is serving an old shell: force-stop, then
+  `adb shell pm clear com.squid.inkwell` and relaunch with
+  `--es url http://127.0.0.1:8787/` (clearing data also revokes RECORD_AUDIO —
+  grant it again with `adb shell pm grant com.squid.inkwell android.permission.RECORD_AUDIO`
+  or through the dialog).
 - Verified screenshots and artifacts from the 1.2.0 ship run are in
   `verify/ship/` (connect, dashboard, error-overlay, dashboard-restored,
   final-home, apksigner.txt, badging.txt, logcat.txt).
@@ -142,14 +196,17 @@ needs `JAVA_HOME`/`java` on PATH when run manually (build.py sets it itself).
   (home, settings-companion, mochi, mochi-home, pet).
 - Verified screenshots from the 1.3.2 companion-colour run are in
   `verify/colors/` (Ember home, Phosphor home, final Ember home, build checks).
+- Verified screenshots from the 1.8.0 voice run are in `verify/voice/`
+  (harness bridge states, real-page listening/answer/timer/denial, logcat).
 
 ## Layout
 
-    AndroidManifest.xml        manifest (package com.squid.inkwell, singleTop activity)
-    src/com/squid/inkwell/MainActivity.java   everything: WebView, connect screen, error overlay
+    AndroidManifest.xml        manifest (package com.squid.inkwell, singleTop activity, RECORD_AUDIO, <queries>)
+    src/com/squid/inkwell/MainActivity.java   everything: WebView, connect screen, error overlay, voice bridge
     res/                       app icon (mipmaps), app_name, AppTheme
     build.py / build.cmd       SDK build script (--release for the signed release APK)
     keystore/                  release keystore + README (jks git-ignored)
-    dist/inkwell-1.3.3.apk     signed release APK (git-ignored build output)
+    dist/inkwell-1.8.0.apk     signed release APK (git-ignored build output)
     verify/ship/               on-device verification evidence for 1.2.0
     verify/pet/                on-device verification evidence for 1.3.0 (Companions)
+    verify/voice/              on-device verification evidence for 1.8.0 (native voice bridge)

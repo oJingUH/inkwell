@@ -1,5 +1,31 @@
 # Changelog
 
+## v1.8.0 — 2026-12-18
+
+Voice input for the pet assistant — talk to Inky instead of typing.
+
+- **Voice input on Ask Inky** — a mic button (`#rail-ask-mic`, inline SVG, hidden unless a backend is
+  available) sits between the input and send in the Ask Inky bar. Tap once to listen, tap again to
+  finish: the live transcript shows in the input placeholder while listening, the final text is
+  normalised (trimmed, whitespace collapsed, 200 chars) and submitted straight through `askPet()` —
+  timers, local answers and the Hermes fallback work exactly as typed. Cancel with Esc, closing the
+  bar, submitting, or backgrounding the tab; pulsing mic (reduced-motion aware), `Stop listening` aria
+  state, per-code notices (`Didn't catch that — try again`, `Voice needs a connection`, `Mic
+  unavailable`, …), and a 20 s session / 6 s stop watchdog so a dead bridge can never leave the bar
+  stuck listening. If the user denies the microphone or the device can't recognise speech, the mic
+  hides for the session and typing is unaffected.
+- **Native speech bridge** — the Android app injects `window.inkwellVoice` (`available()`,
+  `start()`, `stop()`, `cancel()`) and calls `window.inkwellVoiceOn({type:'partial'|'final'|'error'|
+  'end', …})` for events; `SpeechRecognizer` on the main thread with partial results, a 5 s stop
+  watchdog, the full `ERROR_*` → code mapping, `RECORD_AUDIO` runtime permission (requested on first
+  tap, denial degrades cleanly) and `<queries>` package visibility for `RecognitionService`.
+- **Browser fallback** — where the Web Speech API exists in a secure context (Chrome/Edge on
+  `http://localhost`) the mic drives `SpeechRecognition` directly (`interimResults`, mapped
+  `onerror` codes, per-session token so stale callbacks are ignored). On plain `http://<ip>` without
+  the upgraded APK the mic stays hidden and the bar behaves exactly like v1.7.0.
+- **Shell cache v20** — service worker cache bumped; versions bumped to 1.8.0 (`Inkwell-Setup-1.8.0.exe`,
+  `inkwell-1.8.0.apk`, Android version code 11).
+
 ## v1.7.0 — 2026-12-18
 
 Pet assistant — Ask Inky, server timers/reminders and smart barks.

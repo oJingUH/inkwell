@@ -3,6 +3,15 @@
     package="com.squid.inkwell">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+
+    <!-- Android 11+ package visibility: SpeechRecognizer.isRecognitionAvailable()
+         and binding to a RecognitionService need this to see the service. -->
+    <queries>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+    </queries>
 
     <application
         android:usesCleartextTraffic="true"

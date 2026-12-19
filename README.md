@@ -25,8 +25,11 @@ Settings).
 
 Your companion is also a tiny **pet assistant**: ask it about the weather, time, next event, mail or a
 plain summary, set **timers and reminders** (they show as live chips in the rail and chime when they
-fire), or ask Hermes anything. **Smart barks** let it occasionally remark on rain coming, high RAM/disk,
-sunrise/sunset, full moons and finished fleet agents (toggle in Settings).
+fire), or ask Hermes anything. Tap the **mic** on the Ask Inky bar to talk instead of typing — it works
+in Chrome/Edge on this PC (Web Speech API) and in the Android app (native speech bridge, asks for the
+microphone permission the first time); on a plain `http://<ip>` page until the APK is upgraded the mic
+just stays hidden and typing works as before. **Smart barks** let it occasionally remark on rain
+coming, high RAM/disk, sunrise/sunset, full moons and finished fleet agents (toggle in Settings).
 
 There is **no account, no cloud, no build step**. The server is plain Python standard library.
 
@@ -40,7 +43,7 @@ Everything you download is on the
 
 ### 1. On your PC (Windows 10/11)
 
-1. Download **`Inkwell-Setup-1.7.0.exe`** and run it.
+1. Download **`Inkwell-Setup-1.8.0.exe`** and run it.
    If Windows shows *"Windows protected your PC"*, click **More info → Run anyway** (the installer is not
    code-signed, so SmartScreen warns about every unknown app).
 2. Click through the installer. It installs only for your user (no admin prompt) and keeps
@@ -52,7 +55,7 @@ Everything you download is on the
    your chat PIN:
 
    ```
-   [inkwell] Inkwell v1.7.0 listening on 0.0.0.0:8787 (mode: standalone)
+   [inkwell] Inkwell v1.8.0 listening on 0.0.0.0:8787 (mode: standalone)
    [inkwell] Open on this PC: http://localhost:8787
    [inkwell] On your tablet/phone (same Wi-Fi): http://192.168.1.20:8787
    [inkwell] chat PIN: 123456 (also in config.json)
@@ -65,7 +68,7 @@ Everything you download is on the
 
 **Android app (recommended):**
 
-1. Download **`inkwell-1.7.0.apk`** from the same Releases page.
+1. Download **`inkwell-1.8.0.apk`** from the same Releases page.
 2. Open the downloaded file. Android will ask to allow installing from this source — allow it, then tap
    **Install**.
 3. Open **Inkwell**. On first launch it shows **Connect to Inkwell** — type the address from step 1.5
@@ -176,6 +179,12 @@ Swipe left or right anywhere (except controls/sliders/chat input) to move betwee
 - **Gear button** (top right) opens **Settings**: Appearance, Companion, Behaviour, Hermes chat PIN, Location, Google (Calendar + Gmail) (see step 3 above).
 - **Companions** — your buddy hangs out in the assistant rail: tap for a boop, double-tap for speech
   bubbles, hold to pet, drag to move.
+- **Voice input** — the Ask Inky bar (speech-bubble button in the habitat corner) has a mic button
+  between the text box and send: tap once to listen, tap again to finish. The live transcript shows in
+  the input placeholder and the final text is submitted exactly like typed text. Esc (or closing the
+  bar) cancels a recording. The mic needs a secure context (`http://localhost:8787` or the Android app);
+  in the app the first tap asks for the microphone permission. If voice isn't available the mic is
+  simply hidden and typing is unaffected.
 - **Themes** are remembered per device; **chat PIN** is remembered per browser.
 
 ### Companions
@@ -305,7 +314,7 @@ prefer an Edge/Chrome app window, or `--pidfile FILE` to record the server PID.
 - Run from source: `python server.py --port 8790` (everything is in `server.py` and `public/`).
 - Android app: see [`android/`](android/).
 - Windows installer: `python installer/build.py` (uses Inno Setup 6; bundles embeddable Python 3.12.7
-  and writes `dist/Inkwell-Setup-1.7.0.exe`).
+  and writes `dist/Inkwell-Setup-1.8.0.exe`).
 - The local collector and server are stdlib-only; no pip packages required at runtime.
 
 ## Credits / licence

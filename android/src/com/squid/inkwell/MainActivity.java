@@ -1,10 +1,12 @@
 package com.squid.inkwell;
 
+import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.net.Uri;
@@ -13,6 +15,9 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.speech.RecognitionListener;
+import android.speech.RecognizerIntent;
+import android.speech.SpeechRecognizer;
 import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
@@ -22,6 +27,7 @@ import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
+import android.webkit.JavascriptInterface;
 import android.webkit.SslErrorHandler;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
@@ -36,13 +42,16 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import java.util.ArrayList;
 import java.util.Locale;
+
+import org.json.JSONObject;
 
 public class MainActivity extends Activity {
 
     private static final String PREFS = "inkwell";
     private static final String KEY_URL = "url";
-    private static final String APP_VERSION = "1.2.0";
+    private static final String APP_VERSION = "1.8.0";
     private static final String HINT_URL = "http://192.168.1.20:8787";
     private static final int BG = 0xFF15110F;
     private static final int CREAM = 0xFFF7ECE2;
@@ -70,6 +79,8 @@ public class MainActivity extends Activity {
 
     private SharedPreferences prefs;
     private final Handler handler = new Handler(Looper.getMainLooper());
+    private VoiceBridge voiceBridge;
+    private boolean voiceShutdown = false;
     private boolean errorShown = false;
     private boolean connectShown = false;
     private String currentUrl = "";
@@ -184,6 +195,12 @@ public class MainActivity extends Activity {
                         "SSL error");
             }
         });
+
+        // Native voice bridge for the Ask Inky bar. Must be installed on the
+        // same WebView instance before any loadUrl, so the page sees
+        // window.inkwellVoice from its very first script.
+        voiceBridge = new VoiceBridge();
+        webView.addJavascriptInterface(voiceBridge, "inkwellVoice");
 
         buildConnectOverlay();
         connectOverlay.setVisibility(View.GONE);
@@ -777,7 +794,19 @@ public class MainActivity extends Activity {
     @Override
     protected void onPause() {
         super.onPause();
-        if (webView != null) {
+        // A voice session never survives backgrounding: abort it while the
+        // page is still alive so the web side gets error/cancelled + end.
+        boolean awaitingPermission = voiceBridge != null && voiceBridge.isAwaitingPermission();
+        if (voiceBridge != null) {
+            voiceBridge.cancelForLifecycle();
+        }
+        // While our own RECORD_AUDIO dialog is on top, the activity pauses but
+        // the app is not backgrounded. WebView.onPause() would flip
+        // document.hidden, and the web side cancels a live voice session on
+        // visibilitychange (SPEC-VOICE §B4) — killing the request before the
+        // user can tap Allow. Skip the WebView pause for that one case; real
+        // backgrounding still hides the page via window visibility.
+        if (webView != null && !awaitingPermission) {
             webView.onPause();
         }
     }
@@ -785,10 +814,24 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         handler.removeCallbacks(timeoutRunnable);
+        // Silent teardown: no evaluateJavascript after onDestroy.
+        voiceShutdown = true;
+        if (voiceBridge != null) {
+            voiceBridge.shutdown();
+        }
         if (webView != null) {
             webView.destroy();
+            webView = null;
         }
         super.onDestroy();
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == VoiceBridge.REQ_VOICE && voiceBridge != null) {
+            voiceBridge.onPermissionResult(permissions, grantResults);
+        }
     }
 
     @Override
@@ -805,6 +848,427 @@ public class MainActivity extends Activity {
             webView.goBack();
         } else {
             moveTaskToBack(true);
+        }
+    }
+
+    // ---- Native voice bridge (window.inkwellVoice / window.inkwellVoiceOn) ---
+    //
+    // Contract: docs/dev/SPEC-VOICE.md §A. @JavascriptInterface methods run on
+    // the WebView JavaBridge thread, so every entry point hops to the main
+    // handler before touching SpeechRecognizer or WebView.evaluateJavascript.
+
+    private static final int VOICE_STOP_WATCHDOG_MS = 5000;
+
+    private static final String VOICE_LOG_TAG = "Inkwell";
+
+    private void logVoice(String line) {
+        android.util.Log.i(VOICE_LOG_TAG, line);
+    }
+
+    /** Emits one event into the page: window.inkwellVoiceOn({...}). Main thread only. */
+    private void emitVoice(String type, String text, String code) {
+        WebView wv = webView;
+        if (wv == null || voiceShutdown) {
+            return;
+        }
+        try {
+            JSONObject o = new JSONObject();
+            o.put("type", type);
+            if (text != null) {
+                o.put("text", text);
+            }
+            if (code != null) {
+                o.put("code", code);
+            }
+            String payload = o.toString();
+            wv.evaluateJavascript(
+                    "if (typeof window.inkwellVoiceOn === 'function') { window.inkwellVoiceOn("
+                            + payload + "); }", null);
+        } catch (Exception e) {
+            logVoice("voice emit failed " + e.getClass().getSimpleName());
+        }
+    }
+
+    /** Maps a SpeechRecognizer.ERROR_* code to the bridge error code (SPEC-VOICE §A3). */
+    private static String voiceErrorCode(int error) {
+        switch (error) {
+            case SpeechRecognizer.ERROR_NETWORK:
+            case SpeechRecognizer.ERROR_NETWORK_TIMEOUT:
+            case SpeechRecognizer.ERROR_SERVER:
+            case SpeechRecognizer.ERROR_SERVER_DISCONNECTED:
+                return "network";
+            case SpeechRecognizer.ERROR_AUDIO:
+            case SpeechRecognizer.ERROR_CLIENT:
+                return "audio";
+            case SpeechRecognizer.ERROR_SPEECH_TIMEOUT:
+                return "no-speech";
+            case SpeechRecognizer.ERROR_NO_MATCH:
+                return "no-match";
+            case SpeechRecognizer.ERROR_RECOGNIZER_BUSY:
+            case SpeechRecognizer.ERROR_TOO_MANY_REQUESTS:
+                return "busy";
+            case SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS:
+                return "no-permission";
+            case SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED:
+            case SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE:
+                return "unsupported";
+            default:
+                return "unknown";
+        }
+    }
+
+    private final class VoiceBridge {
+        static final int REQ_VOICE = 4101;
+
+        private SpeechRecognizer recognizer;
+        private boolean active;       // a session is in flight
+        private boolean pendingStart; // waiting on the RECORD_AUDIO runtime dialog
+
+        // After stop(): if no terminal callback arrives within 5 s, give up
+        // with error/no-speech and tear the session down.
+        private final Runnable stopWatchdog = new Runnable() {
+            @Override
+            public void run() {
+                if (!active) {
+                    return;
+                }
+                endWithError("no-speech", "watchdog");
+            }
+        };
+
+        private final RecognitionListener listener = new RecognitionListener() {
+            @Override
+            public void onReadyForSpeech(Bundle params) { }
+
+            @Override
+            public void onBeginningOfSpeech() { }
+
+            @Override
+            public void onRmsChanged(float rmsdB) { }
+
+            @Override
+            public void onBufferReceived(byte[] buffer) { }
+
+            @Override
+            public void onEndOfSpeech() { }
+
+            @Override
+            public void onPartialResults(Bundle partialResults) {
+                if (!active) {
+                    return;
+                }
+                String text = firstResult(partialResults);
+                if (text == null) {
+                    return;
+                }
+                text = text.trim();
+                if (text.isEmpty()) {
+                    return;
+                }
+                logVoice("voice partial len=" + text.length());
+                emitVoice("partial", text, null);
+            }
+
+            @Override
+            public void onResults(Bundle results) {
+                if (!active) {
+                    return;
+                }
+                String text = firstResult(results);
+                if (text == null || text.trim().isEmpty()) {
+                    endWithError("no-match", "empty results");
+                    return;
+                }
+                text = text.trim();
+                cleanupRecognizer(false);
+                logVoice("voice final len=" + text.length());
+                emitVoice("final", text, null);
+                emitVoice("end", null, null);
+            }
+
+            @Override
+            public void onError(int error) {
+                if (!active) {
+                    return;
+                }
+                endWithError(voiceErrorCode(error), "raw " + error);
+            }
+
+            @Override
+            public void onEvent(int eventType, Bundle params) { }
+        };
+
+        // ---- JS entry points (JavaBridge thread → main thread) --------------
+
+        @JavascriptInterface
+        public boolean available() {
+            boolean avail;
+            try {
+                avail = SpeechRecognizer.isRecognitionAvailable(MainActivity.this);
+            } catch (Throwable t) {
+                avail = false;
+            }
+            logVoice("voice available=" + avail);
+            return avail;
+        }
+
+        @JavascriptInterface
+        public void start() {
+            handler.post(new Runnable() {
+                @Override
+                public void run() {
+                    doStart();
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void stop() {
+            handler.post(new Runnable() {
+                @Override
+                public void run() {
+                    doStop();
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void cancel() {
+            handler.post(new Runnable() {
+                @Override
+                public void run() {
+                    doCancel();
+                }
+            });
+        }
+
+        // ---- Main-thread session logic -------------------------------------
+
+        private void doStart() {
+            logVoice("voice start");
+            if (active || pendingStart) {
+                // Rejected call: error/busy only, the active session continues.
+                logVoice("voice error busy");
+                emitVoice("error", null, "busy");
+                return;
+            }
+            if (voiceShutdown) {
+                return;
+            }
+            boolean granted;
+            try {
+                granted = checkSelfPermission(Manifest.permission.RECORD_AUDIO)
+                        == PackageManager.PERMISSION_GRANTED;
+            } catch (Throwable t) {
+                granted = false;
+            }
+            if (granted) {
+                startRecognizer();
+                return;
+            }
+            pendingStart = true;
+            try {
+                requestPermissions(new String[] { Manifest.permission.RECORD_AUDIO }, REQ_VOICE);
+            } catch (Exception e) {
+                pendingStart = false;
+                logVoice("voice error no-permission (request failed " + e.getClass().getSimpleName() + ")");
+                emitVoice("error", null, "no-permission");
+                emitVoice("end", null, null);
+            }
+        }
+
+        private void startRecognizer() {
+            boolean available;
+            try {
+                available = SpeechRecognizer.isRecognitionAvailable(MainActivity.this);
+            } catch (Throwable t) {
+                available = false;
+            }
+            if (!available) {
+                logVoice("voice error unsupported");
+                emitVoice("error", null, "unsupported");
+                emitVoice("end", null, null);
+                return;
+            }
+            SpeechRecognizer r;
+            try {
+                r = SpeechRecognizer.createSpeechRecognizer(MainActivity.this);
+                r.setRecognitionListener(listener);
+            } catch (Exception e) {
+                logVoice("voice error unknown (create " + e.getClass().getSimpleName() + ")");
+                emitVoice("error", null, "unknown");
+                emitVoice("end", null, null);
+                return;
+            }
+            recognizer = r;
+            active = true;
+
+            Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                    RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+            String lang = "";
+            try {
+                lang = Locale.getDefault().toLanguageTag();
+            } catch (Throwable t) {
+                lang = "";
+            }
+            if (lang == null || lang.trim().isEmpty()) {
+                lang = "en-US";
+            }
+            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang);
+            intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
+            intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
+            intent.putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, getPackageName());
+            try {
+                r.startListening(intent);
+            } catch (Exception e) {
+                endWithError("unknown", "startListening " + e.getClass().getSimpleName());
+            }
+        }
+
+        private void doStop() {
+            logVoice("voice stop");
+            if (pendingStart) {
+                // Permission dialog still up: the session ends without audio.
+                pendingStart = false;
+                logVoice("voice error no-speech");
+                emitVoice("error", null, "no-speech");
+                emitVoice("end", null, null);
+                return;
+            }
+            if (!active || recognizer == null) {
+                return;
+            }
+            try {
+                recognizer.stopListening();
+            } catch (Exception e) {
+                endWithError("unknown", "stopListening " + e.getClass().getSimpleName());
+                return;
+            }
+            handler.removeCallbacks(stopWatchdog);
+            handler.postDelayed(stopWatchdog, VOICE_STOP_WATCHDOG_MS);
+        }
+
+        private void doCancel() {
+            logVoice("voice cancel");
+            if (pendingStart) {
+                pendingStart = false;
+                logVoice("voice error cancelled");
+                emitVoice("error", null, "cancelled");
+                emitVoice("end", null, null);
+                return;
+            }
+            if (!active) {
+                return;
+            }
+            endWithError("cancelled", null);
+        }
+
+        /** True while the RECORD_AUDIO runtime dialog is up (main thread only). */
+        boolean isAwaitingPermission() {
+            return pendingStart;
+        }
+
+        /**
+         * onPause hook: abort a live recognizer session (emits cancelled + end).
+         * A pending RECORD_AUDIO dialog also pauses the activity on Android 17
+         * (the PermissionController activity comes to the front), but no
+         * recognizer exists yet, so leave pendingStart alone and let
+         * onRequestPermissionsResult finish the session.
+         */
+        void cancelForLifecycle() {
+            if (active) {
+                doCancel();
+            }
+        }
+
+        /** onDestroy hook: silent teardown, no events, no evaluateJavascript. */
+        void shutdown() {
+            handler.removeCallbacks(stopWatchdog);
+            active = false;
+            pendingStart = false;
+            SpeechRecognizer r = recognizer;
+            recognizer = null;
+            if (r != null) {
+                try {
+                    r.cancel(); // SpeechRecognizer.cancel() — no cancelListening() in the SDK
+                } catch (Throwable t) { /* ignore */ }
+                try {
+                    r.destroy();
+                } catch (Throwable t) { /* ignore */ }
+            }
+        }
+
+        /** Activity.onRequestPermissionsResult delegation (main thread). */
+        void onPermissionResult(String[] permissions, int[] grantResults) {
+            if (!pendingStart) {
+                return;
+            }
+            pendingStart = false;
+            boolean granted = grantResults != null && grantResults.length > 0
+                    && grantResults[0] == PackageManager.PERMISSION_GRANTED;
+            if (granted) {
+                startRecognizer();
+            } else {
+                logVoice("voice error no-permission");
+                emitVoice("error", null, "no-permission");
+                emitVoice("end", null, null);
+            }
+        }
+
+        // ---- Helpers -------------------------------------------------------
+
+        /** Terminal error path: emits error then end, destroys the recognizer. */
+        private void endWithError(String code, String detail) {
+            boolean wasActive = active || pendingStart;
+            cleanupRecognizer(true);
+            if (!wasActive) {
+                return;
+            }
+            logVoice("voice error " + code + (detail != null ? " (" + detail + ")" : ""));
+            emitVoice("error", null, code);
+            emitVoice("end", null, null);
+        }
+
+        private void cleanupRecognizer(boolean cancelFirst) {
+            handler.removeCallbacks(stopWatchdog);
+            active = false;
+            pendingStart = false;
+            final SpeechRecognizer r = recognizer;
+            recognizer = null;
+            if (r != null) {
+                if (cancelFirst) {
+                    try {
+                        r.cancel(); // SpeechRecognizer.cancel() — no cancelListening() in the SDK
+                    } catch (Throwable t) { /* ignore */ }
+                }
+                // Destroy after the current callback unwinds (never re-enter
+                // the recognizer from inside its own listener).
+                handler.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        try {
+                            r.destroy();
+                        } catch (Throwable t) { /* ignore */ }
+                    }
+                });
+            }
+        }
+
+        private String firstResult(Bundle bundle) {
+            if (bundle == null) {
+                return null;
+            }
+            try {
+                ArrayList<String> list =
+                        bundle.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                if (list == null || list.isEmpty()) {
+                    return null;
+                }
+                return list.get(0);
+            } catch (Throwable t) {
+                return null;
+            }
         }
     }
 }

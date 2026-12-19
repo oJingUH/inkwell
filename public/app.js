@@ -4411,33 +4411,462 @@ function checkBarks(force) {
   } catch (e) { /* never throw */ }
 }
 
+/* ---- voice input (v1.8.0): mic on the Ask Inky bar ---- */
+const VOICE_PLACEHOLDER = 'Ask Inky…';
+const VOICE_LISTENING_PLACEHOLDER = 'Listening…';
+const VOICE_LABEL = 'Voice input';
+const VOICE_STOP_LABEL = 'Stop listening';
+const VOICE_NOTICES = {
+  'no-speech': ["Didn't catch that — try again", 2200],
+  'no-match': ["Didn't catch that — try again", 2200],
+  network: ['Voice needs a connection', 2600],
+  busy: ['Voice is busy — try again', 2000],
+  audio: ['Mic unavailable', 2200],
+  unknown: ['Voice failed — type instead', 2400],
+};
+const VOICE_SESSION_WATCHDOG_MS = 20000;
+const VOICE_STOP_WATCHDOG_MS = 6000;
+
+let voiceState = 'idle'; // 'idle' | 'listening' | 'stopping'
+let voiceBackendKind = null; // 'native' | 'web' | null
+let voiceOffForSession = false;
+let lastPartial = '';
+let voiceStopRequested = false;
+let voiceSessionTimer = null;
+let voiceStopTimer = null;
+let voiceNoticeTimer = null;
+let voiceSession = 0; // bump per session — stale web-adapter callbacks are ignored
+let voiceRec = null; // current web SpeechRecognition instance
+let voiceDrainNative = false; // native bridge lacks cancel(): swallow events until 'end'
+
+/* native bridge wins over Web Speech; evaluated at call time so mocks/APK upgrades work */
+function voiceBackend() {
+  try {
+    const b = window.inkwellVoice;
+    if (b && typeof b.available === 'function' && typeof b.start === 'function'
+        && typeof b.stop === 'function' && b.available()) return 'native';
+  } catch (e) { /* ignore */ }
+  try {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (SR && window.isSecureContext !== false) return 'web';
+  } catch (e) { /* ignore */ }
+  return null;
+}
+
+function voiceIsListening() {
+  return voiceState !== 'idle';
+}
+
+function voiceNormalizeText(text) {
+  return String(text == null ? '' : text).replace(/\s+/g, ' ').trim().slice(0, 200);
+}
+
+function voiceSetDataset(kind, listening) {
+  try {
+    if (kind !== undefined) document.documentElement.dataset.inkwellVoice = kind || 'none';
+    if (listening !== undefined) document.documentElement.dataset.inkwellVoiceListening = listening ? '1' : '0';
+  } catch (e) { /* ignore */ }
+}
+
+function voiceClearSessionTimers() {
+  if (voiceSessionTimer) { clearTimeout(voiceSessionTimer); voiceSessionTimer = null; }
+  if (voiceStopTimer) { clearTimeout(voiceStopTimer); voiceStopTimer = null; }
+}
+
+function voiceClearNotice() {
+  if (voiceNoticeTimer) { clearTimeout(voiceNoticeTimer); voiceNoticeTimer = null; }
+}
+
+/* clear any notice and put the idle placeholder back */
+function voiceClearNoticeAndRestore() {
+  voiceClearNotice();
+  if (voiceState === 'idle') {
+    const input = $('#rail-ask-input');
+    if (input) input.placeholder = VOICE_PLACEHOLDER;
+  }
+}
+
+function voiceShowNotice(msg, ms) {
+  try {
+    voiceClearNotice();
+    const input = $('#rail-ask-input');
+    if (!input) return;
+    input.placeholder = msg;
+    voiceNoticeTimer = setTimeout(() => {
+      voiceNoticeTimer = null;
+      const cur = $('#rail-ask-input');
+      if (cur && voiceState === 'idle') cur.placeholder = VOICE_PLACEHOLDER;
+    }, ms);
+  } catch (e) { /* ignore */ }
+}
+
+/* reflect backend + idle/live state in the DOM (mic visibility, aria, placeholder) */
+function voiceRefreshUI() {
+  try {
+    const form = $('#rail-ask');
+    const mic = $('#rail-ask-mic');
+    const input = $('#rail-ask-input');
+    if (voiceState === 'idle') {
+      const backend = voiceBackend();
+      voiceBackendKind = backend;
+      voiceSetDataset(backend, false);
+      if (mic) mic.hidden = !backend || voiceOffForSession;
+      if (input && !voiceNoticeTimer) input.placeholder = VOICE_PLACEHOLDER;
+    } else {
+      voiceSetDataset(undefined, true);
+      if (mic) mic.hidden = voiceOffForSession;
+    }
+    if (form && mic) {
+      // keep the form class in sync if a stale state was left behind
+      if (voiceState === 'idle' && form.classList.contains('listening')) form.classList.remove('listening');
+    }
+  } catch (e) { /* ignore */ }
+}
+
+function voiceBridgeCall(method) {
+  try {
+    const b = window.inkwellVoice;
+    if (b && typeof b[method] === 'function') { b[method](); return true; }
+  } catch (e) { /* ignore */ }
+  return false;
+}
+
+function voiceMapWebError(err) {
+  switch (String(err || '')) {
+    case 'not-allowed':
+    case 'service-not-allowed': return 'no-permission';
+    case 'no-speech': return 'no-speech';
+    case 'network': return 'network';
+    case 'aborted': return 'cancelled';
+    case 'audio-capture': return 'audio';
+    case 'language-not-supported': return 'unsupported';
+    default: return 'unknown';
+  }
+}
+
+/* ---- web SpeechRecognition adapter ---- */
+function voiceStartWeb(token) {
+  let SR = null;
+  try { SR = window.SpeechRecognition || window.webkitSpeechRecognition || null; } catch (e) { SR = null; }
+  if (!SR) {
+    handleVoiceEvent({ type: 'error', code: 'unsupported' });
+    handleVoiceEvent({ type: 'end' });
+    return;
+  }
+  let rec = null;
+  try {
+    rec = new SR();
+    voiceRec = rec;
+    try { rec.lang = navigator.language || 'en-US'; } catch (e) { /* ignore */ }
+    rec.interimResults = true;
+    rec.continuous = false;
+    rec.maxAlternatives = 1;
+    rec.onresult = (ev) => {
+      if (token !== voiceSession) return;
+      try {
+        const res = (ev && ev.results) || [];
+        let finalText = '';
+        let interimText = '';
+        let lastAlt = '';
+        for (let i = 0; i < res.length; i++) {
+          const r = res[i];
+          if (!r || !r[0]) continue;
+          const t = String(r[0].transcript == null ? '' : r[0].transcript);
+          lastAlt = t;
+          if (r.isFinal) finalText += t;
+          else interimText += t;
+        }
+        const interim = interimText || lastAlt;
+        if (finalText.trim()) handleVoiceEvent({ type: 'final', text: finalText });
+        else if (interim.trim()) handleVoiceEvent({ type: 'partial', text: interim });
+      } catch (e) { /* ignore */ }
+    };
+    rec.onerror = (ev) => {
+      if (token !== voiceSession) return;
+      handleVoiceEvent({ type: 'error', code: voiceMapWebError(ev && ev.error), message: String((ev && ev.error) || '') });
+    };
+    rec.onend = () => {
+      if (token !== voiceSession) return;
+      if (voiceRec === rec) voiceRec = null;
+      handleVoiceEvent({ type: 'end' });
+    };
+    rec.start();
+  } catch (e) {
+    if (token === voiceSession) {
+      if (voiceRec === rec) voiceRec = null;
+      try { if (rec) { rec.onresult = null; rec.onerror = null; rec.onend = null; } } catch (e2) { /* ignore */ }
+      handleVoiceEvent({ type: 'error', code: 'busy' });
+      handleVoiceEvent({ type: 'end' });
+    }
+  }
+}
+
+function voiceCancelBackend() {
+  const kind = voiceBackendKind;
+  if (kind === 'web') {
+    const rec = voiceRec;
+    voiceRec = null;
+    if (rec) {
+      try { rec.onresult = null; rec.onerror = null; rec.onend = null; } catch (e) { /* ignore */ }
+      try { if (typeof rec.abort === 'function') rec.abort(); else if (typeof rec.stop === 'function') rec.stop(); } catch (e) { /* ignore */ }
+    }
+  } else if (kind === 'native') {
+    if (!voiceBridgeCall('cancel')) {
+      if (voiceBridgeCall('stop')) voiceDrainNative = true;
+    }
+  }
+}
+
+/* ---- session controller ---- */
+function voiceReset() {
+  try {
+    voiceClearSessionTimers();
+    voiceSession++;
+    voiceState = 'idle';
+    voiceStopRequested = false;
+    lastPartial = '';
+    voiceRec = null;
+    const form = $('#rail-ask');
+    const mic = $('#rail-ask-mic');
+    const input = $('#rail-ask-input');
+    if (form) form.classList.remove('listening');
+    if (mic && typeof mic.setAttribute === 'function') {
+      mic.setAttribute('aria-pressed', 'false');
+      mic.setAttribute('aria-label', VOICE_LABEL);
+      mic.title = VOICE_LABEL;
+    }
+    if (input && !voiceNoticeTimer) input.placeholder = VOICE_PLACEHOLDER;
+    voiceSetDataset(undefined, false);
+  } catch (e) { /* never throw */ }
+}
+
+function voiceStart() {
+  try {
+    if (voiceState !== 'idle') return;
+    const form = $('#rail-ask');
+    if (S.askBusy || (form && form.classList.contains('asking'))) return;
+    if (voiceOffForSession) return;
+    const backend = voiceBackend();
+    voiceBackendKind = backend;
+    voiceSetDataset(backend, false);
+    if (!backend) { voiceRefreshUI(); return; }
+    const input = $('#rail-ask-input');
+    const mic = $('#rail-ask-mic');
+    voiceClearSessionTimers();
+    voiceClearNotice();
+    lastPartial = '';
+    voiceStopRequested = false;
+    const token = ++voiceSession;
+    voiceState = 'listening';
+    if (backend === 'native' && input) {
+      try { input.blur(); } catch (e) { /* hides the Android soft keyboard */ }
+    }
+    if (form) form.classList.add('listening');
+    if (mic && typeof mic.setAttribute === 'function') {
+      mic.hidden = false;
+      mic.setAttribute('aria-pressed', 'true');
+      mic.setAttribute('aria-label', VOICE_STOP_LABEL);
+      mic.title = VOICE_STOP_LABEL;
+    }
+    if (input) input.placeholder = VOICE_LISTENING_PLACEHOLDER;
+    voiceSetDataset(backend, true);
+    voiceSessionTimer = setTimeout(() => {
+      voiceSessionTimer = null;
+      if (voiceState !== 'idle') {
+        try { voiceCancelBackend(); } catch (e) { /* ignore */ }
+        voiceReset();
+      }
+    }, VOICE_SESSION_WATCHDOG_MS);
+    try {
+      if (backend === 'native') {
+        window.inkwellVoice.start();
+      } else {
+        voiceStartWeb(token);
+      }
+    } catch (e) {
+      voiceReset();
+      voiceShowNotice(VOICE_NOTICES.unknown[0], VOICE_NOTICES.unknown[1]);
+      voiceRefreshUI();
+    }
+  } catch (e) { /* never throw */ }
+}
+
+function voiceStop() {
+  try {
+    if (voiceState !== 'listening') return;
+    voiceStopRequested = true;
+    voiceState = 'stopping';
+    if (voiceStopTimer) { clearTimeout(voiceStopTimer); voiceStopTimer = null; }
+    voiceStopTimer = setTimeout(() => {
+      voiceStopTimer = null;
+      if (voiceState !== 'idle') {
+        try { voiceCancelBackend(); } catch (e) { /* ignore */ }
+        voiceReset();
+      }
+    }, VOICE_STOP_WATCHDOG_MS);
+    if (voiceBackendKind === 'web') {
+      const rec = voiceRec;
+      if (rec) {
+        try { rec.stop(); } catch (e) { handleVoiceEvent({ type: 'end' }); }
+      } else {
+        handleVoiceEvent({ type: 'end' });
+      }
+    } else if (voiceBackendKind === 'native') {
+      if (!voiceBridgeCall('stop')) handleVoiceEvent({ type: 'end' });
+    } else {
+      handleVoiceEvent({ type: 'end' });
+    }
+  } catch (e) { /* never throw */ }
+}
+
+function voiceCancel() {
+  try {
+    if (voiceState === 'idle') return;
+    voiceCancelBackend();
+    voiceReset();
+  } catch (e) { /* never throw */ }
+}
+
+/* ---- event handling (native bridge + web adapter funnel in here) ---- */
+function voiceHandleEnd() {
+  if (voiceState === 'idle') return;
+  const wasStop = voiceStopRequested;
+  const partial = lastPartial;
+  voiceReset();
+  if (wasStop && partial) { submitVoiceTranscript(partial); return; }
+  voiceRefreshUI();
+  voiceShowNotice(VOICE_NOTICES['no-speech'][0], VOICE_NOTICES['no-speech'][1]);
+}
+
+function voiceHandleError(code) {
+  const wasStop = voiceStopRequested;
+  const partial = lastPartial;
+  if (wasStop && (code === 'no-speech' || code === 'no-match') && partial) {
+    voiceReset();
+    submitVoiceTranscript(partial);
+    return;
+  }
+  voiceReset();
+  if (code === 'cancelled') { voiceRefreshUI(); return; }
+  if (code === 'no-permission') {
+    voiceOffForSession = true;
+    voiceRefreshUI();
+    petSay('I need mic permission for that.', 5000);
+    return;
+  }
+  if (code === 'unsupported') {
+    voiceOffForSession = true;
+    voiceRefreshUI();
+    return;
+  }
+  const entry = VOICE_NOTICES[code] || VOICE_NOTICES.unknown;
+  voiceRefreshUI();
+  voiceShowNotice(entry[0], entry[1]);
+}
+
+function handleVoiceEvent(ev) {
+  try {
+    if (!ev || typeof ev !== 'object') return;
+    const type = String(ev.type || '');
+    if (voiceDrainNative) {
+      if (type === 'end') voiceDrainNative = false;
+      return;
+    }
+    if (type === 'end') { voiceHandleEnd(); return; }
+    if (voiceState === 'idle') return; // stale event, no active session
+    if (type === 'partial') {
+      const t = voiceNormalizeText(ev.text);
+      if (!t) return;
+      lastPartial = t;
+      const input = $('#rail-ask-input');
+      if (input) input.placeholder = t;
+      return;
+    }
+    if (type === 'final') {
+      const t = voiceNormalizeText(ev.text);
+      voiceReset();
+      if (t) submitVoiceTranscript(t);
+      return;
+    }
+    if (type === 'error') {
+      voiceHandleError(String(ev.code || 'unknown'));
+      return;
+    }
+  } catch (e) { /* never throw */ }
+}
+
+/* native bridge calls this via evaluateJavascript — must live on window at module load */
+window.inkwellVoiceOn = handleVoiceEvent;
+
+function submitVoiceTranscript(text) {
+  try {
+    const t = String(text == null ? '' : text).replace(/\s+/g, ' ').trim().slice(0, 200);
+    if (!t) return;
+    const input = $('#rail-ask-input');
+    if (input) input.value = t;
+    askPet(t);
+  } catch (e) { /* never throw */ }
+}
+
+function voiceOnMicClick(ev) {
+  try {
+    if (ev && typeof ev.preventDefault === 'function') ev.preventDefault();
+    const form = $('#rail-ask');
+    if (S.askBusy || (form && form.classList.contains('asking'))) return;
+    if (voiceState === 'listening') { voiceStop(); return; }
+    if (voiceState === 'stopping') return;
+    voiceStart();
+  } catch (e) { /* never throw */ }
+}
+
 function setupPetAssistant() {
   const btn = $('#hab-ask');
   const form = $('#rail-ask');
   const input = $('#rail-ask-input');
+  const mic = $('#rail-ask-mic');
   if (!btn || !form) return;
+  if (mic) mic.addEventListener('click', voiceOnMicClick);
   btn.addEventListener('click', () => {
     const show = form.hidden;
+    if (!show) {
+      // closing the bar: abandon any voice session and clear notices
+      if (voiceIsListening()) voiceCancel();
+      voiceClearNoticeAndRestore();
+    }
     form.hidden = !show;
     btn.setAttribute('aria-expanded', show ? 'true' : 'false');
+    voiceRefreshUI();
     if (show && input) {
       try { input.focus(); } catch (e) { /* ignore */ }
     }
   });
   form.addEventListener('submit', (ev) => {
     ev.preventDefault();
+    if (voiceIsListening()) voiceCancel();
+    voiceClearNoticeAndRestore();
     if (input) askPet(input.value);
   });
   if (input) {
     input.addEventListener('keydown', (ev) => {
       if (ev.key === 'Escape') {
         ev.preventDefault();
+        if (voiceIsListening()) {
+          voiceCancel();
+          voiceClearNoticeAndRestore();
+          return; // do not close the bar on the same press
+        }
+        voiceClearNoticeAndRestore();
+        if (form.hidden) return;
         form.hidden = true;
         btn.setAttribute('aria-expanded', 'false');
         try { input.blur(); } catch (e) { /* ignore */ }
       }
     });
   }
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && voiceIsListening()) voiceCancel();
+  });
+  voiceRefreshUI();
   loadFiredTimers();
   pollTimers();
   setInterval(() => { updateTimerChips(); checkTimersDue(); }, 1000);
@@ -4449,6 +4878,13 @@ window.inkwellPet = {
   ask: askPet,
   parseTimer: parseTimerIntent,
   checkBarks: checkBarks,
+  voice: {
+    backend: voiceBackend,
+    isListening: voiceIsListening,
+    start: voiceStart,
+    stop: voiceStop,
+    cancel: voiceCancel,
+  },
 };
 
 /* ------------------------------------------------------------------ */
