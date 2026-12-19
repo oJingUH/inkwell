@@ -30,7 +30,7 @@ from email.utils import parsedate_to_datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-VERSION = "1.8.0"
+VERSION = "1.9.0"
 ROOT = Path(__file__).resolve().parent
 PUBLIC = (ROOT / "public").resolve()
 AGENT = (os.environ.get("INKWELL_AGENT_URL") or "http://127.0.0.1:8765").rstrip("/")
@@ -737,11 +737,141 @@ def handle_work():
 # ----------------------------------------------------------------------------
 # /api/tasks (read-only sqlite)
 # ----------------------------------------------------------------------------
-def handle_tasks():
+KANBAN_SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
+
+
+def _kanban_dir():
+    return Path(os.path.expandvars(r"%LOCALAPPDATA%\hermes\kanban"))
+
+
+def _kanban_legacy_db():
+    return Path(os.path.expandvars(r"%LOCALAPPDATA%\hermes\kanban.db"))
+
+
+def _kanban_active():
+    """Active board slug from kanban/current, or None when unset/invalid."""
+    try:
+        raw = (_kanban_dir() / "current").read_text(encoding="utf-8").strip()
+        return raw if KANBAN_SLUG_RE.match(raw) else None
+    except Exception:
+        return None
+
+
+def _kanban_db_for(board=None):
+    """Resolve a board slug to its sqlite DB path (may not exist). None if invalid."""
+    try:
+        if board is None:
+            envdb = os.environ.get("INKWELL_KANBAN_DB")
+            if envdb:
+                p = Path(envdb)
+                if p.exists():
+                    return p
+            board = _kanban_active() or "default"
+        if not isinstance(board, str) or not KANBAN_SLUG_RE.match(board):
+            return None
+        if board == "default":
+            return _kanban_legacy_db()
+        return _kanban_dir() / "boards" / board / "kanban.db"
+    except Exception:
+        return None
+
+
+def _kanban_slug_of(db):
+    """Best-effort slug label for a resolved DB path."""
+    try:
+        p = Path(db).resolve()
+        if p == _kanban_legacy_db().resolve():
+            return "default"
+        bdir = (_kanban_dir() / "boards").resolve()
+        if p.name.lower() == "kanban.db" and p.parent.parent == bdir:
+            s = p.parent.name
+            if KANBAN_SLUG_RE.match(s):
+                return s
+    except Exception:
+        pass
+    return _kanban_active() or "default"
+
+
+def handle_boards():
+    try:
+        active = _kanban_active() or "default"
+        boards = []
+        seen = set()
+
+        def add(slug, name=None):
+            if slug in seen or not KANBAN_SLUG_RE.match(slug):
+                return
+            nm = name.strip() if isinstance(name, str) and name.strip() else slug.replace("-", " ").title()
+            boards.append({"slug": slug, "name": nm})
+            seen.add(slug)
+
+        legacy = _kanban_legacy_db()
+        if legacy.exists():
+            add("default", "Default")
+        bdir = _kanban_dir() / "boards"
+        if bdir.is_dir():
+            for child in sorted(bdir.iterdir()):
+                try:
+                    if not child.is_dir():
+                        continue
+                    slug = child.name
+                    if not KANBAN_SLUG_RE.match(slug) or slug in seen:
+                        continue
+                    meta = {}
+                    bj = child / "board.json"
+                    if bj.exists():
+                        try:
+                            parsed = json.loads(bj.read_text(encoding="utf-8"))
+                            if isinstance(parsed, dict):
+                                meta = parsed
+                        except Exception:
+                            meta = {}
+                    if meta.get("archived") is True:
+                        continue
+                    if slug != active and not (child / "kanban.db").exists():
+                        continue
+                    add(slug, meta.get("name"))
+                except Exception:
+                    continue
+        if active not in seen:
+            bpath = bdir / active / "kanban.db"
+            bjson = bdir / active / "board.json"
+            if active == "default" or bpath.exists() or bjson.exists():
+                name = None
+                try:
+                    if bjson.exists():
+                        parsed = json.loads(bjson.read_text(encoding="utf-8"))
+                        if isinstance(parsed, dict):
+                            name = parsed.get("name")
+                except Exception:
+                    name = None
+                add(active, name or ("Default" if active == "default" else None))
+        boards.sort(key=lambda b: (0 if b["slug"] == active else 1, (b.get("name") or b["slug"]).lower()))
+        return {"ok": True, "active": active, "boards": boards}
+    except Exception:
+        return {"ok": False, "boards": []}
+
+
+def handle_tasks(board=None):
     counts = {"running": 0, "ready": 0, "blocked": 0, "todo": 0}
-    db = Path(os.path.expandvars(r"%LOCALAPPDATA%\hermes\kanban.db"))
-    if not db.exists():
-        return {"tasks": [], "counts": counts, "error": "kanban db not found"}
+    if isinstance(board, str):
+        board = board.strip()
+        if not board:
+            board = None
+    if board is not None and (not isinstance(board, str) or not KANBAN_SLUG_RE.match(board)):
+        return {"tasks": [], "counts": counts, "board": str(board), "error": "unknown board"}
+    if board is not None:
+        slug = board
+        db = _kanban_db_for(slug)
+        if db is None or not db.exists():
+            return {"tasks": [], "counts": counts, "board": slug, "error": "unknown board"}
+    else:
+        db = _kanban_db_for(None)
+        if db is None:
+            return {"tasks": [], "counts": counts, "board": _kanban_active() or "default", "error": "no_board"}
+        slug = _kanban_slug_of(db)
+        if not db.exists():
+            return {"tasks": [], "counts": counts, "board": slug, "error": "kanban db not found"}
     con = None
     try:
         uri = "file:" + db.as_posix() + "?mode=ro"
@@ -762,12 +892,13 @@ def handle_tasks():
                 "priority": priority,
                 "created_at": created_at,
             })
-            st = status if status in counts else None
-            if st:
-                counts[st] += 1
-        return {"tasks": tasks, "counts": counts}
+            if status in counts:
+                counts[status] += 1
+            elif status in ("review", "scheduled", "triage"):
+                counts[status] = counts.get(status, 0) + 1
+        return {"tasks": tasks, "counts": counts, "board": slug}
     except Exception as e:
-        return {"tasks": [], "counts": counts, "error": str(e)}
+        return {"tasks": [], "counts": counts, "board": slug, "error": str(e)}
     finally:
         if con is not None:
             try:
@@ -2265,9 +2396,11 @@ def _load_timers_locked():
                     due = t.get("dueAt")
                     if not isinstance(due, (int, float)) or isinstance(due, bool):
                         continue
+                    raw_k = t.get("kind")
+                    kind = "timer" if raw_k == "timer" else ("focus" if raw_k == "focus" else "remind")
                     out.append({
                         "id": str(t.get("id") or ""),
-                        "kind": "timer" if t.get("kind") == "timer" else "remind",
+                        "kind": kind,
                         "label": str(t.get("label") or "")[:80],
                         "dueAt": int(due),
                         "createdAt": int(t.get("createdAt") or 0) if isinstance(t.get("createdAt"), (int, float)) else 0,
@@ -2316,8 +2449,13 @@ def handle_timers_post(data):
         if not isinstance(data, dict):
             data = {}
         raw_kind = data.get("kind")
-        kind = "timer" if raw_kind in (None, "", "timer") else "remind"
-        default_label = "Timer" if kind == "timer" else "Reminder"
+        if raw_kind in (None, "", "timer"):
+            kind = "timer"
+        elif raw_kind == "focus":
+            kind = "focus"
+        else:
+            kind = "remind"
+        default_label = "Timer" if kind == "timer" else ("Focus" if kind == "focus" else "Reminder")
         raw_label = data.get("label")
         label = raw_label.strip() if isinstance(raw_label, str) else ""
         label = label[:80] or default_label
@@ -2989,8 +3127,19 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/work":
             return self.send_json(handle_work())
 
+        if path == "/api/boards":
+            return self.send_json(handle_boards())
+
         if path == "/api/tasks":
-            return self.send_json(handle_tasks())
+            board = None
+            try:
+                q = urllib.parse.parse_qs(query or "")
+                vals = q.get("board")
+                if vals:
+                    board = vals[0]
+            except Exception:
+                board = None
+            return self.send_json(handle_tasks(board))
 
         if path == "/api/weather":
             return self.send_json(handle_weather())

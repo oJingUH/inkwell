@@ -11,6 +11,8 @@ const S = {
   stateFailed: false,
   work: null,
   tasks: null,
+  boards: null,
+  tasksBoard: null,
   weather: null,
   weatherTried: false,
   wxPage: 0,
@@ -1460,12 +1462,53 @@ async function pollWork() {
   try { checkBarks(); } catch (e) { /* ignore */ }
 }
 
-async function pollTasks() {
+const TASKS_BOARD_KEY = 'inkwell.tasks.board';
+let tasksPollSeq = 0;
+
+function storedTaskBoard() {
   try {
-    const d = await getJSON('/api/tasks');
+    const v = localStorage.getItem(TASKS_BOARD_KEY);
+    return v && v.trim() ? v.trim() : null;
+  } catch (e) { return null; }
+}
+
+function saveTaskBoard(slug) {
+  try {
+    if (slug) localStorage.setItem(TASKS_BOARD_KEY, slug);
+    else localStorage.removeItem(TASKS_BOARD_KEY);
+  } catch (e) { /* storage unavailable */ }
+}
+
+async function pollTasks(force) {
+  const seq = ++tasksPollSeq;
+  let boardsInfo = null;
+  try {
+    const b = await getJSON('/api/boards');
+    if (b && b.ok !== false && Array.isArray(b.boards)) boardsInfo = b;
+  } catch (e) { /* old server or offline — keep last */ }
+  if (seq !== tasksPollSeq) return;
+  if (boardsInfo) {
+    const boards = boardsInfo.boards.filter((x) => x && typeof x.slug === 'string' && x.slug);
+    const active = (typeof boardsInfo.active === 'string' && boardsInfo.active) || (boards[0] && boards[0].slug) || 'default';
+    const slugs = boards.map((x) => x.slug);
+    const stored = storedTaskBoard();
+    let sel = S.tasksBoard || stored;
+    if (!sel || (slugs.length && slugs.indexOf(sel) === -1)) {
+      if (stored && slugs.length && slugs.indexOf(stored) === -1) saveTaskBoard(null);
+      sel = active;
+    }
+    S.tasksBoard = sel;
+    S.boards = { active: active, boards: boards };
+  }
+  const selected = S.tasksBoard || (S.boards && S.boards.active) || '';
+  try {
+    const url = selected ? '/api/tasks?board=' + encodeURIComponent(selected) : '/api/tasks';
+    const d = await getJSON(url);
+    if (seq !== tasksPollSeq) return;
     if (d && typeof d === 'object') {
+      if (typeof d.board !== 'string' || !d.board) d.board = selected || '';
       S.tasks = d;
-      renderFleet();
+      renderFleet(!!force);
     }
   } catch (e) { /* keep last */ }
 }
@@ -1473,9 +1516,12 @@ async function pollTasks() {
 /* ------------------------------------------------------------------ */
 /* fleet page                                                          */
 /* ------------------------------------------------------------------ */
-function renderFleet() {
+function renderFleet(force) {
   const grid = $('#fleet-grid');
   if (!grid) return;
+  const activeEl = document.activeElement;
+  const restoreFocusId = activeEl && activeEl.id && grid.contains(activeEl) ? activeEl.id : null;
+  if (!force && restoreFocusId === 'tasks-board') return; // never yank the open board picker
   clear(grid);
   const w = S.work;
   if (!w || w.ok === false || !w.hermes) {
@@ -1559,10 +1605,51 @@ function renderFleet() {
 
   // tasks
   const taskCard = h('article', 'card s5');
-  taskCard.appendChild(h('div', 'label', 'Tasks'));
+  const taskHead = h('div', 'card-head task-head');
+  taskHead.appendChild(h('div', 'label', 'Tasks'));
+  const boardResp = S.tasks && typeof S.tasks.board === 'string' ? S.tasks.board : '';
+  const boardList = S.boards && Array.isArray(S.boards.boards)
+    ? S.boards.boards.filter((b) => b && typeof b.slug === 'string' && b.slug)
+    : [];
+  const selectedBoard = S.tasksBoard || boardResp || '';
+  if (boardList.length || selectedBoard) {
+    const tools = h('div', 'task-board-tools');
+    if (selectedBoard) tools.appendChild(h('span', 'task-board-name dim small', 'Board · ' + selectedBoard));
+    if (boardList.length > 1) {
+      const pick = h('span', 'task-board-pick');
+      const sel = document.createElement('select');
+      sel.id = 'tasks-board';
+      sel.className = 'task-board-select';
+      sel.setAttribute('aria-label', 'Kanban board');
+      boardList.forEach((b) => {
+        const opt = document.createElement('option');
+        opt.value = b.slug;
+        opt.textContent = b.name || b.slug;
+        if (b.slug === selectedBoard) opt.selected = true;
+        sel.appendChild(opt);
+      });
+      if (selectedBoard) sel.value = selectedBoard;
+      sel.addEventListener('change', () => {
+        const slug = sel.value;
+        S.tasksBoard = slug;
+        saveTaskBoard(slug);
+        pollTasks(true);
+      });
+      sel.addEventListener('blur', () => {
+        setTimeout(() => {
+          if (!document.activeElement || document.activeElement.id !== 'tasks-board') renderFleet(true);
+        }, 80);
+      });
+      pick.appendChild(sel);
+      tools.appendChild(pick);
+    }
+    taskHead.appendChild(tools);
+  }
+  taskCard.appendChild(taskHead);
   const tasks = S.tasks && Array.isArray(S.tasks.tasks) ? S.tasks.tasks : [];
+  const taskErr = S.tasks && typeof S.tasks.error === 'string' && S.tasks.error ? S.tasks.error : '';
   if (!tasks.length) {
-    taskCard.appendChild(h('div', 'dim small', 'Board is clear'));
+    taskCard.appendChild(h('div', 'dim small', taskErr ? 'Board unavailable' : 'Board is clear'));
   } else {
     const groups = { running: [], ready: [], todo: [], blocked: [] };
     tasks.forEach((t) => {
@@ -1587,6 +1674,12 @@ function renderFleet() {
     });
   }
   grid.appendChild(taskCard);
+  if (restoreFocusId) {
+    const el = document.getElementById(restoreFocusId);
+    if (el && typeof el.focus === 'function') {
+      try { el.focus({ preventScroll: true }); } catch (e) { try { el.focus(); } catch (e2) { /* ignore */ } }
+    }
+  }
 }
 
 /* ------------------------------------------------------------------ */
@@ -2768,6 +2861,10 @@ function mascotHasContext() {
 
 function computeMood() {
   if (!inky) return;
+  if (focusTimerActive()) {
+    inky.setMood('sleep');
+    return;
+  }
   if (S.chat && S.chat.busy) {
     inky.setMood('wow');
     return;
@@ -2794,6 +2891,7 @@ function computeMood() {
 function onUserInteraction() {
   S.lastInteraction = Date.now();
   if (inky) computeMood();
+  if (briefingPending()) scheduleInteractionBriefing();
 }
 
 /* ------------------------------------------------------------------ */
@@ -3829,6 +3927,28 @@ function parseTimerIntent(text) {
   return null;
 }
 
+function parseFocusIntent(text) {
+  if (typeof text !== 'string') return null;
+  const raw = text.trim().replace(/\s+/g, ' ');
+  if (!raw) return null;
+  const s = raw.toLowerCase();
+  if (/^(?:focus\s+(?:cancel|stop|off)|(?:cancel|stop|end)\s+focus)$/.test(s)) {
+    return { kind: 'focus-cancel' };
+  }
+  if (/^focus(\s+mode)?$/.test(s)) {
+    return { kind: 'focus', minutes: 25, inSec: 1500, label: 'Focus' };
+  }
+  const m = /^(?:focus(?:\s+session)?|focus\s+for)\s+(\d+(?:\.\d+)?)\s*(m|mins?|minutes?|h|hrs?|hours?)?$/.exec(s);
+  if (!m) return null;
+  const n = parseFloat(m[1]);
+  if (!isFinite(n) || n <= 0) return null;
+  const mult = m[2] && /^h/.test(m[2]) ? 60 : 1;
+  let minutes = Math.round(n * mult);
+  if (!isFinite(minutes) || minutes <= 0) return null;
+  minutes = Math.max(1, Math.min(240, minutes));
+  return { kind: 'focus', minutes: minutes, inSec: minutes * 60, label: 'Focus' };
+}
+
 function fmtTimerDur(sec) {
   const s = Math.max(0, Math.round(Number(sec) || 0));
   if (s >= 3600 && s % 3600 === 0) return (s / 3600) + ' h';
@@ -3905,16 +4025,16 @@ function nextEventLine() {
   return 'Next up: ' + ev.title + (ev.time && when ? ', ' + when : '') + ' — ' + rel + '.';
 }
 
-function petSummaryText() {
+function petSummaryParts() {
   const w = S.weather;
-  let out = '';
+  let weather = '';
   if (w && w.ok !== false && w.now && typeof w.now.temp === 'number') {
     const info = wmoInfo(w.now.code);
-    out += Math.round(w.now.temp) + '° and ' + String(info.label || 'clear').toLowerCase() + '. ';
+    weather = Math.round(w.now.temp) + '° and ' + String(info.label || 'clear').toLowerCase() + '.';
   } else {
-    out += 'No weather data. ';
+    weather = 'No weather data.';
   }
-  out += nextEventLine() + ' ';
+  const next = nextEventLine();
   const extra = [];
   if (S.mail && typeof S.mail === 'object') {
     const n = typeof S.mail.unread === 'number' && isFinite(S.mail.unread) ? S.mail.unread : 0;
@@ -3923,8 +4043,226 @@ function petSummaryText() {
   if (Array.isArray(S.timers) && S.timers.length) {
     extra.push(S.timers.length + (S.timers.length === 1 ? ' timer' : ' timers') + ' running.');
   }
-  if (extra.length) out += extra.join(' ');
-  return out.trim().replace(/\s+/g, ' ');
+  return { weather: weather, next: next, extra: extra.join(' ') };
+}
+
+function petSummaryText() {
+  const p = petSummaryParts();
+  return [p.weather, p.next, p.extra].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim();
+}
+
+function petBriefingText() {
+  const p = petSummaryParts();
+  return [p.weather, p.next, p.extra].filter(Boolean).join('\n');
+}
+
+/* ---- daily briefing (once per day, inkwell.briefing.date) ---- */
+const BRIEFING_DATE_KEY = 'inkwell.briefing.date';
+let briefingBusy = false;
+
+function briefingTodayKey() {
+  return dateKey(new Date());
+}
+
+function briefingShownToday() {
+  return petLSGet(BRIEFING_DATE_KEY, '') === briefingTodayKey();
+}
+
+function briefingPending() {
+  return !briefingShownToday();
+}
+
+async function ensureBriefingData() {
+  const jobs = [];
+  if (!S.weather && !S.weatherTried) jobs.push(pollWeather());
+  if (!S.calendar) jobs.push(pollCalendar());
+  if (!S.mail) jobs.push(pollMail());
+  if (!jobs.length) return;
+  const all = Promise.all(jobs.map((p) => Promise.resolve(p).catch(() => {})));
+  await Promise.race([all, new Promise((r) => setTimeout(r, 2500))]);
+}
+
+async function maybeDailyBriefing(trigger) {
+  if (briefingBusy) return false;
+  if (document.hidden) return false;
+  if (!briefingPending()) return false;
+  briefingBusy = true;
+  try {
+    await ensureBriefingData();
+    if (document.hidden || !briefingPending()) return false;
+    const text = petBriefingText();
+    petLSSet(BRIEFING_DATE_KEY, briefingTodayKey());
+    petSay(text, 6500);
+    return true;
+  } catch (e) {
+    return false;
+  } finally {
+    briefingBusy = false;
+  }
+}
+
+/* ---- focus sessions ---- */
+const FOCUS_LOG_KEY = 'inkwell.focus.log';
+
+function nowSrvMs() {
+  return Date.now() + (Number(S.timersSkew) || 0);
+}
+
+function focusTimers() {
+  return (Array.isArray(S.timers) ? S.timers : [])
+    .filter((t) => t && t.kind === 'focus' && typeof t.dueAt === 'number');
+}
+
+function focusTimerActive() {
+  return focusTimers().length > 0;
+}
+
+function focusLogRead() {
+  try {
+    const o = JSON.parse(petLSGet(FOCUS_LOG_KEY, '{}'));
+    if (o && typeof o === 'object' && o.days && typeof o.days === 'object') return o;
+  } catch (e) { /* ignore */ }
+  return { days: {} };
+}
+
+function focusLogWrite(o) {
+  const days = (o && o.days) || {};
+  const keys = Object.keys(days).sort();
+  if (keys.length > 60) {
+    keys.slice(0, keys.length - 60).forEach((k) => { delete days[k]; });
+  }
+  petLSSet(FOCUS_LOG_KEY, JSON.stringify({ days: days }));
+}
+
+function recordFocusDone() {
+  const log = focusLogRead();
+  const k = dateKey(new Date());
+  log.days[k] = (Number(log.days[k]) || 0) + 1;
+  focusLogWrite(log);
+  return log;
+}
+
+function focusStats() {
+  const days = focusLogRead().days || {};
+  const today = Number(days[dateKey(new Date())]) || 0;
+  let streak = 0;
+  const d = new Date();
+  if (!(Number(days[dateKey(d)]) > 0)) d.setDate(d.getDate() - 1);
+  for (let i = 0; i < 400; i++) {
+    if (Number(days[dateKey(d)]) > 0) {
+      streak++;
+      d.setDate(d.getDate() - 1);
+    } else {
+      break;
+    }
+  }
+  return { today: today, streak: streak };
+}
+
+async function cancelFocusSession() {
+  const ids = focusTimers().map((t) => t.id);
+  if (!ids.length) {
+    petSay('No focus session running.', 4500);
+    return;
+  }
+  let timersOut = null;
+  for (const id of ids) {
+    try {
+      const r = await postJSONBody('/api/timers/cancel', { id: id });
+      if (r && r.data && Array.isArray(r.data.timers)) timersOut = r.data.timers;
+    } catch (e) { /* ignore */ }
+  }
+  if (timersOut) S.timers = timersOut;
+  else S.timers = (Array.isArray(S.timers) ? S.timers : []).filter((t) => !(t && t.kind === 'focus'));
+  renderTimers();
+  try { pollTimers(); } catch (e) { /* ignore */ }
+  try { computeMood(); } catch (e) { /* ignore */ }
+  try { computeMascotMood(); } catch (e) { /* ignore */ }
+  petSay('Focus cancelled.', 5000);
+}
+
+/* ---- mascot moods (happy / neutral / sleepy / excited) ---- */
+const MASCOT_MOOD_KEY = 'inkwell.mascot.mood';
+const MASCOT_MOODS = ['happy', 'neutral', 'sleepy', 'excited'];
+const MASCOT_ACTIVITY_POINTS = { boop: 0.5, pet: 1.5, play: 2.5, treat: 2.5, focus: 2 };
+
+function mascotMoodRead() {
+  try {
+    const o = JSON.parse(petLSGet(MASCOT_MOOD_KEY, '{}'));
+    if (o && typeof o === 'object') return o;
+  } catch (e) { /* ignore */ }
+  return {};
+}
+
+function mascotMoodWrite(st) {
+  petLSSet(MASCOT_MOOD_KEY, JSON.stringify(st));
+}
+
+function currentMascotMood() {
+  const m = mascotMoodRead().mood;
+  return MASCOT_MOODS.indexOf(m) !== -1 ? m : 'neutral';
+}
+
+function applyMascotMoodUI(mood) {
+  const el = $('#rail-mood');
+  if (!el) return;
+  const m = MASCOT_MOODS.indexOf(mood) !== -1 ? mood : 'neutral';
+  el.textContent = 'mood: ' + m;
+  el.dataset.mood = m;
+  el.hidden = false;
+}
+
+function computeMascotMood() {
+  const prev = mascotMoodRead();
+  const now = Date.now();
+  const updatedAt = typeof prev.updatedAt === 'number' && isFinite(prev.updatedAt) ? prev.updatedAt : now;
+  let score = typeof prev.score === 'number' && isFinite(prev.score) ? prev.score : 0;
+  score = Math.max(0, Math.min(10, score - Math.max(0, (now - updatedAt) / 60000) * 0.05));
+  const rec = (k, ms) => typeof prev[k] === 'number' && now - prev[k] <= ms;
+  const hour = new Date().getHours();
+  let mood;
+  if (focusTimerActive()) mood = 'sleepy';
+  else if (score >= 5 || rec('lastPlay', 180000) || rec('lastTreat', 180000)) mood = 'excited';
+  else if (hour >= 23 || hour < 6) mood = 'sleepy';
+  else if (score >= 1 || rec('lastPet', 600000) || rec('lastBoop', 600000)) mood = 'happy';
+  else if (now - S.lastInteraction > 600000) mood = 'sleepy';
+  else mood = 'neutral';
+  const next = Object.assign({}, prev, { mood: mood, score: Math.round(score * 100) / 100, updatedAt: now });
+  mascotMoodWrite(next);
+  applyMascotMoodUI(mood);
+  return mood;
+}
+
+function noteMascotActivity(kind) {
+  const k = String(kind || '');
+  const pts = MASCOT_ACTIVITY_POINTS[k];
+  if (!pts) return computeMascotMood();
+  const prev = mascotMoodRead();
+  const now = Date.now();
+  const updatedAt = typeof prev.updatedAt === 'number' && isFinite(prev.updatedAt) ? prev.updatedAt : now;
+  let score = typeof prev.score === 'number' && isFinite(prev.score) ? prev.score : 0;
+  score = Math.max(0, score - Math.max(0, (now - updatedAt) / 60000) * 0.05);
+  score = Math.max(0, Math.min(10, score + pts));
+  const field = 'last' + k.charAt(0).toUpperCase() + k.slice(1);
+  const next = Object.assign({}, prev, { score: Math.round(score * 100) / 100, updatedAt: now });
+  next[field] = now;
+  mascotMoodWrite(next);
+  return computeMascotMood();
+}
+
+let briefingInteractionTimer = null;
+
+function scheduleInteractionBriefing() {
+  if (briefingInteractionTimer) return;
+  briefingInteractionTimer = setTimeout(() => {
+    briefingInteractionTimer = null;
+    if (briefingPending()) maybeDailyBriefing('interact');
+  }, 300);
+}
+
+function handleMascotInteract(kind) {
+  try { noteMascotActivity(kind); } catch (e) { /* ignore */ }
+  if (briefingPending()) maybeDailyBriefing('pet');
 }
 
 function petWeatherText() {
@@ -4037,6 +4375,48 @@ async function askPet(text) {
     const input = $('#rail-ask-input');
     const sendBtn = $('#rail-ask-send');
     const clearInput = () => { if (input) input.value = ''; };
+
+    // 0. daily briefing on the first ask of the day
+    const isSummaryAsk = /what.?s up|brief|briefing|summary|status/i.test(raw);
+    if (briefingPending()) {
+      const shown = await maybeDailyBriefing('ask');
+      if (shown && isSummaryAsk) { clearInput(); return; }
+      if (shown) await new Promise((r) => setTimeout(r, 1600));
+    }
+
+    // 0b. focus session intent
+    const fi = parseFocusIntent(raw);
+    if (fi) {
+      clearInput();
+      if (fi.kind === 'focus-cancel') {
+        await cancelFocusSession();
+        return;
+      }
+      const active = focusTimers();
+      if (active.length) {
+        const left = Math.max(0, (active[0].dueAt || 0) - nowSrvMs());
+        petSay('Focus is already running — ' + fmtTimerLeft(left) + ' left.', 5000);
+        return;
+      }
+      let ok = false;
+      try {
+        const r = await postJSONBody('/api/timers', { kind: 'focus', label: 'Focus', inSec: fi.inSec });
+        if (r && r.status === 200 && r.data && r.data.ok) {
+          ok = true;
+          if (Array.isArray(r.data.timers)) S.timers = r.data.timers;
+        }
+      } catch (e) { ok = false; }
+      if (!ok) {
+        petSay("Couldn't start focus.", 5000);
+        return;
+      }
+      renderTimers();
+      try { pollTimers(); } catch (e) { /* ignore */ }
+      try { computeMood(); } catch (e) { /* ignore */ }
+      try { computeMascotMood(); } catch (e) { /* ignore */ }
+      petSay('Focus — ' + fmtTimerDur(fi.inSec) + ". I'll wake you.", 5000);
+      return;
+    }
 
     // 1. timer / reminder intent
     const ti = parseTimerIntent(raw);
@@ -4151,16 +4531,20 @@ function renderTimers() {
   const el = $('#rail-timers');
   if (!el) return;
   const list = Array.isArray(S.timers) ? S.timers.slice().sort((a, b) => a.dueAt - b.dueAt).slice(0, 4) : [];
+  const stats = focusStats();
+  const showStats = stats.today > 0 || stats.streak > 0;
   clear(el);
-  if (!list.length) {
+  if (!list.length && !showStats) {
     el.hidden = true;
     return;
   }
   list.forEach((t) => {
-    const chip = h('div', 'rt-chip');
+    const isFocus = t.kind === 'focus';
+    const chip = h('div', 'rt-chip' + (isFocus ? ' rt-focus' : ''));
     chip.dataset.id = t.id;
-    chip.appendChild(h('span', 'rt-ico', '⏱'));
-    const label = t.label || (t.kind === 'remind' ? 'Reminder' : 'Timer');
+    if (isFocus) chip.dataset.kind = 'focus';
+    chip.appendChild(h('span', 'rt-ico', isFocus ? '🎯' : '⏱'));
+    const label = t.label || (t.kind === 'remind' ? 'Reminder' : (isFocus ? 'Focus' : 'Timer'));
     const lab = h('span', 'rt-label', label);
     lab.title = label;
     chip.appendChild(lab);
@@ -4178,6 +4562,18 @@ function renderTimers() {
     chip.appendChild(x);
     el.appendChild(chip);
   });
+  if (showStats) {
+    const stat = h('div', 'rt-chip rt-stat');
+    stat.id = 'rt-focus-stats';
+    stat.appendChild(h('span', 'rt-ico', '🎯'));
+    const parts = [];
+    if (stats.today > 0) parts.push(stats.today + ' today');
+    if (stats.streak > 0) parts.push('🔥 ' + stats.streak + (stats.streak === 1 ? ' day' : ' days'));
+    const s = h('span', 'rt-stat-text', parts.join(' · '));
+    s.title = 'Focus sessions today · day streak';
+    stat.appendChild(s);
+    el.appendChild(stat);
+  }
   el.hidden = false;
 }
 
@@ -4227,6 +4623,21 @@ function playTimerChime() {
 }
 
 function fireTimerAlert(t) {
+  if (t && t.kind === 'focus') {
+    petSay('Focus done — stretch. 💪', 6500);
+    if (petLSGet('inkwell.mascot.sound', 'true') !== 'false') playTimerChime();
+    try { S.lastInteraction = Date.now(); } catch (e) { /* ignore */ }
+    try {
+      const ctl = petController();
+      if (ctl && typeof ctl.setMood === 'function') ctl.setMood('wow');
+    } catch (e) { /* ignore */ }
+    try { noteMascotActivity('focus'); } catch (e) { /* ignore */ }
+    setTimeout(() => {
+      try { computeMood(); } catch (e) { /* ignore */ }
+      try { computeMascotMood(); } catch (e) { /* ignore */ }
+    }, 1500);
+    return;
+  }
   const label = String(t.label || '').trim() || (t.kind === 'remind' ? 'Reminder' : 'Timer');
   const msg = label === 'Timer' ? "Timer's up!" : '⏰ ' + label + '!';
   petSay(msg, 6500);
@@ -4251,6 +4662,9 @@ function checkTimersDue() {
     const dueIds = new Set(due.map((t) => t.id));
     S.timers = S.timers.filter((t) => !dueIds.has(t.id));
     due.forEach((t) => {
+      if (t && t.kind === 'focus') {
+        try { recordFocusDone(); } catch (e) { /* ignore */ }
+      }
       rememberFiredTimer(t.id);
       fireTimerAlert(t);
       try {
@@ -4273,6 +4687,7 @@ async function pollTimers() {
   } catch (e) { /* keep last */ }
   renderTimers();
   checkTimersDue();
+  try { computeMood(); } catch (e) { /* ignore */ }
 }
 
 /* ---- smart barks ---- */
@@ -4877,7 +5292,28 @@ function setupPetAssistant() {
 window.inkwellPet = {
   ask: askPet,
   parseTimer: parseTimerIntent,
+  parseFocus: parseFocusIntent,
   checkBarks: checkBarks,
+  briefing: {
+    maybe: maybeDailyBriefing,
+    pending: briefingPending,
+    text: petBriefingText,
+    summary: petSummaryText,
+  },
+  focus: {
+    active: focusTimerActive,
+    timers: focusTimers,
+    stats: focusStats,
+    cancel: cancelFocusSession,
+    record: recordFocusDone,
+    refresh: pollTimers,
+  },
+  moods: {
+    current: currentMascotMood,
+    compute: computeMascotMood,
+    note: noteMascotActivity,
+    lines: () => (window.Inky && window.Inky.MOOD_LINES) || {},
+  },
   voice: {
     backend: voiceBackend,
     isListening: voiceIsListening,
@@ -4963,6 +5399,7 @@ async function init() {
       activePollers.forEach((p) => p.run());
       pollHealth();
       pollAnnouncements();
+      if (briefingPending()) maybeDailyBriefing('visible');
     }
   });
 
@@ -5001,6 +5438,8 @@ async function init() {
         speech: CFG.mascot.speech !== false,
         host: hostName(),
         character: storedCharacter(),
+        onInteract: handleMascotInteract,
+        getLastActivity: () => S.lastInteraction,
       });
       if (inky && typeof inky.setHost === 'function') inky.setHost(hostName());
       window.inky = inky;
@@ -5019,6 +5458,11 @@ async function init() {
   updateHabitat();
   setInterval(() => { updateHabitat(); }, 300000);
   tickClock();
+
+  // daily briefing (first open) + mascot mood
+  try { computeMascotMood(); } catch (e) { /* ignore */ }
+  setInterval(() => { try { computeMascotMood(); } catch (e) { /* ignore */ } }, 60000);
+  setTimeout(() => { if (briefingPending()) maybeDailyBriefing('open'); }, 1000);
 
   // companion announcements (checked on every tab while visible)
   try { pollAnnouncements(); } catch (e) { /* ignore */ }

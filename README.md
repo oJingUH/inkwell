@@ -14,7 +14,8 @@ phone, or desktop. It shows:
 - **Music** — large album art, transport controls, seek bar, volume and a live spectrum (needs the
   optional PhoneBox agent on the same PC; the spectrum animates whenever a track plays — live bands when
   available, a gentle animated fallback otherwise).
-- **Fleet** — Hermes agents, live sessions and tasks.
+- **Fleet** — Hermes agents, live sessions and tasks. The Tasks card reads your live kanban boards and
+  has a board picker so you can follow whichever board you want (the choice is remembered in the browser).
 - **Hermes** — chat with Hermes Agent (PIN protected), recent sessions, cron jobs and a dashboard link.
 - **System** — CPU, GPU, RAM, disks, network, uptime and a 60-second history chart.
 - **Calendar** — month view plus upcoming events from `events.json` and (optionally) Google Calendar, with an unread Gmail card and companion announcements.
@@ -30,6 +31,13 @@ in Chrome/Edge on this PC (Web Speech API) and in the Android app (native speech
 microphone permission the first time); on a plain `http://<ip>` page until the APK is upgraded the mic
 just stays hidden and typing works as before. **Smart barks** let it occasionally remark on rain
 coming, high RAM/disk, sunrise/sunset, full moons and finished fleet agents (toggle in Settings).
+The first time you open it each day it gives a short **daily briefing** (weather, next event, unread
+mail, running timers — also shown on your first ask or pet tap). Start a **focus session** with
+`focus` / `focus 25` / `focus 45` — your companion naps (zzz) while a countdown chip runs; when it
+ends you get a chime and "Focus done — stretch. 💪", and the rail keeps a chip of today's sessions and
+your day streak (`focus cancel` stops one). Your companion also has **moods** (happy, neutral, sleepy,
+excited) that follow petting, play, treats, time of day and recent activity — the little `mood:` line
+in the rail shows the current one, and its idle remarks match.
 
 There is **no account, no cloud, no build step**. The server is plain Python standard library.
 
@@ -43,7 +51,7 @@ Everything you download is on the
 
 ### 1. On your PC (Windows 10/11)
 
-1. Download **`Inkwell-Setup-1.8.0.exe`** and run it.
+1. Download **`Inkwell-Setup-1.9.0.exe`** and run it.
    If Windows shows *"Windows protected your PC"*, click **More info → Run anyway** (the installer is not
    code-signed, so SmartScreen warns about every unknown app).
 2. Click through the installer. It installs only for your user (no admin prompt) and keeps
@@ -55,7 +63,7 @@ Everything you download is on the
    your chat PIN:
 
    ```
-   [inkwell] Inkwell v1.8.0 listening on 0.0.0.0:8787 (mode: standalone)
+   [inkwell] Inkwell v1.9.0 listening on 0.0.0.0:8787 (mode: standalone)
    [inkwell] Open on this PC: http://localhost:8787
    [inkwell] On your tablet/phone (same Wi-Fi): http://192.168.1.20:8787
    [inkwell] chat PIN: 123456 (also in config.json)
@@ -68,7 +76,7 @@ Everything you download is on the
 
 **Android app (recommended):**
 
-1. Download **`inkwell-1.8.0.apk`** from the same Releases page.
+1. Download **`inkwell-1.9.0.apk`** from the same Releases page.
 2. Open the downloaded file. Android will ask to allow installing from this source — allow it, then tap
    **Install**.
 3. Open **Inkwell**. On first launch it shows **Connect to Inkwell** — type the address from step 1.5
@@ -314,7 +322,7 @@ prefer an Edge/Chrome app window, or `--pidfile FILE` to record the server PID.
 - Run from source: `python server.py --port 8790` (everything is in `server.py` and `public/`).
 - Android app: see [`android/`](android/).
 - Windows installer: `python installer/build.py` (uses Inno Setup 6; bundles embeddable Python 3.12.7
-  and writes `dist/Inkwell-Setup-1.8.0.exe`).
+  and writes `dist/Inkwell-Setup-1.9.0.exe`).
 - The local collector and server are stdlib-only; no pip packages required at runtime.
 
 ## Credits / licence

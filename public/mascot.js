@@ -38,6 +38,13 @@
     roam: ["Wanderin'…", 'Stretching the tentacles.', 'Just patrolling the tank.']
   };
 
+  var MOOD_LINES = {
+    happy: ['Good mood today.', 'Feeling cozy.', 'Nice to see you, {host}.', 'Happy little buddy.', 'Content and comfy.'],
+    neutral: ['Boop me.', 'Standing by.', 'All quiet on {host}.', 'Just keeping watch.', 'Dashboard duty.'],
+    sleepy: ['Zzz… five more minutes…', '*yawn*', 'Sleepy little squish…', 'Wake me when it matters.', 'Dozing on {host}.'],
+    excited: ['Play? Play! Play!', "Let's do ALL the things!", 'Zoomies incoming!', 'So much energy today!', 'Best day ever!']
+  };
+
   var FALLBACK_JSON = {
     id: 'inky',
     name: 'Inky',
@@ -159,6 +166,9 @@
     var spriteSize = scale * CELL;
     try { document.documentElement.style.setProperty('--mascot-size', spriteSize + 'px'); } catch (e) { /* ignore */ }
     var onSpeechToggle = typeof opts.onSpeechToggle === 'function' ? opts.onSpeechToggle : null;
+    var onInteract = typeof opts.onInteract === 'function' ? opts.onInteract : null;
+    var getLastActivity = typeof opts.getLastActivity === 'function' ? opts.getLastActivity : null;
+    var lastActivityOverride = null;
 
     var speechOn = opts.speech !== false;
     try {
@@ -283,6 +293,8 @@
     var napTimer = null;
     var holdAnim = '';
     var holdUntil = 0;
+    var boostTimer = null;
+    var lastActivityFallback = Date.now();
 
     var leanX = 0, leanY = 0;
 
@@ -315,9 +327,30 @@
     }
 
     /* ---- speech ---- */
+    function storedMascotMood() {
+      try {
+        var raw = localStorage.getItem('inkwell.mascot.mood');
+        if (!raw) return 'neutral';
+        var o = JSON.parse(raw);
+        var m = o && o.mood;
+        if (m === 'happy' || m === 'neutral' || m === 'sleepy' || m === 'excited') return m;
+      } catch (e) { /* ignore */ }
+      return 'neutral';
+    }
+
+    function notifyInteract(kind) {
+      if (!onInteract) return;
+      try { onInteract(kind); } catch (e) { /* ignore */ }
+    }
+
     function pickLine(cat) {
       var lines = cfg.lines || FALLBACK_LINES;
       var arr = lines[cat];
+      if (!cat || cat === 'idle') {
+        var mm = storedMascotMood();
+        var moodArr = (lines.mood && lines.mood[mm]) || MOOD_LINES[mm];
+        if (moodArr && moodArr.length) arr = moodArr;
+      }
       if (!arr || !arr.length) arr = lines.idle || FALLBACK_LINES.idle;
       if (!arr || !arr.length) return '';
       var choice = arr[Math.floor(Math.random() * arr.length)];
@@ -689,14 +722,62 @@
       if (fidgetTimer) { clearTimeout(fidgetTimer); fidgetTimer = null; }
     }
 
+    /* ---- idle boost: dashboard quiet > 10 min -> fidget/roam more often ---- */
+    function currentLastActivity() {
+      if (lastActivityOverride !== null) return lastActivityOverride;
+      if (getLastActivity) {
+        try {
+          var t = Number(getLastActivity());
+          if (isFinite(t) && t > 0) return t;
+        } catch (e) { /* ignore */ }
+      }
+      return lastActivityFallback;
+    }
+
+    function idleBoostActive() {
+      return Date.now() - currentLastActivity() > 600000;
+    }
+
+    function scheduleBoostWatch() {
+      if (boostTimer) { clearTimeout(boostTimer); boostTimer = null; }
+      if (destroyed) return;
+      var wait = (currentLastActivity() + 600000) - Date.now();
+      if (wait <= 0) return;
+      boostTimer = setTimeout(function () {
+        boostTimer = null;
+        if (destroyed) return;
+        if (idleBoostActive()) {
+          scheduleFidget();
+          scheduleRoam();
+        } else {
+          scheduleBoostWatch();
+        }
+      }, Math.min(wait + 50, 600000));
+    }
+
+    function setLastActivity(ts) {
+      var t = Number(ts);
+      lastActivityOverride = (isFinite(t) && t > 0) ? t : Date.now();
+      if (idleBoostActive()) {
+        scheduleFidget();
+        scheduleRoam();
+      } else {
+        scheduleBoostWatch();
+      }
+    }
+
     function scheduleFidget() {
       stopFidget();
       if (destroyed || reducedMotion) return;
-      var delay = 18000 + Math.random() * 22000;
+      var boost = idleBoostActive();
+      var delay = boost ? (6000 + Math.random() * 8000) : (18000 + Math.random() * 22000);
       fidgetTimer = setTimeout(function () {
         fidgetTimer = null;
         if (destroyed || reducedMotion) return;
-        if (desiredMood === 'idle' && !boopActive && !dragging && !petting && !pointerDown && !acting && !roamActive && !napActive && wowBurstUntil <= performance.now()) {
+        var boostNow = idleBoostActive();
+        var sleepBoost = boostNow && desiredMood === 'sleep';
+        if ((desiredMood === 'idle' || sleepBoost) && !boopActive && !dragging && !petting && !pointerDown && !acting && !roamActive
+            && (!napActive || sleepBoost) && wowBurstUntil <= performance.now()) {
           fidgetActive = true;
           currentAnim = 'boop';
           animStart = performance.now();
@@ -754,7 +835,8 @@
     function scheduleRoam() {
       if (destroyed) return;
       if (roamTimer) { clearTimeout(roamTimer); roamTimer = null; }
-      var delay = 45000 + Math.random() * 65000;
+      var boost = idleBoostActive();
+      var delay = boost ? (12000 + Math.random() * 16000) : (45000 + Math.random() * 65000);
       roamTimer = setTimeout(function () {
         roamTimer = null;
         if (destroyed) return;
@@ -814,10 +896,13 @@
 
     function tryRoam() {
       if (destroyed || acting || petting || dragging || boopActive || reducedMotion) return;
-      if (roamActive || napActive) return;
-      if (desiredMood !== 'idle') return;
+      var boost = idleBoostActive();
+      var sleepBoost = desiredMood === 'sleep' && boost;
+      if (roamActive) return;
+      if (napActive && !sleepBoost) return;
+      if (desiredMood !== 'idle' && !sleepBoost) return;
       if (document.visibilityState !== 'visible') return;
-      if (holdAnim && holdUntil > performance.now()) return;
+      if (!sleepBoost && holdAnim && holdUntil > performance.now()) return;
       if (!railContainsPet()) return;
       roamActive = true;
       roamCount++;
@@ -830,6 +915,11 @@
       var dur = 1.4 + Math.random() * 1.0;
       var steps = Math.max(4, Math.round(dur * 4));
       var durMs = Math.round(dur * 1000);
+      if (sleepBoost) {
+        napActive = false;
+        if (napTimer) { clearTimeout(napTimer); napTimer = null; }
+        setAnim('idle', durMs + 150);
+      }
       wrap.classList.add('walking');
       petOffset = off;
       petEl.style.transition = 'transform ' + dur.toFixed(2) + 's steps(' + steps + ')';
@@ -852,6 +942,7 @@
       if (destroyed || petting || dragging || acting) return false;
       resetRoam(true, false);
       acting = true;
+      notifyInteract('play');
       var dir = Math.random() < 0.5 ? -1 : 1;
       var destX = dir * (22 + Math.random() * 14);
       var toy = document.createElement('img');
@@ -922,6 +1013,7 @@
       if (destroyed || petting || dragging || acting) return false;
       resetRoam(true, false);
       acting = true;
+      notifyInteract('treat');
       var side = Math.random() < 0.5 ? -1 : 1;
       var off = side * (14 + Math.random() * 16);
       var treat = document.createElement('img');
@@ -988,6 +1080,7 @@
 
     function boop() {
       if (destroyed) return;
+      notifyInteract('boop');
       var now = performance.now();
       if (now - boopChainLast > 3000) boopChainCount = 0;
       boopChainCount++;
@@ -1064,6 +1157,7 @@
       syncSleepingClass();
       if (!countIt) return;
       var n = bumpPet(currentId);
+      notifyInteract('pet');
       playVoice('pet');
       if (MILESTONES.indexOf(n) !== -1) {
         spawnSpark();
@@ -1377,6 +1471,7 @@
     scheduleIdleRemark();
     scheduleFidget();
     scheduleRoam();
+    scheduleBoostWatch();
 
     fetchManifest(requestedId).then(function (m) {
       if (destroyed) return;
@@ -1412,6 +1507,10 @@
       petCount: petCount,
       playToy: playToy,
       giveTreat: giveTreat,
+      setLastActivity: setLastActivity,
+      _state: function () {
+        return { mood: desiredMood, roamActive: roamActive, fidgetActive: fidgetActive, boost: idleBoostActive(), offset: petOffset };
+      },
       setHost: function (h) {
         host = (typeof h === 'string' && h.trim()) ? h.trim() : 'this PC';
       },
@@ -1433,6 +1532,7 @@
         clearActTimers();
         if (roamTimer) { clearTimeout(roamTimer); roamTimer = null; }
         if (napTimer) { clearTimeout(napTimer); napTimer = null; }
+        if (boostTimer) { clearTimeout(boostTimer); boostTimer = null; }
         canvas.removeEventListener('pointerdown', onPointerDown);
         canvas.removeEventListener('pointermove', onPointerMove);
         canvas.removeEventListener('pointerup', onPointerUp);
@@ -1452,6 +1552,7 @@
 
   window.Inky = {
     CHARACTERS: CHARACTERS,
+    MOOD_LINES: MOOD_LINES,
     mount: mount,
     drawPreview: drawPreview
   };

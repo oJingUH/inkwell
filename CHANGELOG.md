@@ -1,5 +1,36 @@
 # Changelog
 
+## v1.9.0 — 2026-12-18
+
+Daily briefing, focus sessions and mascot moods for the companion.
+
+- **Daily briefing** — the first interaction of the day (first open, first tap/keypress on the
+  dashboard, first pet tap, or first ask) shows a 2–3 line bubble with weather, the next event,
+  unread mail and running timers, built from the same `petSummaryParts()` code path as "what's up"
+  (`petSummaryText()` unchanged; `petBriefingText()` joins the parts with newlines). Shown once per
+  local day, stored in `localStorage` `inkwell.briefing.date`; a new day on an always-on dashboard
+  briefs on the next interaction or ask (a `what's up` first ask is answered by the briefing itself).
+- **Focus sessions** — `focus` / `focus 25` / `focus 45` (default 25 min; `focus 1h`, `focus session 30`
+  also parse) creates a `kind:"focus"` timer in `/api/timers` (server now preserves `focus` alongside
+  `timer`/`remind`); the companion naps (sleep frames + zzz) while a `🎯 Focus` chip counts down, and
+  `focus cancel` stops it. On completion: chime + `Focus done — stretch. 💪`, the pet wakes, the session
+  is logged in `inkwell.focus.log`, and a stats chip shows `🎯 N today · 🔥 N days` streak
+  (consecutive days with a session). `parseFocusIntent()` handles cancel/units/bounds.
+- **Mascot moods** — persistent `inkwell.mascot.mood` state (`happy` / `neutral` / `sleepy` /
+  `excited`) computed from boops, pettings, plays, treats, focus sessions, time of day and dashboard
+  idle time, with 0.05/min decay and a 60 s refresh. Idle remarks now pick from mood-appropriate lines
+  (`MOOD_LINES` fallback + optional manifest `lines.mood.<mood>`), and a small `mood: <mood>` label
+  sits in the rail header.
+- **Idle boost** — after 10 minutes with no dashboard interaction the companion fidgets (6–14 s) and
+  roams (12–28 s) more often, even briefly waking from its auto-sleep (sleepwalk/nap rules intact
+  otherwise).
+- **Fleet Tasks board picker** — the Tasks card now lists the live kanban boards (`GET /api/boards`)
+  and fetches tasks per board (`GET /api/tasks?board=<slug>`, falling back to the active board and
+  ignoring unknown board names); a theme-styled picker in the Tasks card header remembers the chosen
+  board in `localStorage` `inkwell.tasks.board` and hides itself when only one board exists.
+- **Shell cache v21** — service worker cache bumped; versions bumped to 1.9.0 (`Inkwell-Setup-1.9.0.exe`,
+  `inkwell-1.9.0.apk`, Android version code 12).
+
 ## v1.8.0 — 2026-12-18
 
 Voice input for the pet assistant — talk to Inky instead of typing.
