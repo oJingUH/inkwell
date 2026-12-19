@@ -3331,7 +3331,7 @@ html[data-theme="mainframe"] .tab:nth-child(7) .tab-label::before { content: "[F
 }
 
 /* ================================================================== */
-/* v1.12.0 — THEMES 2: sakura · abyssal · brass · drafting · sunset    */
+/* v1.12.0 — THEMES 2: sakura · abyssal · drafting · sunset             */
 /* (SPEC-THEMES2.md) — additive; existing five themes untouched.       */
 /* ================================================================== */
 
@@ -3498,99 +3498,6 @@ html[data-theme="abyssal"] .rt-chip,
 html[data-theme="abyssal"] .habitat-weather,
 html[data-theme="abyssal"] .rail-stats,
 html[data-theme="abyssal"] .rail-ask { background: rgba(6, 22, 34, .80); }
-
-/* ---------- brass ---------- */
-html[data-theme="brass"] {
-  --bg: #1a120c;
-  --bg2: #221710;
-  --card: #2a1d14;
-  --card2: #34251a;
-  --edge-rgb: 214, 164, 88;
-  --edge: rgba(214, 164, 88, .22);
-  --edge-strong: rgba(214, 164, 88, .45);
-  --edge-soft: rgba(214, 164, 88, .12);
-  --ink: #f2e3c8;
-  --bright: #fcf1dc;
-  --muted: #c9b08d;
-  --dim: #6b543a;
-  --dim-text: #bda583;
-  --amber: #e0b25c;
-  --amber-rgb: 224, 178, 92;
-  --teal: #9db86e;
-  --teal-rgb: 157, 184, 110;
-  --accent: #d9a441;
-  --accent-rgb: 217, 164, 65;
-  --accent-ink: #1d1305;
-  --accent-hover: #e8b95c;
-  --coral: #cd7d4c;
-  --coral-rgb: 205, 125, 76;
-  --danger: #d96a4a;
-  --danger-rgb: 217, 106, 74;
-  --ok: #9db86e;
-  --radius: 6px;
-  --radius-inner: 4px;
-  --label-color: #d9a441;
-  --label-font: Georgia, "Palatino Linotype", "Book Antiqua", "Times New Roman", serif;
-  --font: ui-rounded, "Segoe UI Variable Display", "Segoe UI", Roboto, system-ui, sans-serif;
-  --card-bg: linear-gradient(180deg, #32241a, #2a1d14);
-  --topbar-bg: rgba(26, 18, 12, .92);
-  --nav-bg: rgba(29, 20, 13, .97);
-  --bg-rgb: 26, 18, 12;
-  --pin-bg: #2a1d14;
-  --pin-scrim: rgba(14, 10, 6, .9);
-  --rail-bg: linear-gradient(180deg, rgba(217, 164, 65, .07), transparent 60%);
-  --bar-track: rgba(214, 164, 88, .14);
-  --track: rgba(214, 164, 88, .30);
-  --chip-bg: rgba(217, 164, 65, .07);
-  --hover-bg: #3d2c1c;
-  --art-bg: repeating-linear-gradient(45deg, rgba(217, 164, 65, .12) 0 5px, transparent 5px 10px), #2a1d14;
-  --art-bg2: var(--art-bg);
-  --scroll-thumb: #6b543a;
-  --scroll-thumb-hover: #d9a441;
-  --scroll-track: #1c140e;
-  --card-shadow: inset 0 0 0 1px rgba(0, 0, 0, .40), inset 0 0 0 3px rgba(217, 164, 65, .09), 3px 4px 0 rgba(0, 0, 0, .30);
-  --sheen: rgba(255, 228, 180, .08);
-  --bar-shade: rgba(0, 0, 0, .35);
-  --bar-fill: var(--accent);
-  --lvl-ok: var(--teal);
-  --lvl-warn: var(--amber);
-  --lvl-high: var(--coral);
-  --body-bg:
-    repeating-linear-gradient(135deg, rgba(214, 164, 88, .022) 0 1px, transparent 1px 5px),
-    radial-gradient(1000px 640px at 50% -10%, rgba(217, 164, 65, .10), transparent 62%),
-    radial-gradient(700px 500px at 100% 110%, rgba(0, 0, 0, .35), transparent 60%),
-    var(--bg);
-}
-html[data-theme="brass"] .label { font-family: var(--label-font); font-variant: small-caps; text-transform: none; letter-spacing: .12em; font-size: 12.5px; }
-html[data-theme="brass"] .wordmark { font-family: var(--label-font); letter-spacing: .24em; }
-html[data-theme="brass"] .card {
-  background-image:
-    radial-gradient(circle at 11px 11px, #e8b95c 0 1.4px, rgba(0, 0, 0, .65) 1.5px 2.6px, transparent 2.8px),
-    radial-gradient(circle at calc(100% - 11px) 11px, #e8b95c 0 1.4px, rgba(0, 0, 0, .65) 1.5px 2.6px, transparent 2.8px),
-    var(--card-bg);
-}
-html[data-theme="brass"] .card::after {
-  content: ""; position: absolute; left: 20px; right: 20px; top: 5px; height: 5px; pointer-events: none;
-  border-top: 1px solid rgba(232, 185, 92, .70); border-bottom: 1px solid rgba(232, 185, 92, .32);
-}
-html[data-theme="brass"] .card::before { box-shadow: inset 0 1px 0 var(--sheen), inset 0 0 0 1px rgba(0, 0, 0, .28); }
-html[data-theme="brass"] .btn-amber,
-html[data-theme="brass"] .location-save,
-html[data-theme="brass"] .pin-save { border-radius: 6px; background: linear-gradient(180deg, #e8b95c, #c99534); color: var(--accent-ink); }
-html[data-theme="brass"] .btn-amber:hover { filter: brightness(1.07); }
-html[data-theme="brass"] .hostchip,
-html[data-theme="brass"] .hab-tool { border-radius: 4px; }
-html[data-theme="brass"] .tab.active .pill svg { border-radius: 4px; }
-html[data-theme="brass"] .tab.active::before { width: 34px; height: 2px; background: linear-gradient(90deg, transparent, var(--accent), transparent); }
-html[data-theme="brass"] .chip,
-html[data-theme="brass"] .status-pill,
-html[data-theme="brass"] .rt-chip,
-html[data-theme="brass"] .habitat-weather,
-html[data-theme="brass"] .rail-stats,
-html[data-theme="brass"] .rail-ask { border-radius: 6px; }
-html[data-theme="brass"] .rt-chip,
-html[data-theme="brass"] .rail-ask { background: rgba(26, 18, 12, .82); }
-html[data-theme="brass"] .rail { border-radius: 6px; }
 
 /* ---------- drafting (the light theme) ---------- */
 html[data-theme="drafting"] {
@@ -3794,6 +3701,5 @@ html[data-theme="sunset"] .rail-ask { background: rgba(21, 10, 40, .80); border-
 /* ---------- Settings-sheet tile previews (5 new) ---------- */
 .tp[data-preview-theme="sakura"] { --p-bg: #1d1420; --p-card: #33263a; --p-line: rgba(255, 214, 228, .22); --p-ink: #f8ece6; --p-muted: #ceb4bf; --p-accent: #ff8fb3; --p-track: #4a3548; --p-radius: 10px; }
 .tp[data-preview-theme="abyssal"] { --p-bg: #061622; --p-card: #0e2d40; --p-line: rgba(150, 235, 230, .18); --p-ink: #d8f3ec; --p-muted: #9cc4c2; --p-accent: #4fe6e0; --p-track: #123a4e; --p-radius: 6px; }
-.tp[data-preview-theme="brass"] { --p-bg: #1a120c; --p-card: #34251a; --p-line: rgba(214, 164, 88, .30); --p-ink: #f2e3c8; --p-muted: #c9b08d; --p-accent: #d9a441; --p-track: #4a3524; --p-radius: 3px; }
 .tp[data-preview-theme="drafting"] { --p-bg: #f2ecdd; --p-card: #fffdf6; --p-line: rgba(30, 42, 68, .20); --p-ink: #1e2a44; --p-muted: #4c5870; --p-accent: #1f5fbf; --p-track: #d9cfb6; --p-radius: 5px; }
 .tp[data-preview-theme="sunset"] { --p-bg: #150a28; --p-card: #2b1a4e; --p-line: rgba(255, 110, 200, .30); --p-ink: #ffeede; --p-muted: #cdb6da; --p-accent: #ff3d9a; --p-track: #3a1f5e; --p-radius: 8px; }

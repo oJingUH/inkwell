@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#15110f">
   <script>
-  (function(){try{var t=localStorage.getItem("inkwell.theme");if(["ember","phosphor","cyberdeck","limewire","mainframe","sakura","abyssal","brass","drafting","sunset"].indexOf(t)===-1)t="ember";document.documentElement.dataset.theme=t;}catch(e){document.documentElement.dataset.theme="ember";}})();
+  (function(){try{var t=localStorage.getItem("inkwell.theme");if(["phosphor","cyberdeck","limewire","mainframe","ember","sakura","abyssal","drafting","sunset"].indexOf(t)===-1)t="ember";document.documentElement.dataset.theme=t;}catch(e){document.documentElement.dataset.theme="ember";}})();
   </script>
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
@@ -442,14 +442,6 @@
       </div>
       <div class="sheet-section">Appearance</div>
       <div class="theme-grid" role="group" aria-label="Theme">
-        <button type="button" class="theme-tile" data-theme-choice="ember" aria-pressed="true">
-          <span class="tp" data-preview-theme="ember" aria-hidden="true">
-            <span class="tp-card"><span class="tp-line"></span><span class="tp-line short"></span><span class="tp-bar"><i></i></span></span>
-            <span class="tp-swatch"></span>
-          </span>
-          <span class="tt-name">Ember</span>
-          <span class="tt-tag">Warm · default</span>
-        </button>
         <button type="button" class="theme-tile" data-theme-choice="phosphor" aria-pressed="false">
           <span class="tp" data-preview-theme="phosphor" aria-hidden="true">
             <span class="tp-card"><span class="tp-line"></span><span class="tp-line short"></span><span class="tp-bar"><i></i></span></span>
@@ -482,6 +474,14 @@
           <span class="tt-name">Mainframe</span>
           <span class="tt-tag">BBS / ANSI</span>
         </button>
+        <button type="button" class="theme-tile" data-theme-choice="ember" aria-pressed="true">
+          <span class="tp" data-preview-theme="ember" aria-hidden="true">
+            <span class="tp-card"><span class="tp-line"></span><span class="tp-line short"></span><span class="tp-bar"><i></i></span></span>
+            <span class="tp-swatch"></span>
+          </span>
+          <span class="tt-name">Ember</span>
+          <span class="tt-tag">Warm · default</span>
+        </button>
         <button type="button" class="theme-tile" data-theme-choice="sakura" aria-pressed="false">
           <span class="tp" data-preview-theme="sakura" aria-hidden="true">
             <span class="tp-card"><span class="tp-line"></span><span class="tp-line short"></span><span class="tp-bar"><i></i></span></span>
@@ -497,14 +497,6 @@
           </span>
           <span class="tt-name">Abyssal</span>
           <span class="tt-tag">Deep sea · cyan glow</span>
-        </button>
-        <button type="button" class="theme-tile" data-theme-choice="brass" aria-pressed="false">
-          <span class="tp" data-preview-theme="brass" aria-hidden="true">
-            <span class="tp-card"><span class="tp-line"></span><span class="tp-line short"></span><span class="tp-bar"><i></i></span></span>
-            <span class="tp-swatch"></span>
-          </span>
-          <span class="tt-name">Brass &amp; Leather</span>
-          <span class="tt-tag">Victorian workshop</span>
         </button>
         <button type="button" class="theme-tile" data-theme-choice="drafting" aria-pressed="false">
           <span class="tp" data-preview-theme="drafting" aria-hidden="true">

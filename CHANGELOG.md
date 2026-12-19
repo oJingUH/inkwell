@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.12.1 — 2026-12-19
+
+- **Themes** — dropped **Brass & Leather** (`brass`) because it read too close to Ember; nine themes
+  remain (an old stored `brass` preference falls back to Ember). The picker now leads with the four
+  green themes: **Phosphor, Cyberdeck, LimeWire, Mainframe**, then Ember, Sakura, Abyssal, Drafting
+  Paper and Sunset Drive.
+
 ## v1.12.0 — 2026-12-19
 
 A full **UI refinement pass**, **five new themes** (ten in total, including the first light one) and
