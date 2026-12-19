@@ -30,7 +30,7 @@ from email.utils import parsedate_to_datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-VERSION = "1.9.0"
+VERSION = "1.10.0"
 ROOT = Path(__file__).resolve().parent
 PUBLIC = (ROOT / "public").resolve()
 AGENT = (os.environ.get("INKWELL_AGENT_URL") or "http://127.0.0.1:8765").rstrip("/")
@@ -2374,6 +2374,89 @@ def handle_mail():
 
 
 # ----------------------------------------------------------------------------
+# /api/accessories — companion accessories (art lane owns public/assets/accessories/)
+# ----------------------------------------------------------------------------
+ACCESSORY_DIR = (PUBLIC / "assets" / "accessories").resolve()
+ACCESSORY_DEFAULTS = [
+    {"id": "scarf", "name": "Scarf", "at": 10},
+    {"id": "hat", "name": "Hat", "at": 25},
+    {"id": "party", "name": "Party hat", "at": 50},
+    {"id": "crown", "name": "Crown", "at": 100},
+]
+ACCESSORY_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,23}$")
+ACCESSORY_FILE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}\.png$")
+
+
+def _accessory_rect(raw):
+    if isinstance(raw, (list, tuple)) and len(raw) == 4:
+        try:
+            vals = [int(v) for v in raw]
+        except Exception:
+            return [0, 0, 32, 32]
+        x, y, w, h = vals
+        if 0 <= x <= 32 and 0 <= y <= 32 and 1 <= w <= 32 and 1 <= h <= 32 and x + w <= 32 and y + h <= 32:
+            return [x, y, w, h]
+    return [0, 0, 32, 32]
+
+
+def handle_accessories():
+    """List accessory sprites the art lane has shipped. Missing dir/files -> available:false."""
+    try:
+        if not ACCESSORY_DIR.is_dir():
+            return {"ok": True, "available": False, "unlocks": []}
+        raw_cfg = {}
+        cfg_path = (ACCESSORY_DIR / "accessories.json").resolve()
+        try:
+            cfg_path.relative_to(ACCESSORY_DIR)
+            if cfg_path.is_file():
+                parsed = json.loads(cfg_path.read_text(encoding="utf-8"))
+                if isinstance(parsed, dict):
+                    raw_cfg = parsed
+        except Exception as e:
+            print(f"[accessories] ignoring bad accessories.json: {e}", flush=True)
+            raw_cfg = {}
+        src = raw_cfg.get("unlocks") if isinstance(raw_cfg.get("unlocks"), list) else ACCESSORY_DEFAULTS
+        out = []
+        seen = set()
+        for it in src:
+            if not isinstance(it, dict):
+                continue
+            aid = str(it.get("id") or "").strip().lower()
+            if not ACCESSORY_ID_RE.match(aid) or aid in seen:
+                continue
+            try:
+                at = int(it.get("at"))
+            except Exception:
+                continue
+            if at < 1 or at > 100000:
+                continue
+            fname = str(it.get("file") or f"{aid}.png").strip()
+            if not ACCESSORY_FILE_RE.match(fname) or "/" in fname or "\\" in fname:
+                fname = f"{aid}.png"
+            target = (ACCESSORY_DIR / fname).resolve()
+            try:
+                target.relative_to(ACCESSORY_DIR)
+            except ValueError:
+                continue
+            if not target.is_file():
+                continue
+            name = str(it.get("name") or aid.capitalize())[:24]
+            seen.add(aid)
+            out.append({
+                "id": aid,
+                "name": name,
+                "at": at,
+                "image": "assets/accessories/" + fname,
+                "rect": _accessory_rect(it.get("rect")),
+            })
+        out.sort(key=lambda u: (u["at"], u["id"]))
+        return {"ok": True, "available": bool(out), "unlocks": out}
+    except Exception as e:
+        print(f"[accessories] error: {e}", flush=True)
+        return {"ok": True, "available": False, "unlocks": []}
+
+
+# ----------------------------------------------------------------------------
 # /api/timers — pet timers & reminders (timers.json)
 # ----------------------------------------------------------------------------
 TIMERS_LOCK = threading.Lock()
@@ -3152,6 +3235,9 @@ class Handler(BaseHTTPRequestHandler):
 
         if path == "/api/timers":
             return self.send_json(handle_timers_get())
+
+        if path == "/api/accessories":
+            return self.send_json(handle_accessories())
 
         if path == "/api/announcements":
             since = None

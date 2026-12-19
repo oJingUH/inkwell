@@ -249,6 +249,7 @@
         <button type="submit" id="rail-ask-send" aria-label="Send" title="Send">↵</button>
       </form>
       <div class="rail-timers" id="rail-timers" hidden></div>
+      <div class="rail-stats" id="rail-stats" hidden><span class="rs-item rs-energy" id="rs-energy"></span><span class="rs-item rs-happy" id="rs-happy"></span></div>
       <div class="rail-head"><span class="label">Assistant</span><span class="rail-mood" id="rail-mood" hidden></span></div>
     </aside>
   </main>
@@ -370,6 +371,10 @@
           <span class="ct-name">Pip</span>
           <span class="ct-tag">the owl</span>
         </button>
+      </div>
+      <div class="name-row">
+        <label class="name-label" for="pet-name-input">Pet name</label>
+        <input id="pet-name-input" class="location-input name-input" type="text" maxlength="20" autocomplete="off" spellcheck="false" placeholder="Inky" aria-label="Pet name">
       </div>
       <div class="sheet-section">Behaviour</div>
       <div class="behavior-row">

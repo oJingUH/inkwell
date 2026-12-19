@@ -7,7 +7,7 @@ client for the Inkwell desktop app / server (for example on `PHYXEON`).
 
 - Package: `com.squid.inkwell`
 - Label: **Inkwell**
-- versionName `1.9.0`, versionCode `12`, minSdk 26, targetSdk 34
+- versionName `1.10.0`, versionCode `13`, minSdk 26, targetSdk 34
 - No hard-coded server address: the first launch asks for the address.
 - WebView wrapper: most features (such as the v1.3.0 Companions and the v1.7.0
   Ask Inky pet assistant) come from the Inkwell server and need no APK change.
@@ -115,11 +115,11 @@ No Gradle; built directly with SDK tools via `build.py` (Python 3.14) or
     # Debug build (debug.keystore) -> inkwell.apk
     python build.py
 
-    # Release build (keystore/inkwell-release.jks) -> dist/inkwell-1.9.0.apk
+    # Release build (keystore/inkwell-release.jks) -> dist/inkwell-1.10.0.apk
     python build.py --release
 
 Both print the output path, size and sha256. Pipeline: aapt2 compile → aapt2
-link (versionCode 12, versionName 1.9.0) → javac → d8 → add classes.dex →
+link (versionCode 13, versionName 1.10.0) → javac → d8 → add classes.dex →
 zipalign → apksigner sign. The release path signs with
 `apksigner sign --v2-signing-enabled true --v3-signing-enabled true`.
 
@@ -154,15 +154,15 @@ needs `JAVA_HOME`/`java` on PATH when run manually (build.py sets it itself).
 
 ## Install
 
-    adb install -r dist/inkwell-1.9.0.apk
+    adb install -r dist/inkwell-1.10.0.apk
     adb shell am start -n com.squid.inkwell/.MainActivity
 
 ## Verifying a build
 
-    apksigner verify --verbose dist/inkwell-1.9.0.apk
-    aapt2 dump badging dist/inkwell-1.9.0.apk | head -3
-    aapt2 dump badging dist/inkwell-1.9.0.apk | grep RECORD_AUDIO
-    aapt2 dump xmltree --file AndroidManifest.xml dist/inkwell-1.9.0.apk | grep -A3 "E: queries"
+    apksigner verify --verbose dist/inkwell-1.10.0.apk
+    aapt2 dump badging dist/inkwell-1.10.0.apk | head -3
+    aapt2 dump badging dist/inkwell-1.10.0.apk | grep RECORD_AUDIO
+    aapt2 dump xmltree --file AndroidManifest.xml dist/inkwell-1.10.0.apk | grep -A3 "E: queries"
 
 ## Tablet quirks (Galaxy Tab S10 FE, serial R52Y303RX0P)
 
@@ -206,7 +206,7 @@ needs `JAVA_HOME`/`java` on PATH when run manually (build.py sets it itself).
     res/                       app icon (mipmaps), app_name, AppTheme
     build.py / build.cmd       SDK build script (--release for the signed release APK)
     keystore/                  release keystore + README (jks git-ignored)
-    dist/inkwell-1.9.0.apk     signed release APK (git-ignored build output)
+    dist/inkwell-1.10.0.apk     signed release APK (git-ignored build output)
     verify/ship/               on-device verification evidence for 1.2.0
     verify/pet/                on-device verification evidence for 1.3.0 (Companions)
     verify/voice/              on-device verification evidence for 1.8.0 (native voice bridge)

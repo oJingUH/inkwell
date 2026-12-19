@@ -45,6 +45,13 @@
     excited: ['Play? Play! Play!', "Let's do ALL the things!", 'Zoomies incoming!', 'So much energy today!', 'Best day ever!']
   };
 
+  // Welcome-back lines (2+ days away). Manifest `lines.welcomeBack` wins when present.
+  var WELCOME_LINES = [
+    'Welcome back, {name}! I kept your seat warm.',
+    "Hey {name} — good to see you! I napped and I'm ready.",
+    'Welcome back! Fresh start — {name} held the fort.'
+  ];
+
   var FALLBACK_JSON = {
     id: 'inky',
     name: 'Inky',
@@ -61,6 +68,16 @@
   var MILESTONES = [5, 10, 25, 50, 100];
   var PETS_KEY = 'inkwell.mascot.pets';
   var SOUND_KEY = 'inkwell.mascot.sound';
+  var NAME_KEY = 'inkwell.mascot.name';
+
+  function cleanPetName(v) {
+    if (typeof v !== 'string') return '';
+    return v.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 20);
+  }
+
+  function storedPetName() {
+    try { return cleanPetName(localStorage.getItem(NAME_KEY) || ''); } catch (e) { return ''; }
+  }
 
   function clamp(v, lo, hi) {
     return Math.max(lo, Math.min(hi, v));
@@ -186,6 +203,17 @@
     var currentId = requestedId;
     var loadedId = null;
     var cfg = fallbackManifest();
+    var customName = storedPetName();
+    var petName = charMeta(currentId).name;
+
+    function resolveVars(text) {
+      return String(text).replace(/\{host\}/g, host).replace(/\{name\}/g, petName);
+    }
+
+    function refreshPetName() {
+      petName = customName || (cfg && cfg.name) || charMeta(currentId).name;
+      try { canvas.setAttribute('aria-label', petName + ' the mascot'); } catch (e) { /* ignore */ }
+    }
 
     var wrap = document.createElement('div');
     wrap.className = 'inky-wrap';
@@ -240,7 +268,7 @@
       imgReady = false;
       currentAnim = '';
       animStart = performance.now();
-      canvas.setAttribute('aria-label', meta.name + ' the mascot');
+      refreshPetName();
       try { wrap.dataset.character = meta.id; } catch (e) { /* ignore */ }
       img.onload = function () { imgReady = true; };
       img.onerror = function () { imgReady = false; };
@@ -297,6 +325,10 @@
     var lastActivityFallback = Date.now();
 
     var leanX = 0, leanY = 0;
+    var accCatalog = [];
+    var activeAccessories = [];   // [{id, name, at, image, rect}] unlocked for this pet
+    var accImages = {};           // id -> { img, ready }
+    var milestoneTimers = [];
 
     try {
       mq = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -357,7 +389,7 @@
       if (arr.length > 1 && choice === lastLine) {
         choice = arr[(arr.indexOf(choice) + 1 + Math.floor(Math.random() * (arr.length - 1))) % arr.length];
       }
-      choice = String(choice).replace(/\{host\}/g, host);
+      choice = resolveVars(choice);
       lastLine = choice;
       return choice;
     }
@@ -372,7 +404,14 @@
       else if (h < 18) idx = 1;
       else idx = 2;
       if (idx >= greet.length) idx = greet.length - 1;
-      return String(greet[idx]).replace(/\{host\}/g, host);
+      var tpl = String(greet[idx]);
+      var hadNameToken = /\{name\}/.test(tpl);
+      var line = resolveVars(tpl);
+      // Greeting carries the pet's (renameable) name unless the manifest line already does.
+      if (line && !hadNameToken && petName && line.indexOf(petName) === -1) {
+        line += ' ' + petName + ' here.';
+      }
+      return line;
     }
 
     function say(text, force, ms, always) {
@@ -621,6 +660,14 @@
       if (imgReady && img.complete && img.naturalWidth > 0) {
         // Draw the source sheet untinted so the companion keeps its own colours in every theme.
         ctx.drawImage(img, col * cell, row * cell, cell, cell, 0, 0, 32, 32);
+        // Accessory overlays (art lane sprites): draw only decoded art, on the same 32x32 cell.
+        for (var ai = 0; ai < activeAccessories.length; ai++) {
+          var acc = activeAccessories[ai];
+          var rec = accImages[acc.id];
+          if (!rec || !rec.ready || !rec.img || !rec.img.naturalWidth) continue;
+          var r = acc.rect || [0, 0, 32, 32];
+          try { ctx.drawImage(rec.img, r[0], r[1], r[2], r[3], r[0], r[1], r[2], r[3]); } catch (e) { /* ignore */ }
+        }
       }
       syncSleepingClass();
       if (!reducedMotion && !blinkTimer && (desiredMood === 'idle' || desiredMood === 'groove' || desiredMood === 'wow')) {
@@ -1103,6 +1150,91 @@
       playVoice('boop');
     }
 
+    /* ---- accessories (art lane sprites; absent art = no-op) ---- */
+    function ensureAccImage(entry) {
+      if (!entry || !entry.id || !entry.image) return;
+      if (accImages[entry.id]) return;
+      var im = new Image();
+      var rec = { img: im, ready: false };
+      accImages[entry.id] = rec;
+      im.onload = function () { if (im.naturalWidth > 0) rec.ready = true; };
+      im.onerror = function () { rec.ready = false; };
+      im.src = '/' + String(entry.image).replace(/^\/+/, '');
+    }
+
+    function normalizeAcc(u) {
+      if (!u || !u.id || !u.image) return null;
+      var rect = (Array.isArray(u.rect) && u.rect.length === 4) ? u.rect.map(Number) : [0, 0, 32, 32];
+      for (var i = 0; i < 4; i++) if (!isFinite(rect[i])) return null;
+      if (rect[0] < 0 || rect[1] < 0 || rect[2] < 1 || rect[3] < 1 || rect[0] + rect[2] > 32 || rect[1] + rect[3] > 32) rect = [0, 0, 32, 32];
+      var at = Number(u.at);
+      return {
+        id: String(u.id),
+        name: String(u.name || u.id),
+        at: isFinite(at) && at > 0 ? at : 0,
+        image: String(u.image),
+        rect: rect
+      };
+    }
+
+    function setAccessoryCatalog(catalog) {
+      if (destroyed) return;
+      var ups = (catalog && Array.isArray(catalog.unlocks)) ? catalog.unlocks : (Array.isArray(catalog) ? catalog : []);
+      accCatalog = [];
+      for (var i = 0; i < ups.length; i++) {
+        var e = normalizeAcc(ups[i]);
+        if (e) accCatalog.push(e);
+      }
+    }
+
+    // Accepts an array of ids or catalog-shaped entries; renders only entries whose art is in the catalog.
+    function setAccessories(list) {
+      if (destroyed) return;
+      var src = Array.isArray(list) ? list : (list && Array.isArray(list.unlocks) ? list.unlocks : []);
+      var next = [];
+      for (var i = 0; i < src.length; i++) {
+        var raw = src[i];
+        var id = (raw && typeof raw === 'object') ? String(raw.id || '') : String(raw || '');
+        if (!id) continue;
+        var entry = null;
+        for (var j = 0; j < accCatalog.length; j++) if (accCatalog[j].id === id) { entry = accCatalog[j]; break; }
+        if (!entry && raw && typeof raw === 'object') entry = normalizeAcc(raw);
+        if (!entry) continue;
+        var dup = false;
+        for (var k = 0; k < next.length; k++) if (next[k].id === entry.id) { dup = true; break; }
+        if (dup) continue;
+        next.push(entry);
+        ensureAccImage(entry);
+      }
+      activeAccessories = next;
+    }
+
+    function celebrateMilestone(n) {
+      var now = performance.now();
+      wowBurstStart = now;
+      wowBurstUntil = now + 900;
+      currentAnim = 'wow';
+      animStart = now;
+      for (var i = 0; i < 5; i++) {
+        (function (k) {
+          var t = setTimeout(function () {
+            if (!destroyed) spawnHeart(k > 0);
+          }, k * 110);
+          milestoneTimers.push(t);
+        })(i);
+      }
+      spawnSpark();
+      spawnSpark();
+      var unlock = null;
+      for (var a = 0; a < activeAccessories.length; a++) {
+        if (activeAccessories[a].at && activeAccessories[a].at === n) { unlock = activeAccessories[a]; break; }
+      }
+      if (unlock) say(resolveVars(String(unlock.name || unlock.id)) + ' unlocked! ♥', true);
+      else say(pickLine('hooray'), true);
+      playVoice('hooray');
+      syncSleepingClass();
+    }
+
     /* ---- pets ---- */
     function readPets() {
       try {
@@ -1159,12 +1291,7 @@
       var n = bumpPet(currentId);
       notifyInteract('pet');
       playVoice('pet');
-      if (MILESTONES.indexOf(n) !== -1) {
-        spawnSpark();
-        spawnSpark();
-        say(pickLine('hooray'), true);
-        playVoice('hooray');
-      }
+      if (MILESTONES.indexOf(n) !== -1) celebrateMilestone(n);
     }
 
     /* ---- mood ---- */
@@ -1237,6 +1364,27 @@
       var line = greetingLine() || pickLine('greet');
       say(line, true);
       syncSleepingClass();
+    }
+
+    function welcomeBack(days) {
+      if (destroyed) return '';
+      var lines = (cfg.lines && Array.isArray(cfg.lines.welcomeBack) && cfg.lines.welcomeBack.length)
+        ? cfg.lines.welcomeBack : WELCOME_LINES;
+      var tpl = lines[Math.floor(Math.random() * lines.length)];
+      var line = resolveVars(tpl);
+      lastLine = line;
+      say(line, true, 5600, true);
+      return line;
+    }
+
+    function setName(v) {
+      customName = cleanPetName(v);
+      try {
+        if (customName) localStorage.setItem(NAME_KEY, customName);
+        else localStorage.removeItem(NAME_KEY);
+      } catch (e) { /* ignore */ }
+      refreshPetName();
+      return petName;
     }
 
     /* ---- speech timers ---- */
@@ -1508,8 +1656,23 @@
       playToy: playToy,
       giveTreat: giveTreat,
       setLastActivity: setLastActivity,
+      setName: setName,
+      name: function () { return petName; },
+      welcomeBack: welcomeBack,
+      setAccessoryCatalog: setAccessoryCatalog,
+      setAccessories: setAccessories,
+      celebrateMilestone: celebrateMilestone,
       _state: function () {
-        return { mood: desiredMood, roamActive: roamActive, fidgetActive: fidgetActive, boost: idleBoostActive(), offset: petOffset };
+        return {
+          mood: desiredMood,
+          roamActive: roamActive,
+          fidgetActive: fidgetActive,
+          boost: idleBoostActive(),
+          offset: petOffset,
+          name: petName,
+          accessories: activeAccessories.map(function (a) { return a.id; }),
+          accessoriesReady: activeAccessories.filter(function (a) { var r = accImages[a.id]; return !!(r && r.ready); }).map(function (a) { return a.id; })
+        };
       },
       setHost: function (h) {
         host = (typeof h === 'string' && h.trim()) ? h.trim() : 'this PC';
@@ -1529,6 +1692,10 @@
         if (petSayTimer) clearInterval(petSayTimer);
         if (noteTimer) clearInterval(noteTimer);
         if (sparkTimer) clearInterval(sparkTimer);
+        for (var mi = 0; mi < milestoneTimers.length; mi++) clearTimeout(milestoneTimers[mi]);
+        milestoneTimers = [];
+        accImages = {};
+        activeAccessories = [];
         clearActTimers();
         if (roamTimer) { clearTimeout(roamTimer); roamTimer = null; }
         if (napTimer) { clearTimeout(napTimer); napTimer = null; }

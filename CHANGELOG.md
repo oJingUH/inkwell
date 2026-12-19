@@ -1,5 +1,33 @@
 # Changelog
 
+## v1.10.0 — 2026-12-18
+
+Tamagotchi-lite layer for the companion: stats, missed-you, accessories, rename and milestone rewards.
+
+- **Energy & happiness stats** — `localStorage` `inkwell.mascot.stats` stores `{charId: {energy, happy,
+  lastSeen}}` for each companion (new companions start at 70 / 65). Energy drops ~4/h while awake and
+  recovers ~12/h while resting (napping, focus sessions or dashboard closed); happiness rises with
+  boops (+1), petting (+4), treats (+6), play (+8) and focus completion (+2), and drifts down 1/h when
+  the dashboard is unused (floor 15, never guilt-tripping). A tiny `⚡ N  ♥ N` pill sits in the rail.
+- **"Missed you"** — after 2+ days away the companion greets you on arrival with the manifest greeting
+  plus a small welcome-back bubble (no guilt), and the daily briefing waits its turn. Shown once per
+  return (`lastSeen` refreshed on load).
+- **Accessories** — pet-milestone unlocks (scarf 10, hat 25, party hat 50, crown 100) rendered as
+  32×32 sprite overlays on the pet canvas. Art is the art lane's: the server scans
+  `public/assets/accessories/` (`GET /api/accessories`), code renders only what exists and degrades
+  silently when the folder is absent.
+- **Pet rename** — Settings → Companion has a name field (`inkwell.mascot.name`, max 20 chars,
+  default = manifest name); greetings and bubbles use the name (`{name}` supported in lines).
+- **Milestone reward loop** — petting to 5 / 10 / 25 / 50 / 100 pets triggers a hooray burst with
+  hearts and sparks (plus `"<Accessory> unlocked! ♥"` when new art becomes available). No timers, no
+  nagging.
+- **Android "← Inkwell" pill** — when the WebView leaves the Inkwell origin (e.g. the Hermes
+  dashboard or Tailscale sign-in), a floating `← Inkwell` pill appears top-left; tapping it returns
+  to Inkwell and clears external history, and hardware BACK off-origin returns to the dashboard too.
+  Hidden on Inkwell tabs and over the connect/error overlays.
+- **Shell cache v22** — service worker cache bumped; versions bumped to 1.10.0 (`Inkwell-Setup-1.10.0.exe`,
+  `inkwell-1.10.0.apk`, Android version code 13).
+
 ## v1.9.0 — 2026-12-18
 
 Daily briefing, focus sessions and mascot moods for the companion.

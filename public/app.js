@@ -3189,6 +3189,9 @@ async function chooseCharacter(id) {
   try { localStorage.setItem(CHAR_KEY, id); } catch (e) { /* ignore */ }
   updateCharTiles();
   updateHabitat();
+  syncPetNameInput();
+  try { initMascotStats(); } catch (e) { /* ignore */ }
+  try { syncAccessories(); } catch (e) { /* ignore */ }
   // When the mascot stays behind the sheet overlay (portrait), the picked preview hops instead.
   if (!document.body.classList.contains('mascot-front')) {
     const tile = document.querySelector('#char-grid .char-tile[data-char-choice="' + id + '"]');
@@ -3595,6 +3598,7 @@ function openSettings() {
   fetchGoogleStatus();
   ov.hidden = false;
   updateCharTiles();
+  syncPetNameInput();
   positionMascotForSheet();
   requestAnimationFrame(() => {
     positionMascotForSheet();
@@ -3671,6 +3675,20 @@ function setupSettings() {
     barks.addEventListener('change', () => {
       petLSSet(BARKS_PREFS_KEY, barks.checked ? '1' : '0');
     });
+  }
+  const nameInput = $('#pet-name-input');
+  if (nameInput) {
+    const commitName = () => { setPetName(nameInput.value); nameInput.value = storedPetName(); };
+    nameInput.addEventListener('input', () => { setPetName(nameInput.value); });
+    nameInput.addEventListener('change', commitName);
+    nameInput.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Enter') {
+        ev.preventDefault();
+        commitName();
+        try { nameInput.blur(); } catch (e) { /* ignore */ }
+      }
+    });
+    syncPetNameInput();
   }
   window.addEventListener('resize', () => { if (!$('#settings-overlay').hidden) positionMascotForSheet(); });
   applyTheme(document.documentElement.dataset.theme, false);
@@ -4084,6 +4102,7 @@ async function ensureBriefingData() {
 
 async function maybeDailyBriefing(trigger) {
   if (briefingBusy) return false;
+  if (welcomeBackBusy) return false;
   if (document.hidden) return false;
   if (!briefingPending()) return false;
   briefingBusy = true;
@@ -4250,6 +4269,256 @@ function noteMascotActivity(kind) {
   return computeMascotMood();
 }
 
+/* ---- tamagotchi-lite: companion stats (inkwell.mascot.stats) ---- */
+const STATS_KEY = 'inkwell.mascot.stats';
+const MISSED_MS = 2 * 86400000;
+const STATS_DEFAULTS = { energy: 70, happy: 65 };
+const STATS_BUMPS = { boop: [-0.5, 1], pet: [-1, 4], play: [-5, 8], treat: [-1, 6], focus: [8, 2] };
+let welcomeBackBusy = false;
+
+function roundStat(v) { return Math.round(v * 10) / 10; }
+
+function clampStat(v, lo, hi) {
+  const n = Number(v);
+  if (!isFinite(n)) return lo;
+  return Math.max(lo, Math.min(hi, n));
+}
+
+function statsRead() {
+  try {
+    const o = JSON.parse(petLSGet(STATS_KEY, '{}'));
+    if (o && typeof o === 'object' && !Array.isArray(o)) return o;
+  } catch (e) { /* ignore */ }
+  return {};
+}
+
+function statsWrite(o) {
+  petLSSet(STATS_KEY, JSON.stringify(o && typeof o === 'object' ? o : {}));
+}
+
+function mascotStatsId() {
+  return currentCharId();
+}
+
+function normStatsRec(rec, now) {
+  const out = { energy: STATS_DEFAULTS.energy, happy: STATS_DEFAULTS.happy, lastSeen: now };
+  if (rec && typeof rec === 'object') {
+    if (typeof rec.energy === 'number' && isFinite(rec.energy)) out.energy = clampStat(rec.energy, 0, 100);
+    if (typeof rec.happy === 'number' && isFinite(rec.happy)) out.happy = clampStat(rec.happy, 0, 100);
+    if (typeof rec.lastSeen === 'number' && isFinite(rec.lastSeen) && rec.lastSeen > 0) out.lastSeen = Math.min(rec.lastSeen, now);
+  }
+  return out;
+}
+
+function mascotResting() {
+  if (focusTimerActive()) return true;
+  if (inky && typeof inky._state === 'function') {
+    try { if (inky._state().mood === 'sleep') return true; } catch (e) { /* ignore */ }
+  }
+  return false;
+}
+
+function accrueStats(rec, elapsedMs, resting) {
+  const hrs = Math.max(0, Math.min(elapsedMs, 7 * 86400000)) / 3600000;
+  if (hrs <= 0) return;
+  rec.energy = roundStat(clampStat(rec.energy + (resting ? 12 : -4) * hrs, 5, 100));
+  rec.happy = roundStat(clampStat(rec.happy - 1 * hrs, 15, 100));
+}
+
+function renderMascotStats() {
+  const box = $('#rail-stats');
+  if (!box) return;
+  const all = statsRead();
+  const raw = all[mascotStatsId()];
+  if (!raw || typeof raw !== 'object') { box.hidden = true; return; }
+  const rec = normStatsRec(raw, Date.now());
+  const e = Math.round(rec.energy);
+  const h = Math.round(rec.happy);
+  const en = $('#rs-energy');
+  const hp = $('#rs-happy');
+  if (en) en.textContent = '⚡ ' + e;
+  if (hp) hp.textContent = '♥ ' + h;
+  const label = 'Energy ' + e + ', happiness ' + h;
+  box.setAttribute('aria-label', label);
+  box.title = label;
+  box.hidden = false;
+}
+
+function initMascotStats() {
+  const id = mascotStatsId();
+  const now = Date.now();
+  const all = statsRead();
+  const prev = all[id];
+  let awayMs = 0;
+  let rec;
+  if (prev && typeof prev === 'object') {
+    rec = normStatsRec(prev, now);
+    awayMs = Math.max(0, now - rec.lastSeen);
+    accrueStats(rec, awayMs, true); // away from the dashboard = napping
+  } else {
+    rec = { energy: STATS_DEFAULTS.energy, happy: STATS_DEFAULTS.happy, lastSeen: now };
+  }
+  rec.lastSeen = now;
+  all[id] = rec;
+  statsWrite(all);
+  renderMascotStats();
+  return { awayMs: awayMs, days: Math.floor(awayMs / 86400000), energy: rec.energy, happy: rec.happy };
+}
+
+function tickMascotStats(opts) {
+  const id = mascotStatsId();
+  const now = Date.now();
+  const all = statsRead();
+  const prev = all[id];
+  const rec = prev ? normStatsRec(prev, now) : { energy: STATS_DEFAULTS.energy, happy: STATS_DEFAULTS.happy, lastSeen: now };
+  const elapsed = Math.max(0, now - rec.lastSeen);
+  const resting = opts && typeof opts.resting === 'boolean' ? opts.resting : mascotResting();
+  accrueStats(rec, elapsed, resting);
+  rec.lastSeen = now;
+  all[id] = rec;
+  statsWrite(all);
+  renderMascotStats();
+  return rec;
+}
+
+function noteMascotStats(kind) {
+  const bump = STATS_BUMPS[String(kind || '')];
+  if (!bump) return null;
+  const id = mascotStatsId();
+  const now = Date.now();
+  const all = statsRead();
+  const prev = all[id];
+  const rec = prev ? normStatsRec(prev, now) : { energy: STATS_DEFAULTS.energy, happy: STATS_DEFAULTS.happy, lastSeen: now };
+  const elapsed = Math.max(0, now - rec.lastSeen);
+  if (elapsed > 0) accrueStats(rec, elapsed, mascotResting());
+  rec.energy = roundStat(clampStat(rec.energy + bump[0], 0, 100));
+  rec.happy = roundStat(clampStat(rec.happy + bump[1], 0, 100));
+  rec.lastSeen = now;
+  all[id] = rec;
+  statsWrite(all);
+  renderMascotStats();
+  return rec;
+}
+
+function mascotStatsSnapshot() {
+  const id = mascotStatsId();
+  const all = statsRead();
+  const now = Date.now();
+  return { id: id, rec: all[id] ? normStatsRec(all[id], now) : null, all: all };
+}
+
+/* ---- missed-you (2+ days away) ---- */
+function scheduleMissedYou(days) {
+  if (!(days >= 2) || welcomeBackBusy) return false;
+  welcomeBackBusy = true;
+  const ctl = petController();
+  setTimeout(() => {
+    if (document.hidden) { welcomeBackBusy = false; return; }
+    try {
+      if (ctl && typeof ctl.welcomeBack === 'function') ctl.welcomeBack(days);
+      else petSay('Welcome back, ' + currentPetName() + '! I kept your seat warm.', 5600);
+    } catch (e) { /* ignore */ }
+    setTimeout(() => {
+      welcomeBackBusy = false;
+      if (briefingPending() && !document.hidden) maybeDailyBriefing('open');
+    }, 5800);
+  }, 2200);
+  return true;
+}
+
+/* ---- pet rename (inkwell.mascot.name) ---- */
+const PET_NAME_KEY = 'inkwell.mascot.name';
+
+function cleanPetName(v) {
+  if (typeof v !== 'string') return '';
+  return v.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 20);
+}
+
+function storedPetName() {
+  return cleanPetName(petLSGet(PET_NAME_KEY, ''));
+}
+
+function defaultPetName() {
+  const id = currentCharId();
+  const c = charList().find((x) => x && x.id === id);
+  return (c && c.name) || 'Inky';
+}
+
+function currentPetName() {
+  if (inky && typeof inky.name === 'function') {
+    try { const n = inky.name(); if (n) return n; } catch (e) { /* ignore */ }
+  }
+  return storedPetName() || defaultPetName();
+}
+
+function setPetName(v) {
+  const nm = cleanPetName(v);
+  if (inky && typeof inky.setName === 'function') {
+    try { return inky.setName(nm); } catch (e) { /* fall through */ }
+  }
+  if (nm) petLSSet(PET_NAME_KEY, nm);
+  else { try { localStorage.removeItem(PET_NAME_KEY); } catch (e) { /* ignore */ } }
+  return nm || defaultPetName();
+}
+
+function syncPetNameInput() {
+  const input = $('#pet-name-input');
+  if (!input) return;
+  input.value = storedPetName();
+  input.placeholder = defaultPetName();
+}
+
+/* ---- accessories (art lane supplies public/assets/accessories/; absent = no-op) ---- */
+let accessoryCatalog = { available: false, unlocks: [] };
+
+function unlockedAccessoriesFor(id) {
+  const ups = (accessoryCatalog && Array.isArray(accessoryCatalog.unlocks)) ? accessoryCatalog.unlocks : [];
+  if (!ups.length) return [];
+  let counts = {};
+  try {
+    const o = JSON.parse(petLSGet('inkwell.mascot.pets', '{}'));
+    if (o && typeof o === 'object') counts = o;
+  } catch (e) { counts = {}; }
+  const n = Number(counts && counts[id]) || 0;
+  return ups.filter((u) => u && u.id && Number(u.at) > 0 && n >= Number(u.at));
+}
+
+function syncAccessories() {
+  const ctl = petController();
+  const list = unlockedAccessoriesFor(currentCharId());
+  const ids = list.map((u) => u.id);
+  if (ctl && typeof ctl.setAccessories === 'function') {
+    try { ctl.setAccessories(ids); } catch (e) { /* ignore */ }
+  }
+  return ids;
+}
+
+function accessorySnapshot() {
+  const st = (inky && typeof inky._state === 'function') ? inky._state() : {};
+  return {
+    catalog: accessoryCatalog,
+    unlocked: unlockedAccessoriesFor(currentCharId()).map((u) => u.id),
+    active: Array.isArray(st.accessories) ? st.accessories : [],
+    ready: Array.isArray(st.accessoriesReady) ? st.accessoriesReady : [],
+  };
+}
+
+async function fetchAccessoryCatalog() {
+  let cat = { available: false, unlocks: [] };
+  try {
+    const r = await getJSON('/api/accessories');
+    if (r && typeof r === 'object' && Array.isArray(r.unlocks)) {
+      cat = { available: !!r.available, unlocks: r.unlocks };
+    }
+  } catch (e) { /* absent art / old server -> skip gracefully */ }
+  accessoryCatalog = cat;
+  const ctl = petController();
+  if (ctl && typeof ctl.setAccessoryCatalog === 'function') {
+    try { ctl.setAccessoryCatalog(cat); } catch (e) { /* ignore */ }
+  }
+  return cat;
+}
+
 let briefingInteractionTimer = null;
 
 function scheduleInteractionBriefing() {
@@ -4262,6 +4531,8 @@ function scheduleInteractionBriefing() {
 
 function handleMascotInteract(kind) {
   try { noteMascotActivity(kind); } catch (e) { /* ignore */ }
+  try { noteMascotStats(kind); } catch (e) { /* ignore */ }
+  if (String(kind) === 'pet') { try { syncAccessories(); } catch (e) { /* ignore */ } }
   if (briefingPending()) maybeDailyBriefing('pet');
 }
 
@@ -4632,6 +4903,7 @@ function fireTimerAlert(t) {
       if (ctl && typeof ctl.setMood === 'function') ctl.setMood('wow');
     } catch (e) { /* ignore */ }
     try { noteMascotActivity('focus'); } catch (e) { /* ignore */ }
+    try { noteMascotStats('focus'); } catch (e) { /* ignore */ }
     setTimeout(() => {
       try { computeMood(); } catch (e) { /* ignore */ }
       try { computeMascotMood(); } catch (e) { /* ignore */ }
@@ -5314,6 +5586,20 @@ window.inkwellPet = {
     note: noteMascotActivity,
     lines: () => (window.Inky && window.Inky.MOOD_LINES) || {},
   },
+  tama: {
+    stats: mascotStatsSnapshot,
+    init: initMascotStats,
+    tick: tickMascotStats,
+    note: noteMascotStats,
+    render: renderMascotStats,
+    name: currentPetName,
+    setName: setPetName,
+    accessories: accessorySnapshot,
+    syncAccessories: syncAccessories,
+    catalog: () => accessoryCatalog,
+    fetchCatalog: fetchAccessoryCatalog,
+    missedMs: MISSED_MS,
+  },
   voice: {
     backend: voiceBackend,
     isListening: voiceIsListening,
@@ -5431,6 +5717,9 @@ async function init() {
   } catch (e) { /* defaults are fine */ }
   if (S.chat) { renderDashboardUrl(); updateChatChrome(); }
 
+  // companion accessories catalog (art lane owns the assets; missing -> skip silently)
+  try { await fetchAccessoryCatalog(); } catch (e) { /* ignore */ }
+
   if (window.Inky && CFG.mascot && CFG.mascot.enabled !== false) {
     try {
       inky = window.Inky.mount(document.getElementById('mascot-root'), {
@@ -5462,7 +5751,22 @@ async function init() {
   // daily briefing (first open) + mascot mood
   try { computeMascotMood(); } catch (e) { /* ignore */ }
   setInterval(() => { try { computeMascotMood(); } catch (e) { /* ignore */ } }, 60000);
-  setTimeout(() => { if (briefingPending()) maybeDailyBriefing('open'); }, 1000);
+
+  // tamagotchi-lite stats: init (away gap -> rest + missed-you), 60 s tick, accessory sync
+  if (inky && typeof inky.setAccessoryCatalog === 'function') {
+    try { inky.setAccessoryCatalog(accessoryCatalog); } catch (e) { /* ignore */ }
+  }
+  try { syncAccessories(); } catch (e) { /* ignore */ }
+  let bootStats = null;
+  try { bootStats = initMascotStats(); } catch (e) { bootStats = null; }
+  setInterval(() => { try { tickMascotStats(); } catch (e) { /* ignore */ } }, 60000);
+  window.addEventListener('visibilitychange', () => {
+    if (!document.hidden) { try { tickMascotStats(); } catch (e) { /* ignore */ } }
+  });
+  const welcomeShown = (bootStats && bootStats.awayMs >= MISSED_MS) ? scheduleMissedYou(bootStats.days) : false;
+  if (!welcomeShown) {
+    setTimeout(() => { if (briefingPending()) maybeDailyBriefing('open'); }, 1000);
+  }
 
   // companion announcements (checked on every tab while visible)
   try { pollAnnouncements(); } catch (e) { /* ignore */ }

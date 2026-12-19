@@ -9,6 +9,7 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.net.http.SslError;
 import android.os.Build;
@@ -51,7 +52,7 @@ public class MainActivity extends Activity {
 
     private static final String PREFS = "inkwell";
     private static final String KEY_URL = "url";
-    private static final String APP_VERSION = "1.9.0";
+    private static final String APP_VERSION = "1.10.0";
     private static final String HINT_URL = "http://192.168.1.20:8787";
     private static final int BG = 0xFF15110F;
     private static final int CREAM = 0xFFF7ECE2;
@@ -84,6 +85,13 @@ public class MainActivity extends Activity {
     private boolean errorShown = false;
     private boolean connectShown = false;
     private String currentUrl = "";
+
+    // Floating "← Inkwell" pill: shown when the WebView leaves the Inkwell
+    // dashboard origin (e.g. "Open Hermes dashboard" / Tailscale OAuth).
+    private TextView inkwellPill;
+    private boolean pillVisible = false;
+    private boolean onExternalOrigin = false;
+    private boolean pendingHistoryClear = false;
 
     private final Runnable timeoutRunnable = new Runnable() {
         @Override
@@ -151,19 +159,35 @@ public class MainActivity extends Activity {
 
         webView.setWebViewClient(new WebViewClient() {
             @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                if (request != null && request.isForMainFrame() && request.getUrl() != null) {
+                    evaluatePill(request.getUrl().toString());
+                }
+                return super.shouldOverrideUrlLoading(view, request);
+            }
+
+            @Override
             public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
                 super.onPageStarted(view, url, favicon);
                 handler.removeCallbacks(timeoutRunnable);
                 handler.postDelayed(timeoutRunnable, TIMEOUT_MS);
+                evaluatePill(url);
             }
 
             @Override
             public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
                 handler.removeCallbacks(timeoutRunnable);
+                if (pendingHistoryClear && !currentUrl.isEmpty() && !isExternal(url)) {
+                    pendingHistoryClear = false;
+                    if (view != null) {
+                        view.clearHistory();
+                    }
+                }
                 if (!errorShown && !connectShown) {
                     hideError();
                 }
+                evaluatePill(url);
             }
 
             @Override
@@ -206,8 +230,10 @@ public class MainActivity extends Activity {
         connectOverlay.setVisibility(View.GONE);
         buildErrorOverlay();
         overlay.setVisibility(View.GONE);
+        buildInkwellPill();
 
         root.addView(webView);
+        root.addView(inkwellPill);
         root.addView(connectOverlay);
         root.addView(overlay);
         setContentView(root);
@@ -263,6 +289,126 @@ public class MainActivity extends Activity {
             return null;
         }
         return s;
+    }
+
+    // ---- Floating "← Inkwell" pill ------------------------------------------
+
+    /** Origin = scheme + host + effective port, lowercased; null for non-http(s). */
+    private static String originOf(String url) {
+        if (url == null) {
+            return null;
+        }
+        Uri uri;
+        try {
+            uri = Uri.parse(url);
+        } catch (Exception e) {
+            return null;
+        }
+        String scheme = uri.getScheme();
+        String host = uri.getHost();
+        if (scheme == null || host == null || host.isEmpty()) {
+            return null;
+        }
+        scheme = scheme.toLowerCase(Locale.ROOT);
+        if (!scheme.equals("http") && !scheme.equals("https")) {
+            return null;
+        }
+        int port = uri.getPort();
+        if (port <= 0) {
+            port = scheme.equals("https") ? 443 : 80;
+        }
+        return scheme + "://" + host.toLowerCase(Locale.ROOT) + ":" + port;
+    }
+
+    /** True when url is http(s) and lives on a different origin than the Inkwell dashboard. */
+    private boolean isExternal(String url) {
+        String ink = originOf(currentUrl);
+        String cur = originOf(url);
+        if (ink == null || cur == null) {
+            return false;
+        }
+        return !ink.equals(cur);
+    }
+
+    private void hidePill() {
+        if (inkwellPill != null) {
+            inkwellPill.setVisibility(View.GONE);
+        }
+        pillVisible = false;
+        onExternalOrigin = false;
+    }
+
+    /**
+     * Shows the pill only when the main frame is off the Inkwell origin and no
+     * connect/error overlay is up. Logs host only (no paths or query strings).
+     */
+    private void evaluatePill(String url) {
+        boolean show = false;
+        String host = "";
+        if (!connectShown && !errorShown && !currentUrl.isEmpty() && url != null) {
+            try {
+                Uri u = Uri.parse(url);
+                if (u != null && u.getHost() != null) {
+                    host = u.getHost();
+                }
+            } catch (Exception e) {
+                host = "";
+            }
+            show = isExternal(url);
+        }
+        onExternalOrigin = show;
+        boolean changed = show != pillVisible;
+        pillVisible = show;
+        if (inkwellPill != null) {
+            inkwellPill.setVisibility(show ? View.VISIBLE : View.GONE);
+        }
+        if (changed) {
+            android.util.Log.i("Inkwell", "external nav " + host + " pill=" + (show ? "1" : "0"));
+        }
+    }
+
+    private void buildInkwellPill() {
+        TextView pill = new TextView(this);
+        pill.setText("← Inkwell");
+        pill.setTextColor(CREAM);
+        pill.setTextSize(15f);
+        pill.setTypeface(null, Typeface.BOLD);
+        pill.setGravity(Gravity.CENTER);
+        pill.setSingleLine(true);
+        pill.setIncludeFontPadding(false);
+        pill.setPadding((int) dp(12), (int) dp(8), (int) dp(12), (int) dp(8));
+        pill.setMinHeight((int) dp(44));
+        pill.setMinWidth((int) dp(44));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(0xE61B1512);
+        bg.setCornerRadius(dp(22));
+        bg.setStroke(Math.max(1, (int) dp(1)), 0x33F7ECE2);
+        pill.setBackground(bg);
+        pill.setElevation(dp(6));
+        pill.setClickable(true);
+        pill.setFocusable(true);
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT);
+        lp.gravity = Gravity.TOP | Gravity.START;
+        lp.leftMargin = (int) dp(16);
+        lp.topMargin = (int) dp(16);
+        pill.setLayoutParams(lp);
+        pill.setVisibility(View.GONE);
+        pill.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (webView == null || currentUrl.isEmpty()) {
+                    hidePill();
+                    return;
+                }
+                // Returning home: drop the external page from the back stack so
+                // a later system back does not re-enter the Hermes dashboard.
+                pendingHistoryClear = true;
+                hidePill();
+                webView.loadUrl(currentUrl);
+            }
+        });
+        inkwellPill = pill;
     }
 
     private void hideKeyboard() {
@@ -538,6 +684,7 @@ public class MainActivity extends Activity {
         connectOverlay.setVisibility(View.VISIBLE);
         connectOverlay.bringToFront();
         connectOverlay.requestFocus();
+        hidePill();
     }
 
     private void hideConnect() {
@@ -547,6 +694,7 @@ public class MainActivity extends Activity {
         }
         if (webView != null) {
             webView.requestFocus();
+            evaluatePill(webView.getUrl());
         }
     }
 
@@ -696,6 +844,7 @@ public class MainActivity extends Activity {
         overlay.setVisibility(View.VISIBLE);
         overlay.bringToFront();
         overlay.requestFocus();
+        hidePill();
     }
 
     private void hideError() {
@@ -705,6 +854,7 @@ public class MainActivity extends Activity {
         }
         if (webView != null) {
             webView.requestFocus();
+            evaluatePill(webView.getUrl());
         }
     }
 
@@ -780,6 +930,7 @@ public class MainActivity extends Activity {
                 webView.loadUrl(currentUrl);
             }
         }
+        evaluatePill(webView != null ? webView.getUrl() : null);
     }
 
     @Override
@@ -788,6 +939,7 @@ public class MainActivity extends Activity {
         applyImmersive();
         if (webView != null) {
             webView.onResume();
+            evaluatePill(webView.getUrl());
         }
     }
 
@@ -844,8 +996,15 @@ public class MainActivity extends Activity {
             moveTaskToBack(true);
             return;
         }
+        boolean external = onExternalOrigin;
         if (webView != null && webView.canGoBack()) {
             webView.goBack();
+        } else if (external && webView != null && !currentUrl.isEmpty()) {
+            // Off the Inkwell origin with nothing to go back to: go home
+            // instead of backgrounding the app.
+            pendingHistoryClear = true;
+            hidePill();
+            webView.loadUrl(currentUrl);
         } else {
             moveTaskToBack(true);
         }
