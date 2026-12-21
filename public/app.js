@@ -27,7 +27,7 @@ const S = {
   online: null, // null=connecting, true=live, false=offline
   failures: 0,
   host: null,
-  mode: null, // 'agent' | 'standalone'
+  mode: null, // 'local'
   media: null,
   mediaBasePos: 0,
   mediaBaseTime: performance.now(),
@@ -258,7 +258,7 @@ function updateChip() {
     label.textContent = hostName();
   } else if (S.online === false) {
     chip.dataset.live = 'false';
-    label.textContent = 'agent offline';
+    label.textContent = 'offline';
   } else {
     chip.dataset.live = 'false';
     label.textContent = 'connecting…';
@@ -818,7 +818,7 @@ function renderHomeNP() {
     r.row.hidden = true;
     r.progWrap.hidden = true;
     r.empty.hidden = false;
-    if (S.stateFailed && !S.state) { r.empty.textContent = 'Agent offline'; r.empty.className = 'empty-note'; }
+    if (S.stateFailed && !S.state) { r.empty.textContent = "Offline — can't reach the Inkwell server"; r.empty.className = 'empty-note'; }
     else if (!S.state) { r.empty.textContent = 'Loading…'; r.empty.className = 'loading'; }
     else { r.empty.textContent = 'Nothing playing'; r.empty.className = 'empty-note'; }
     return;
@@ -898,7 +898,7 @@ function renderHomeSys() {
     r.cpu.val.textContent = '—'; r.cpu.fill.style.width = '0%'; r.cpu.bar.className = 'bar ok';
     r.gpu.val.textContent = '—'; r.gpu.fill.style.width = '0%'; r.gpu.bar.className = 'bar ok';
     r.ram.val.textContent = '—'; r.ram.fill.style.width = '0%'; r.ram.bar.className = 'bar ok';
-    r.msg.textContent = S.stateFailed ? 'Agent offline' : 'Waiting for agent…';
+    r.msg.textContent = S.stateFailed ? "Offline — can't reach the Inkwell server" : 'Waiting for data…';
     r.msg.hidden = false;
     return;
   }
@@ -994,7 +994,7 @@ function buildMusic() {
   const card = $('#music-card');
   clear(card);
   const inner = h('div', 'music-inner');
-  const empty = h('div', 'music-empty', 'Nothing playing — start something on ' + hostName());
+  const empty = h('div', 'music-empty', 'No media player running');
 
   const content = h('div', 'music-content');
   const artBox = h('div', 'music-art');
@@ -1194,26 +1194,11 @@ function renderMusicState() {
   if (!r) return;
   const media = S.media;
   if (!media) {
-    if (S.mode === 'standalone') {
-      r.empty.hidden = true;
-      r.content.hidden = false;
-      r.title.textContent = 'No media source connected';
-      r.artist.textContent = 'Music controls need the PhoneBox agent on ' + hostName();
-      r.album.textContent = '';
-      clear(r.play);
-      r.play.appendChild(icon('play'));
-      r.fill.style.width = '0%';
-      r.cur.textContent = '0:00';
-      r.dur.textContent = '--:--';
-      setMusicControlsDisabled(true);
-      r.spectrum.classList.remove('on', 'pulse');
-      return;
-    }
     r.content.hidden = true;
     r.empty.hidden = false;
     setMusicControlsDisabled(false);
-    if (S.stateFailed && !S.state) r.empty.textContent = 'Agent offline — start something on ' + hostName();
-    else r.empty.textContent = 'Nothing playing — start something on ' + hostName();
+    if (S.stateFailed && !S.state) r.empty.textContent = "Offline — can't reach the Inkwell server";
+    else r.empty.textContent = 'No media player running';
     r.spectrum.classList.remove('on', 'pulse');
     return;
   }
@@ -1426,8 +1411,8 @@ async function pollHealth() {
   const hostBefore = S.host;
   try {
     const d = await getJSON('/api/health');
-    if (d && d.ok && (d.agent || d.mode === 'standalone')) {
-      S.mode = d.mode || 'agent';
+    if (d && d.ok && d.mode === 'local') {
+      S.mode = d.mode || 'local';
       if (typeof d.host === 'string' && d.host) S.host = d.host;
       S.failures = 0;
       S.online = true;
@@ -1452,7 +1437,7 @@ function startHealthPoll() {
 async function pollState() {
   try {
     const d = await getJSON('/api/state');
-    if (!d || d.ok === false) throw new Error((d && d.error) || 'agent unreachable');
+    if (!d || d.ok === false) throw new Error((d && d.error) || 'server unreachable');
     markSuccess();
     handleState(d);
   } catch (e) {
@@ -1559,7 +1544,7 @@ function renderFleet(force) {
   const agents = Array.isArray(w.hermes.agents) ? w.hermes.agents : [];
   if (hermesOffline) {
     const note = h('article', 'card s12 fleet-offline');
-    note.appendChild(h('div', 'fleet-offline-msg', "Hermes isn't connected on this PC — install PhoneBox or Hermes Agent to see the fleet."));
+    note.appendChild(h('div', 'fleet-offline-msg', "Hermes not detected on this PC — install Hermes Agent to see the fleet."));
     grid.appendChild(note);
   } else {
     const agentGrid = h('div', 's12 fleet-agents panel-scroll');
@@ -1876,7 +1861,7 @@ function renderSystem() {
   const pc = st && st.pc ? st.pc : null;
   if (!pc) {
     r.cpuPct.textContent = '—'; r.cpuFill.style.width = '0%'; r.cpuBar.className = 'bar ok';
-    r.cpuName.textContent = S.stateFailed ? 'Agent offline' : 'Waiting for agent…';
+    r.cpuName.textContent = S.stateFailed ? "Offline — can't reach the Inkwell server" : 'Waiting for data…';
     r.cpuTemp.v.textContent = '—';
     r.gpuPct.textContent = '—'; r.gpuFill.style.width = '0%'; r.gpuBar.className = 'bar ok';
     r.gpuName.textContent = '—';
@@ -1885,7 +1870,7 @@ function renderSystem() {
     r.ramPct.textContent = '—'; r.ramFill.style.width = '0%'; r.ramBar.className = 'bar ok';
     r.ramUsed.v.textContent = '—';
     clear(r.disksBox);
-    r.disksBox.appendChild(h('div', 'dim small', S.stateFailed ? 'Agent offline' : 'Waiting for agent…'));
+    r.disksBox.appendChild(h('div', 'dim small', S.stateFailed ? "Offline — can't reach the Inkwell server" : 'Waiting for data…'));
     r.netDown.v.textContent = '—';
     r.netUp.v.textContent = '—';
     r.netPing.v.textContent = '—';
@@ -2093,9 +2078,6 @@ function calEventsMap() {
     if (ev && typeof ev.date === 'string' && typeof ev.title === 'string') {
       add({ date: ev.date, title: ev.title, time: ev.time }, 'local');
     }
-  });
-  (Array.isArray(cal.agent) ? cal.agent : []).forEach((ev) => {
-    add(ev, 'agent');
   });
   (Array.isArray(cal.google) ? cal.google : []).forEach((ev) => {
     add(ev, 'google');

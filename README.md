@@ -11,9 +11,8 @@ phone, or desktop. It shows:
 
 - **Home** — big clock and date, local weather with a 5-day strip that swipes to a Moon page (phase, illumination, next full/new, next nights), now playing, system at a glance,
   and the Hermes fleet summary.
-- **Music** — large album art, transport controls, seek bar, volume and a live spectrum (needs the
-  optional PhoneBox agent on the same PC; the spectrum animates whenever a track plays — live bands when
-  available, a gentle animated fallback otherwise).
+- **Music** — large album art, transport controls, seek bar, volume and an ambient spectrum that animates
+  whenever a track plays (an ambient visual — the bars are a gentle animation, not a live audio analyser).
 - **Fleet** — Hermes agents, live sessions and tasks. The Tasks card reads your live kanban boards and
   has a board picker so you can follow whichever board you want (the choice is remembered in the browser).
 - **Hermes** — chat with Hermes Agent (PIN protected), recent sessions, cron jobs and a dashboard link.
@@ -58,7 +57,7 @@ Everything you download is on the
 
 ### 1. On your PC (Windows 10/11)
 
-1. Download **`Inkwell-Setup-1.15.0.exe`** and run it.
+1. Download **`Inkwell-Setup-1.16.0.exe`** and run it.
    If Windows shows *"Windows protected your PC"*, click **More info → Run anyway** (the installer is not
    code-signed, so SmartScreen warns about every unknown app).
 2. Click through the installer. It installs only for your user (no admin prompt) and keeps
@@ -69,7 +68,7 @@ Everything you download is on the
 5. A black Inkwell console window shows the address for your tablet — and, on first run, your chat PIN:
 
    ```
-   [inkwell] Inkwell v1.15.0 listening on 0.0.0.0:8787 (mode: standalone)
+   [inkwell] Inkwell v1.16.0 listening on 0.0.0.0:8787 (mode: local)
    [inkwell] Open on this PC: http://localhost:8787
    [inkwell] On your tablet/phone (same Wi-Fi): http://192.168.1.20:8787
    [inkwell] chat PIN: 123456 (also in config.json)
@@ -82,7 +81,7 @@ Everything you download is on the
 
 **Android app (recommended):**
 
-1. Download **`inkwell-1.15.0.apk`** from the same Releases page.
+1. Download **`inkwell-1.16.0.apk`** from the same Releases page.
 2. Open the downloaded file. Android will ask to allow installing from this source — allow it, then tap
    **Install**.
 3. Open **Inkwell**. On first launch it shows **Connect to Inkwell** — type the address from step 1.5
@@ -116,21 +115,21 @@ Tap the **gear** (top right) → **Settings**:
 
 ## Optional extras
 
-Inkwell works with **nothing else installed**. Two optional extras add more cards; both are detected
-automatically if present on the same PC.
+Inkwell works with **nothing else installed** — PC stats, media and volume are collected by Inkwell
+itself on the same PC, so there is no companion agent to install. The only optional extra is
+**Hermes Agent**.
 
-| Card / feature | Needs PhoneBox agent? | Needs Hermes Agent? |
-|---|---|---|
-| Clock, Weather, Calendar, themes | No | No |
-| System stats (CPU/RAM/GPU/disks/uptime) | No — built-in local collector | No |
-| Music / Now Playing / volume / spectrum | **Yes** | No |
-| Fleet / Hermes sessions & cron | Yes | For live data |
-| Hermes chat (PIN protected) | No | **Yes** (`hermes` CLI in PATH) |
-| Hermes dashboard link (optional) | No | No Hermes needed — needs **Tailscale** on the device if you use a `*.ts.net` link |
+| Card / feature | Needs Hermes Agent? |
+|---|---|
+| Clock, Weather, Calendar, themes | No |
+| System stats (CPU/RAM/GPU/disks/network/uptime) | No — collected by Inkwell itself |
+| Music / Now Playing / volume / spectrum | No — reads the Windows media session on the same PC |
+| Fleet / Hermes sessions & cron | For live data |
+| Hermes chat (PIN protected) | **Yes** (`hermes` CLI in PATH) |
+| Hermes dashboard link (optional) | No Hermes needed — needs **Tailscale** on the device if you use a `*.ts.net` link |
 
-- **PhoneBox** — runs a small local agent on `http://127.0.0.1:8765`; Inkwell picks it up automatically
-  when it's running. (Override the URL with the `INKWELL_AGENT_URL` environment variable.)
-- **Hermes Agent** — if the `hermes` CLI is installed, the Hermes tab gets live chat, sessions and cron.
+- **Hermes Agent** — if the `hermes` CLI is installed, the Hermes tab gets live chat, sessions and cron,
+  and the Fleet tab shows live sessions and tasks.
   On first run Inkwell generates a random 6-digit PIN, prints it once in the console
   (`[inkwell] chat PIN: 123456 (also in config.json)`) and writes it to `config.json` under `chat.pin`.
   Enter it once on the keypad; the browser remembers it on that device. You can change the PIN any time in
@@ -147,9 +146,8 @@ automatically if present on the same PC.
 > above, or if you'd like to reach Inkwell itself from outside your home: install Tailscale on both
 > devices, sign in to the same tailnet, and use `http://<your-pc-tailscale-ip>:8787`.
 
-Without them, System still shows real local numbers (GPU details via `nvidia-smi` when present), Music
-shows quiet empty states, the Home fleet card says "Hermes not detected", and the chat card explains that
-Hermes Agent isn't installed.
+Without Hermes, the Home fleet card says "Hermes not detected" and the chat card explains that Hermes
+Agent isn't installed. Music shows a quiet empty state when no player is running.
 
 ## Google Calendar & Gmail (optional)
 
@@ -353,7 +351,8 @@ On first run Inkwell creates `config.json` from `config.default.json` (in the in
 - **Address changed / wrong IP** — check the address printed at startup; home routers can reassign IPs.
   In the Android app, if the dashboard stops loading the error screen lets you edit the address and retry.
 - **Port already in use** — run `python server.py --port 8788` (or change `"port"` in `config.json`).
-- **Nothing plays / Music is empty** — that needs the optional PhoneBox agent (see above).
+- **Nothing plays / Music is empty** — start something in a player that publishes a Windows media session
+  (Spotify, a browser, Windows Media Player, etc.); Inkwell reads the active session from Windows.
 - **Hermes dashboard card is missing or won't open** — the card only appears when `dashboardUrl` is set in
   `config.json` (empty by default). If the address is a `*.ts.net` name, the device needs the **Tailscale**
   app installed and signed in to the same tailnet; otherwise use an address the device can reach directly
@@ -391,7 +390,7 @@ prefer an Edge/Chrome app window, or `--pidfile FILE` to record the server PID.
 - Run from source: `python server.py --port 8790` (everything is in `server.py` and `public/`).
 - Android app: see [`android/`](android/).
 - Windows installer: `python installer/build.py` (uses Inno Setup 6; bundles embeddable Python 3.12.7
-  and writes `dist/Inkwell-Setup-1.15.0.exe`).
+  and writes `dist/Inkwell-Setup-1.16.0.exe`).
 - The local collector and server are stdlib-only; no pip packages required at runtime.
 
 ## Credits / licence

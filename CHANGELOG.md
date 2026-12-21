@@ -1,5 +1,50 @@
 # Changelog
 
+## v1.16.0 — 2026-12-21
+
+The **native connector** release: Inkwell now collects PC metrics, media/now-playing/album art/volume and
+the Hermes fleet itself, in one process — **PhoneBox is retired** (no local agent on `127.0.0.1:8765`, no
+compatibility shim). GPU usage now reads the Windows GPU Engine performance counters so the number matches
+Task Manager.
+
+### Native connector (PhoneBox retired)
+- **One process, mode `local`** — agent mode is gone: `AGENT`, `agent_fetch`/`agent_json`, the dual
+  state poller, `INKWELL_AGENT_URL`, `/api/info`, `run_adb_reverse` and the agent calendar fetch are
+  removed. `/api/health` returns `{ok, host, version, mode: "local"}` (no `agent` key) and the server
+  makes **no connections to `127.0.0.1:8765`**.
+- **In-process collector (~1 s)** — CPU, RAM, disks and uptime as before, plus network bytes/s
+  (`iphlpapi` `GetIfTable` ctypes, 1 s delta, skips loopback/WFP filter miniports) and an ICMP ping
+  to `1.1.1.1`.
+- **Media, album art and volume** — a single resident helper child
+  (`connector/media-helper.ps1`, PowerShell 5.1, JSON lines on stdin/stdout, `CREATE_NO_WINDOW`,
+  auto-restart) reads the Windows media session via GlobalSystemMediaTransportControlsSessionManager
+  (title, artist, album, playing, position/duration, canSeek; playpause/next/prev/seek) and system
+  volume/mute via Core Audio. The album thumbnail is cached under `%LOCALAPPDATA%\Inkwell\art`
+  (bounded to the newest 20 files) and served by `GET /api/art?v=<artId>` (`204` when missing).
+  If the helper dies or is absent, `/api/state` degrades cleanly (`media: null`,
+  `audio.canControl: false`, transport/volume return `{ok: false}`) and never returns 500.
+- **Fleet / Hermes** — `/api/work` is built locally from the Hermes `state.db` files (agents, live
+  sessions; same field names as before so the Fleet page needs no redesign; the `github` block is
+  dropped). Without Hermes: `hermes.online: false`, `agents: []` and "Hermes not detected" on Home.
+- **Spectrum is ambient only** — `/api/spectrum` returns a constant not-shown payload; the Music
+  spectrum is an ambient animation that lights up whenever a track plays (not a live audio analyser).
+- **Calendar** — local events + Google + US federal holidays; agent-supplied events are gone.
+
+### GPU usage that matches Task Manager
+- **Utilization from Windows GPU Engine counters** — in-process ctypes PDH
+  (`\GPU Engine(*)\Utilization Percentage`), summed per adapter with the busiest-engine rule and capped
+  at 100. It tracks Task Manager (and `Get-Counter`) instead of `nvidia-smi`'s `utilization.gpu`, which
+  reads bogus values on an idle card.
+- **nvidia-smi stays, but only for details** — one cached (≤2 s) query in the collector thread supplies
+  name, temperature, power/power limit, VRAM, fan and clock; `utilization.gpu` is never read.
+
+### Docs & build
+- README rewritten for the single-host app (PhoneBox/optional-agent section and the "Needs PhoneBox
+  agent?" column removed; requirements are just Windows + the bundled Python; Music troubleshooting now
+  says to start a player that publishes a Windows media session).
+- Installer stages `connector/media-helper.ps1` into `%LOCALAPPDATA%\Inkwell\connector\`.
+- Version bump 1.16.0 (`inkwell-shell-v31`, Android versionCode 21).
+
 ## v1.15.0 — 2026-12-19
 
 The **scrollable panels + newest 15 emails** release: long lists now scroll inside their card (theme

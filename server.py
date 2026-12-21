@@ -30,12 +30,13 @@ from email.utils import parsedate_to_datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-VERSION = "1.15.0"
+VERSION = "1.16.0"
 ROOT = Path(__file__).resolve().parent
 PUBLIC = (ROOT / "public").resolve()
-AGENT = (os.environ.get("INKWELL_AGENT_URL") or "http://127.0.0.1:8765").rstrip("/")
 DENVER = {"city": "Denver", "lat": 39.739, "lon": -104.985}
 MEDIA_ACTIONS = {"playpause", "next", "prev", "seek"}
+ART_DIR = Path(os.environ.get("LOCALAPPDATA") or str(Path.home())) / "Inkwell" / "art"
+MEDIA_HELPER_PATH = ROOT / "connector" / "media-helper.ps1"
 
 GOOGLE_API_BASE = os.environ.get("INKWELL_GOOGLE_API_BASE", "https://www.googleapis.com").rstrip("/")
 GOOGLE_OAUTH_BASE = os.environ.get("INKWELL_GOOGLE_OAUTH_BASE", "https://oauth2.googleapis.com").rstrip("/")
@@ -207,7 +208,7 @@ def bootstrap_first_run():
 
 CONFIG = load_config()
 PORT = int(CONFIG.get("port", 8787))
-MODE = "agent"  # "agent" | "standalone"
+MODE = "local"
 
 
 # ----------------------------------------------------------------------------
@@ -215,19 +216,6 @@ MODE = "agent"  # "agent" | "standalone"
 # ----------------------------------------------------------------------------
 def now_ms():
     return int(time.time() * 1000)
-
-
-def agent_fetch(path, method="GET", timeout=2.5, body=None, headers=None):
-    req = urllib.request.Request(
-        AGENT + path, method=method, data=body, headers=headers or {}
-    )
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        return r.status, r.read(), r.headers.get("Content-Type", "")
-
-
-def agent_json(path, method="GET", timeout=2.5):
-    status, raw, _ = agent_fetch(path, method=method, timeout=timeout)
-    return status, json.loads(raw.decode("utf-8", "replace"))
 
 
 def lan_ip():
@@ -270,57 +258,521 @@ class Cache:
             return time.time() - self.fetched if self.value is not None else None
 
 
-STATE_CACHE = Cache()
-STATE_LAST_REQ = 0.0
-STATE_LOCK = threading.Lock()
 WEATHER_CACHE = Cache()
 WEATHER_LOCK = threading.Lock()
 LOCAL_STATE_CACHE = Cache()
 
 
 # ----------------------------------------------------------------------------
-# /api/state fetch + poller
+# Windows perf helpers: network bytes/s, GPU engine counters, ping
 # ----------------------------------------------------------------------------
-def fetch_state():
-    _, data = agent_json("/api/state", timeout=2.5)
-    if isinstance(data, dict):
-        STATE_CACHE.set(data)
-    return data
+class _MIB_IFROW(ctypes.Structure):
+    _fields_ = [
+        ("wszName", ctypes.c_wchar * 256),
+        ("dwIndex", ctypes.c_uint32),
+        ("dwType", ctypes.c_uint32),
+        ("dwMtu", ctypes.c_uint32),
+        ("dwSpeed", ctypes.c_uint32),
+        ("dwPhysAddrLen", ctypes.c_uint32),
+        ("bPhysAddr", ctypes.c_ubyte * 8),
+        ("dwAdminStatus", ctypes.c_uint32),
+        ("dwOperStatus", ctypes.c_uint32),
+        ("dwLastChange", ctypes.c_uint32),
+        ("dwInOctets", ctypes.c_uint32),
+        ("dwInUcastPkts", ctypes.c_uint32),
+        ("dwInNUcastPkts", ctypes.c_uint32),
+        ("dwInDiscards", ctypes.c_uint32),
+        ("dwInErrors", ctypes.c_uint32),
+        ("dwInUnknownProtos", ctypes.c_uint32),
+        ("dwOutOctets", ctypes.c_uint32),
+        ("dwOutUcastPkts", ctypes.c_uint32),
+        ("dwOutNUcastPkts", ctypes.c_uint32),
+        ("dwOutDiscards", ctypes.c_uint32),
+        ("dwOutErrors", ctypes.c_uint32),
+        ("dwOutQLen", ctypes.c_uint32),
+        ("dwDescrLen", ctypes.c_uint32),
+        ("bDescr", ctypes.c_ubyte * 256),
+    ]
 
 
-def state_poller():
-    global MODE
-    last_poll = 0.0
-    last_probe = time.time()
-    while True:
+class _NetSampler:
+    """System network bytes/s from iphlpapi GetIfTable (stdlib ctypes, 1 s delta)."""
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.prev = None
+        self.prev_t = 0.0
+        self.last = (None, None)
+
+    def _counters(self):
+        if not sys.platform.startswith("win"):
+            return None
         try:
-            if MODE == "agent":
-                active = (time.time() - STATE_LAST_REQ) <= 60.0
-                if active and (time.time() - last_poll) >= 1.0:
-                    last_poll = time.time()
+            iphlp = ctypes.WinDLL("iphlpapi")
+            size = ctypes.c_uint32(0)
+            rc = iphlp.GetIfTable(None, ctypes.byref(size), False)
+            if size.value <= 4:
+                return None
+            cap = size.value + 64
+            buf = ctypes.create_string_buffer(cap)
+            sz2 = ctypes.c_uint32(cap)
+            if iphlp.GetIfTable(buf, ctypes.byref(sz2), False) != 0:
+                return None
+            raw = buf.raw
+            n = int.from_bytes(raw[:4], "little")
+            row_size = ctypes.sizeof(_MIB_IFROW)
+            rx = 0
+            tx = 0
+            for i in range(min(n, 512)):
+                off = 4 + i * row_size
+                if off + row_size > len(raw):
+                    break
+                row = _MIB_IFROW.from_buffer_copy(raw[off:off + row_size])
+                # up or dormant (physical NICs often report Dormant when media is up)
+                if row.dwOperStatus not in (1, 5):
+                    continue
+                if row.dwType == 24:
+                    continue  # IF_TYPE_SOFTWARE_LOOPBACK
+                try:
+                    dlen = int(row.dwDescrLen)
+                    descr = bytes(row.bDescr[:max(0, min(256, dlen))]).decode("ascii", "ignore").lower()
+                except Exception:
+                    descr = ""
+                # skip NDIS filter miniports that mirror the physical NIC counters
+                if "wfp" in descr or "packet scheduler" in descr or "qos" in descr:
+                    continue
+                rx += row.dwInOctets
+                tx += row.dwOutOctets
+            return rx & 0xFFFFFFFF, tx & 0xFFFFFFFF
+        except Exception:
+            return None
+
+    def sample(self):
+        """Return (down_bps, up_bps) or last known (None, None). Call ~1/s."""
+        cur = self._counters()
+        now = time.time()
+        with self.lock:
+            if cur is None:
+                return self.last
+            if self.prev is None or now <= self.prev_t:
+                self.prev = cur
+                self.prev_t = now
+                return self.last
+            dt = max(0.05, now - self.prev_t)
+            rx = (cur[0] - self.prev[0]) & 0xFFFFFFFF
+            tx = (cur[1] - self.prev[1]) & 0xFFFFFFFF
+            self.prev = cur
+            self.prev_t = now
+            # interface set changed (or counter wrap oddity): drop this sample
+            if rx > 1.25e9 * dt or tx > 1.25e9 * dt:
+                return self.last
+            self.last = (int(rx / dt), int(tx / dt))
+            return self.last
+
+
+class _PDH_FMT_COUNTERVALUE(ctypes.Structure):
+    _fields_ = [("CStatus", ctypes.c_uint32), ("doubleValue", ctypes.c_double)]
+
+
+class _PDH_FMT_COUNTERVALUE_ITEM_W(ctypes.Structure):
+    _fields_ = [("szName", ctypes.c_wchar_p), ("FmtValue", _PDH_FMT_COUNTERVALUE)]
+
+
+class _GpuEngineCounter:
+    """\\GPU Engine(*)\\Utilization Percentage via in-process PDH (ctypes).
+
+    Truthful GPU utilization: per-adapter sum per engine type, busiest-engine
+    rule per adapter, capped at 100 (matches Task Manager's GPU column).
+    """
+
+    COUNTER = r"\GPU Engine(*)\Utilization Percentage"
+    PDH_FMT_DOUBLE = 0x00000200
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.pdh = None
+        self.query = None
+        self.counter = None
+        self.ready = False
+        self.failed = False
+
+    def _open(self):
+        if self.ready or self.failed:
+            return self.ready
+        try:
+            if not sys.platform.startswith("win"):
+                self.failed = True
+                return False
+            import ctypes.wintypes as wt
+            pdh = ctypes.WinDLL("pdh")
+            pdh.PdhOpenQueryW.argtypes = [wt.LPCWSTR, ctypes.c_void_p, ctypes.POINTER(ctypes.c_void_p)]
+            pdh.PdhOpenQueryW.restype = wt.LONG
+            pdh.PdhAddEnglishCounterW.argtypes = [ctypes.c_void_p, wt.LPCWSTR, ctypes.c_void_p, ctypes.POINTER(ctypes.c_void_p)]
+            pdh.PdhAddEnglishCounterW.restype = wt.LONG
+            pdh.PdhCollectQueryData.argtypes = [ctypes.c_void_p]
+            pdh.PdhCollectQueryData.restype = wt.LONG
+            pdh.PdhGetFormattedCounterArrayW.argtypes = [
+                ctypes.c_void_p, wt.DWORD, ctypes.POINTER(wt.DWORD), ctypes.POINTER(wt.DWORD), ctypes.c_void_p
+            ]
+            pdh.PdhGetFormattedCounterArrayW.restype = wt.LONG
+            pdh.PdhCloseQuery.argtypes = [ctypes.c_void_p]
+            pdh.PdhCloseQuery.restype = wt.LONG
+            q = ctypes.c_void_p()
+            if pdh.PdhOpenQueryW(None, None, ctypes.byref(q)) != 0:
+                raise OSError("PdhOpenQueryW failed")
+            c = ctypes.c_void_p()
+            if pdh.PdhAddEnglishCounterW(q, self.COUNTER, None, ctypes.byref(c)) != 0:
+                pdh.PdhCloseQuery(q)
+                raise OSError("PdhAddEnglishCounterW failed")
+            self.pdh = pdh
+            self.query = q
+            self.counter = c
+            pdh.PdhCollectQueryData(q)  # prime the counter
+            self.ready = True
+            return True
+        except Exception:
+            self.failed = True
+            self.ready = False
+            return False
+
+    def sample(self):
+        """Collect and return {'best': float|None, 'adapters': {luid: util}} or None."""
+        with self.lock:
+            if not self._open():
+                return None
+            try:
+                import ctypes.wintypes as wt
+                pdh = self.pdh
+                if pdh.PdhCollectQueryData(self.query) != 0:
+                    return None
+                size = wt.DWORD(0)
+                count = wt.DWORD(0)
+                rc = pdh.PdhGetFormattedCounterArrayW(
+                    self.counter, self.PDH_FMT_DOUBLE, ctypes.byref(size), ctypes.byref(count), None
+                )
+                if (rc & 0xFFFFFFFF) != 0x800007D2 or not size.value:
+                    return None
+                buf = ctypes.create_string_buffer(size.value)
+                rc = pdh.PdhGetFormattedCounterArrayW(
+                    self.counter, self.PDH_FMT_DOUBLE, ctypes.byref(size), ctypes.byref(count), buf
+                )
+                if rc != 0:
+                    return None
+                items = ctypes.cast(buf, ctypes.POINTER(_PDH_FMT_COUNTERVALUE_ITEM_W))
+                engines = {}
+                for i in range(count.value):
+                    name = items[i].szName or ""
+                    val = items[i].FmtValue.doubleValue
+                    if val != val or val <= 0:
+                        continue
+                    toks = name.split("_")
+                    luid = "?"
+                    et = "?"
+                    for j in range(len(toks) - 1):
+                        if toks[j] == "luid" and j + 2 < len(toks):
+                            luid = toks[j + 1] + "_" + toks[j + 2]
+                        elif toks[j] == "engtype":
+                            et = toks[j + 1]
+                    key = (luid, et)
+                    engines[key] = engines.get(key, 0.0) + val
+                if not engines:
+                    return {"best": None, "adapters": {}}
+                adapters = {}
+                for (luid, _et), v in engines.items():
+                    if v > adapters.get(luid, 0.0):
+                        adapters[luid] = v
+                best = min(100.0, max(adapters.values())) if adapters else None
+                return {
+                    "best": round(best, 1) if best is not None else None,
+                    "adapters": {k: round(min(100.0, v), 1) for k, v in adapters.items()},
+                }
+            except Exception:
+                return None
+
+
+class _PingSampler:
+    """ICMP echo to 1.1.1.1 via iphlpapi IcmpSendEcho, sampled every 2 s."""
+
+    HOST = "1.1.1.1"
+    ADDR = 0x01010101  # network-order 1.1.1.1 as little-endian DWORD
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.ms = None
+        self.history = []
+        self.sent = 0
+        self.lost = 0
+
+    def _echo(self, timeout_ms=1000):
+        if not sys.platform.startswith("win"):
+            return None
+        try:
+            iphlp = ctypes.WinDLL("iphlpapi")
+            iphlp.IcmpCreateFile.restype = ctypes.c_void_p
+            iphlp.IcmpCloseHandle.argtypes = [ctypes.c_void_p]
+            h = iphlp.IcmpCreateFile()
+            if not h or h == ctypes.c_void_p(-1).value:
+                return None
+            try:
+                payload = b"inkwell-ping-0123456789abcdef!!"
+                reply = ctypes.create_string_buffer(256)
+                t0 = time.perf_counter()
+                n = iphlp.IcmpSendEcho(
+                    ctypes.c_void_p(h), ctypes.c_uint32(self.ADDR), payload, ctypes.c_uint16(len(payload)),
+                    None, reply, ctypes.c_uint32(len(reply)), ctypes.c_uint32(timeout_ms),
+                )
+                if n and n > 0:
+                    # ICMP_ECHO_REPLY: Address(4) Status(4) RoundTripTime(4) ...
+                    status = int.from_bytes(reply.raw[4:8], "little")
+                    rtt = int.from_bytes(reply.raw[8:12], "little")
+                    if status == 0:
+                        return max(1, rtt if rtt > 0 else int((time.perf_counter() - t0) * 1000))
+                return None
+            finally:
+                try:
+                    iphlp.IcmpCloseHandle(ctypes.c_void_p(h))
+                except Exception:
+                    pass
+        except Exception:
+            return None
+
+    def _run(self):
+        while True:
+            ms = self._echo()
+            with self.lock:
+                self.sent += 1
+                if ms is None:
+                    self.lost += 1
+                else:
+                    self.ms = ms
+                    self.history.append(ms)
+                    if len(self.history) > 10:
+                        self.history.pop(0)
+            time.sleep(2.0)
+
+    def start(self):
+        threading.Thread(target=self._run, name="ping-sampler", daemon=True).start()
+
+    def snapshot(self):
+        with self.lock:
+            if not self.sent:
+                return None
+            window = self.history[-10:]
+            avg = round(sum(window) / len(window), 1) if window else None
+            n = max(1, min(self.sent, 10))
+            ok_n = min(len(self.history), n)
+            loss = round(100.0 * max(0, n - ok_n) / n) if n else 0
+            return {
+                "host": self.HOST,
+                "ms": self.ms,
+                "avgMs": avg,
+                "lossPct": int(loss),
+            }
+
+
+NET_SAMPLER = _NetSampler()
+GPU_COUNTER = _GpuEngineCounter()
+PING_SAMPLER = _PingSampler()
+NVIDIA_CACHE = Cache()
+NVIDIA_LOCK = threading.Lock()
+
+
+class MediaHelper:
+    """Resident connector/media-helper.ps1 child: Windows media + system volume.
+
+    Speaks JSON lines on stdout/stdin. Restarts on death (max ~1/s). When dead
+    or missing the server degrades to media:null and audio.canControl:false.
+    """
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.wlock = threading.Lock()
+        self.proc = None
+        self.alive = False
+        self.state = {
+            "media": None,
+            "volume": 0,
+            "muted": False,
+            "canControl": False,
+        }
+        self.seq = 0
+        self._thread = None
+        self._started = False
+
+    def _find_powershell(self):
+        cands = []
+        exe = shutil.which("powershell.exe") or shutil.which("powershell")
+        if exe:
+            cands.append(exe)
+        sysroot = os.environ.get("SystemRoot") or r"C:\Windows"
+        cands.append(os.path.join(sysroot, "System32", "WindowsPowerShell", "v1.0", "powershell.exe"))
+        for c in cands:
+            try:
+                if c and os.path.isfile(c):
+                    return c
+            except Exception:
+                pass
+        return None
+
+    def start(self):
+        if self._started:
+            return
+        self._started = True
+        self._thread = threading.Thread(target=self._run, name="media-helper", daemon=True)
+        self._thread.start()
+
+    def _set_dead(self):
+        with self.lock:
+            self.alive = False
+            self.proc = None
+            self.state = {"media": None, "volume": 0, "muted": False, "canControl": False}
+            self.seq += 1
+
+    def _apply_line(self, line):
+        try:
+            data = json.loads(line)
+        except Exception:
+            return
+        if not isinstance(data, dict):
+            return
+        media = data.get("media")
+        m = None
+        if isinstance(media, dict):
+            art_hash = media.get("artHash")
+            try:
+                pos = int(media.get("posMs") or 0)
+            except Exception:
+                pos = 0
+            try:
+                dur = int(media.get("durMs") or 0)
+            except Exception:
+                dur = 0
+            m = {
+                "title": str(media.get("title") or ""),
+                "artist": str(media.get("artist") or ""),
+                "album": str(media.get("album") or ""),
+                "playing": bool(media.get("playing")),
+                "posMs": max(0, pos),
+                "durMs": max(0, dur),
+                "artId": str(art_hash) if art_hash else None,
+                "canSeek": bool(media.get("canSeek")),
+            }
+        vol = data.get("volume")
+        try:
+            vol = int(vol) if isinstance(vol, (int, float)) else 0
+        except Exception:
+            vol = 0
+        with self.lock:
+            self.state = {
+                "media": m,
+                "volume": max(0, min(100, vol)),
+                "muted": bool(data.get("muted")),
+                "canControl": bool(data.get("canControl")),
+            }
+            self.seq += 1
+
+    def _run(self):
+        while True:
+            proc = None
+            try:
+                if not MEDIA_HELPER_PATH.is_file():
+                    self._set_dead()
+                    time.sleep(3.0)
+                    continue
+                exe = self._find_powershell()
+                if not exe:
+                    self._set_dead()
+                    time.sleep(3.0)
+                    continue
+                flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) if os.name == "nt" else 0
+                proc = subprocess.Popen(
+                    [exe, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(MEDIA_HELPER_PATH)],
+                    stdin=subprocess.PIPE,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.DEVNULL,
+                    creationflags=flags,
+                    bufsize=0,
+                )
+                with self.lock:
+                    self.proc = proc
+                    self.alive = True
+                for raw in iter(proc.stdout.readline, b""):
+                    line = raw.decode("utf-8", "replace").strip()
+                    if not line:
+                        continue
+                    self._apply_line(line)
+            except Exception:
+                pass
+            finally:
+                if proc is not None:
                     try:
-                        fetch_state()
-                    except Exception:
-                        MODE = "standalone"
-                        last_probe = time.time()
-            else:
-                # periodically re-probe the agent so it can come back later
-                if (time.time() - last_probe) >= 10.0:
-                    last_probe = time.time()
-                    try:
-                        _, data = agent_json("/api/state", timeout=1.2)
-                        if isinstance(data, dict):
-                            STATE_CACHE.set(data)
-                            MODE = "agent"
+                        proc.kill()
                     except Exception:
                         pass
+                self._set_dead()
+            time.sleep(1.0)
+
+    def snapshot(self):
+        with self.lock:
+            if not self.alive:
+                return {"media": None, "audio": {"volume": 0, "muted": False, "canControl": False}}
+            st = self.state
+            media = dict(st["media"]) if isinstance(st["media"], dict) else None
+            return {
+                "media": media,
+                "audio": {
+                    "volume": st["volume"],
+                    "muted": st["muted"],
+                    "canControl": bool(st["canControl"]),
+                },
+            }
+
+    def control_state(self):
+        with self.lock:
+            if not self.alive:
+                return None
+            return dict(self.state)
+
+    def send(self, cmd, wait=False, timeout=1.5, expect=None):
+        """Write one JSON command line to helper stdin. Returns True or state dict (wait) or None."""
+        with self.lock:
+            proc = self.proc if self.alive else None
+            start_seq = self.seq
+        if proc is None or proc.stdin is None:
+            return None
+        try:
+            payload = (json.dumps(cmd, separators=(",", ":")) + "\n").encode("utf-8")
+            with self.wlock:
+                proc.stdin.write(payload)
+                proc.stdin.flush()
         except Exception:
-            pass
-        time.sleep(0.25)
+            return None
+        if not wait:
+            return True
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            with self.lock:
+                if not self.alive:
+                    return None
+                if self.seq > start_seq and (expect is None or expect(self.state)):
+                    return dict(self.state)
+            time.sleep(0.03)
+        with self.lock:
+            return dict(self.state) if self.alive else None
+
+
+MEDIA_HELPER = MediaHelper()
+
+
+def start_background_helpers():
+    MEDIA_HELPER.start()
+    PING_SAMPLER.start()
+    thread = threading.Thread(target=local_collector, name="local-collector", daemon=True)
+    thread.start()
 
 
 # ----------------------------------------------------------------------------
-# local, stdlib-only collector (standalone mode)
+# local, stdlib-only collector
 # ----------------------------------------------------------------------------
 def friendly_host():
     try:
@@ -546,10 +998,17 @@ def _empty_gpu():
         "power": None,
         "powerLimit": None,
         "fan": None,
+        "clock": None,
+        "vendor": None,
+        "source": None,
     }
 
 
-def _nvidia_smi_gpu():
+def _nvidia_smi_fields():
+    """One nvidia-smi --query-gpu call (NO utilization.gpu field: it lies on Windows).
+
+    Called by the collector thread only, cached <= 2 s. Returns dict or None.
+    """
     exe = shutil.which("nvidia-smi")
     if not exe and sys.platform.startswith("win"):
         cand = Path(os.environ.get("SystemRoot") or r"C:\Windows") / "System32" / "nvidia-smi.exe"
@@ -562,7 +1021,7 @@ def _nvidia_smi_gpu():
         r = subprocess.run(
             [
                 exe,
-                "--query-gpu=name,utilization.gpu,memory.used,memory.total,temperature.gpu",
+                "--query-gpu=name,temperature.gpu,memory.used,memory.total,power.draw,power.limit,fan.speed,clocks.current.graphics",
                 "--format=csv,noheader,nounits",
             ],
             capture_output=True,
@@ -574,10 +1033,10 @@ def _nvidia_smi_gpu():
         return None
     if r.returncode != 0:
         return None
-    line = (r.stdout or "").strip().splitlines()
-    if not line:
+    lines = (r.stdout or "").strip().splitlines()
+    if not lines:
         return None
-    parts = [p.strip() for p in line[0].split(",")]
+    parts = [p.strip() for p in lines[0].split(",")]
 
     def num(i):
         if i >= len(parts):
@@ -588,19 +1047,79 @@ def _nvidia_smi_gpu():
         except Exception:
             return None
 
-    name = parts[0] if parts and parts[0] else None
+    name = parts[0] if parts and parts[0] and parts[0].lower() != "[n/a]" else None
     mem_used = num(2)
     mem_total = num(3)
     g = _empty_gpu()
     g["name"] = name
-    g["util"] = num(1)
-    g["temp"] = num(4)
+    g["temp"] = num(1)
     g["vramUsed"] = round(mem_used / 1024.0, 2) if mem_used is not None else None
     g["vramTotal"] = round(mem_total / 1024.0, 2) if mem_total is not None else None
-    if name or g["util"] is not None:
+    g["power"] = num(4)
+    g["powerLimit"] = num(5)
+    g["fan"] = num(6)
+    g["clock"] = num(7)
+    if name:
         g["vendor"] = "nvidia"
-        g["source"] = "nvidia-smi"
+        g["source"] = "nvidia-smi+windows"
     return g
+
+
+def _nvidia_smi_gpu():
+    """Cached nvidia-smi fields (<= 2 s). Never reads utilization.gpu."""
+    val, age = NVIDIA_CACHE.get(2.0)
+    if val is not None:
+        return dict(val) if isinstance(val, dict) else None
+    with NVIDIA_LOCK:
+        val, age = NVIDIA_CACHE.get(2.0)
+        if val is not None:
+            return dict(val) if isinstance(val, dict) else None
+        try:
+            val = _nvidia_smi_fields()
+        except Exception:
+            val = None
+        NVIDIA_CACHE.set(val)
+        return dict(val) if isinstance(val, dict) else None
+
+
+def collect_gpu():
+    """Return (primary_gpu, gpus_list). util comes ONLY from Windows GPU Engine counters."""
+    best = None
+    adapters = {}
+    try:
+        res = GPU_COUNTER.sample()
+        if isinstance(res, dict):
+            best = res.get("best")
+            adapters = res.get("adapters") or {}
+    except Exception:
+        best = None
+        adapters = {}
+    smi = None
+    try:
+        smi = _nvidia_smi_gpu()
+    except Exception:
+        smi = None
+    if smi:
+        g = _empty_gpu()
+        g.update(smi)
+        g["util"] = best
+        if not g.get("vendor"):
+            g["vendor"] = "nvidia"
+        g["source"] = "nvidia-smi+windows"
+        return g, [g]
+    if adapters:
+        gpus = []
+        for _luid, val in sorted(adapters.items(), key=lambda kv: -kv[1]):
+            g = _empty_gpu()
+            g["util"] = val
+            g["source"] = "windows"
+            gpus.append(g)
+        return gpus[0], gpus
+    g = _empty_gpu()
+    if best is not None:
+        g["util"] = best
+        g["source"] = "windows"
+    return g, [g]
 
 
 def build_local_state(prev_cpu, include_gpu=True):
@@ -617,19 +1136,27 @@ def build_local_state(prev_cpu, include_gpu=True):
         cpu = 0.0
     new_prev = cur if cur is not None else prev_cpu
     ram_used, ram_total = _ram()
-    gpu = _empty_gpu()
     if include_gpu:
         try:
-            g = _nvidia_smi_gpu()
-            if g:
-                gpu = g
+            gpu, gpus = collect_gpu()
         except Exception:
-            pass
+            gpu, gpus = _empty_gpu(), [_empty_gpu()]
+    else:
+        gpu, gpus = _empty_gpu(), [_empty_gpu()]
+    net_down, net_up = NET_SAMPLER.sample()
+    try:
+        media_snap = MEDIA_HELPER.snapshot()
+    except Exception:
+        media_snap = {"media": None, "audio": {"volume": 0, "muted": False, "canControl": False}}
+    try:
+        ping = PING_SAMPLER.snapshot()
+    except Exception:
+        ping = None
     state = {
         "ts": now_ms(),
         "host": friendly_host(),
         "os": _os_tag(),
-        "mode": "standalone",
+        "mode": "local",
         "pc": {
             "cpu": cpu,
             "cpuTemp": None,
@@ -637,16 +1164,16 @@ def build_local_state(prev_cpu, include_gpu=True):
             "ramUsedGb": ram_used,
             "ramTotalGb": ram_total,
             "gpu": gpu,
-            "gpus": [gpu],
-            "netDownBps": None,
-            "netUpBps": None,
+            "gpus": gpus,
+            "netDownBps": net_down,
+            "netUpBps": net_up,
             "disks": _disks(),
             "uptimeSec": _uptime_sec(),
             "cpuCores": os.cpu_count(),
         },
-        "media": None,
-        "audio": {"volume": 0, "muted": False, "canControl": False},
-        "ping": None,
+        "media": media_snap["media"],
+        "audio": media_snap["audio"],
+        "ping": ping,
     }
     return state, new_prev
 
@@ -656,82 +1183,253 @@ def local_collector():
     first = True
     while True:
         try:
-            standalone = MODE == "standalone"
-            snap, new_prev = build_local_state(prev, include_gpu=standalone)
+            snap, new_prev = build_local_state(prev, include_gpu=True)
             prev = new_prev
-            if standalone or LOCAL_STATE_CACHE.value is None:
-                LOCAL_STATE_CACHE.set(snap)
-            sleep_s = 0.25 if first else (1.0 if standalone else 1.5)
+            LOCAL_STATE_CACHE.set(snap)
+            time.sleep(0.25 if first else 1.0)
             first = False
-            time.sleep(sleep_s)
         except Exception:
             time.sleep(1.0)
 
 
 def handle_state():
-    global STATE_LAST_REQ, MODE
-    STATE_LAST_REQ = time.time()
-    if MODE == "standalone":
-        val, _ = LOCAL_STATE_CACHE.get(3600)
-        if val is None:
-            try:
-                val, _ = build_local_state(None, include_gpu=False)
-                LOCAL_STATE_CACHE.set(val)
-            except Exception:
-                val = {"ts": now_ms(), "host": friendly_host(), "os": _os_tag(), "mode": "standalone",
-                       "pc": {"cpu": None, "cpuTemp": None, "cpuName": None, "ramUsedGb": None,
-                              "ramTotalGb": None, "gpu": _empty_gpu(), "gpus": [_empty_gpu()],
-                              "netDownBps": None, "netUpBps": None, "disks": [], "uptimeSec": None},
-                       "media": None, "audio": {"volume": 0, "muted": False, "canControl": False}, "ping": None}
-        out = dict(val)
-        out["ok"] = True
-        ts = val.get("ts")
-        out["ageMs"] = max(0, now_ms() - ts) if isinstance(ts, (int, float)) else int((LOCAL_STATE_CACHE.age() or 0) * 1000)
-        return out
-    # serve cache if <= 0.5 s old
-    val, _ = STATE_CACHE.get(0.5)
-    if val is not None:
-        out = dict(val)
-        out["ok"] = True
-        ts = val.get("ts")
-        out["ageMs"] = max(0, now_ms() - ts) if isinstance(ts, (int, float)) else int((STATE_CACHE.age() or 0) * 1000)
-        return out
+    val, _ = LOCAL_STATE_CACHE.get(3600)
+    if val is None:
+        try:
+            val, _ = build_local_state(None, include_gpu=False)
+            LOCAL_STATE_CACHE.set(val)
+        except Exception:
+            val = {
+                "ts": now_ms(),
+                "host": friendly_host(),
+                "os": _os_tag(),
+                "mode": "local",
+                "pc": {
+                    "cpu": None,
+                    "cpuTemp": None,
+                    "cpuName": None,
+                    "ramUsedGb": None,
+                    "ramTotalGb": None,
+                    "gpu": _empty_gpu(),
+                    "gpus": [_empty_gpu()],
+                    "netDownBps": None,
+                    "netUpBps": None,
+                    "disks": [],
+                    "uptimeSec": None,
+                },
+                "media": None,
+                "audio": {"volume": 0, "muted": False, "canControl": False},
+                "ping": None,
+            }
+    out = dict(val)
+    out["ok"] = True
+    ts = val.get("ts")
+    out["ageMs"] = max(0, now_ms() - ts) if isinstance(ts, (int, float)) else int((LOCAL_STATE_CACHE.age() or 0) * 1000)
+    return out
+
+
+# ----------------------------------------------------------------------------
+# /api/work — Hermes fleet, read locally from hermes state.db (read-only)
+# ----------------------------------------------------------------------------
+WORK_CACHE = Cache()
+WORK_LOCK = threading.Lock()
+HERMES_ACTIVE_SEC = 120.0
+HERMES_RECENT_SEC = 3600.0
+
+
+def _hermes_root():
+    local = os.environ.get("LOCALAPPDATA") or os.path.expandvars(r"%LOCALAPPDATA%")
+    return Path(local) / "hermes"
+
+
+def _hermes_profile_dbs():
+    root = _hermes_root()
+    out = []
     try:
-        with STATE_LOCK:
-            val, _ = STATE_CACHE.get(0.5)
-            if val is None:
-                val = fetch_state()
-            out = dict(val)
-            out["ok"] = True
-            ts = val.get("ts")
-            out["ageMs"] = max(0, now_ms() - ts) if isinstance(ts, (int, float)) else int((STATE_CACHE.age() or 0) * 1000)
-            return out
+        if (root / "state.db").is_file():
+            out.append(("default", root / "state.db"))
+        pdir = root / "profiles"
+        if pdir.is_dir():
+            for d in sorted(pdir.iterdir()):
+                try:
+                    if d.is_dir() and (d / "state.db").is_file():
+                        out.append((d.name, d / "state.db"))
+                except Exception:
+                    continue
     except Exception:
-        MODE = "standalone"
-        fallback, _ = build_local_state(None, include_gpu=False)
-        fallback["ok"] = True
-        fallback["ageMs"] = 0
-        return fallback
+        return out
+    return out
 
 
-# ----------------------------------------------------------------------------
-# /api/work
-# ----------------------------------------------------------------------------
-def standalone_work():
-    return {"ok": True, "sessions": [], "hermes": {"online": False, "agents": [], "sessions": []}}
+def _sqlite_ro(db):
+    return sqlite3.connect("file:" + Path(db).as_posix() + "?mode=ro", uri=True, timeout=2.0)
+
+
+def _ms_from_sec(v):
+    if not isinstance(v, (int, float)) or v != v:
+        return None
+    try:
+        if v <= 0:
+            return None
+        if v < 1e12:
+            return int(round(v * 1000))
+        return int(round(v))
+    except Exception:
+        return None
+
+
+def _project_from_cwd(cwd, fallback):
+    if isinstance(cwd, str) and cwd.strip():
+        p = cwd.strip().rstrip("\\/")
+        name = p.replace("/", "\\").split("\\")[-1]
+        if name:
+            return name
+    return fallback or "hermes"
+
+
+def build_work_payload():
+    now = time.time()
+    dbs = _hermes_profile_dbs()
+    if not dbs:
+        return {"ok": True, "sessions": [], "hermes": {"online": False, "agents": []}}
+    agents = []
+    sessions = []
+    any_db = False
+    for prof, db in dbs:
+        try:
+            con = _sqlite_ro(db)
+        except Exception:
+            continue
+        try:
+            any_db = True
+            row = con.execute(
+                "select count(*), "
+                "sum(coalesce(input_tokens,0)+coalesce(output_tokens,0)), "
+                "sum(coalesce(actual_cost_usd, estimated_cost_usd, 0)), "
+                "max(last_activity_at) "
+                "from sessions where coalesce(archived,0)=0 and coalesce(hidden,0)=0"
+            ).fetchone()
+            count = int(row[0] or 0) if row else 0
+            tokens = int(row[1] or 0) if row and row[1] is not None else 0
+            cost = float(row[2] or 0) if row and row[2] is not None else 0.0
+            last_act = row[3] if row else None
+            model = None
+            try:
+                mrow = con.execute(
+                    "select model from sessions where coalesce(archived,0)=0 and coalesce(hidden,0)=0 "
+                    "and model is not null and model != '' group by model order by count(*) desc limit 1"
+                ).fetchone()
+                if mrow:
+                    model = mrow[0]
+            except Exception:
+                model = None
+            last_ms = _ms_from_sec(last_act)
+            busy = bool(last_act and (now - float(last_act)) <= HERMES_ACTIVE_SEC)
+            agents.append({
+                "name": prof,
+                "status": "busy" if busy else "offline",
+                "tokens": tokens,
+                "cost": round(cost, 4),
+                "sessions": count,
+                "lastActive": last_ms,
+                "model": model,
+            })
+            # recent/live sessions for this profile
+            try:
+                cutoff = now - HERMES_RECENT_SEC
+                srows = con.execute(
+                    "select id, source, title, display_name, model, started_at, last_activity_at, "
+                    "input_tokens, output_tokens, cache_read_tokens, reasoning_tokens, cwd, message_count "
+                    "from sessions where coalesce(archived,0)=0 and coalesce(hidden,0)=0 "
+                    "and last_activity_at is not null and last_activity_at >= ? "
+                    "order by last_activity_at desc limit 20",
+                    (cutoff,),
+                ).fetchall()
+            except Exception:
+                srows = []
+            for sr in srows:
+                (sid, source, title, display_name, smodel, started_at, last_activity_at,
+                 in_tok, out_tok, cache_tok, reason_tok, cwd, _msgc) = sr
+                sid_s = str(sid or "")
+                raw_id = sid_s[6:] if sid_s.startswith("local-") else sid_s
+                project = _project_from_cwd(cwd, prof)
+                suffix = raw_id[-6:] if len(raw_id) >= 6 else raw_id
+                nm = (project.lower() + "-" + suffix) if suffix else project.lower()
+                in_t = int(in_tok or 0)
+                out_t = int(out_tok or 0)
+                la_ms = _ms_from_sec(last_activity_at)
+                st_ms = _ms_from_sec(started_at)
+                is_busy = bool(last_activity_at and (now - float(last_activity_at)) <= HERMES_ACTIVE_SEC)
+                ttl = title if isinstance(title, str) and title.strip() else None
+                if not ttl and isinstance(display_name, str) and display_name.strip():
+                    ttl = display_name.strip()
+                sessions.append({
+                    "id": "hermes:" + sid_s,
+                    "tool": "hermes",
+                    "name": nm,
+                    "project": project,
+                    "status": "busy" if is_busy else "idle",
+                    "waitingFor": None,
+                    "since": la_ms,
+                    "startedAt": st_ms,
+                    "pid": None,
+                    "model": smodel,
+                    "effort": None,
+                    "totalTokens": in_t + out_t,
+                    "inputTokens": in_t,
+                    "outputTokens": out_t,
+                    "cachedInputTokens": int(cache_tok or 0),
+                    "reasoningTokens": int(reason_tok or 0),
+                    "lastInputTokens": None,
+                    "contextWindow": None,
+                    "turnStartedAt": None,
+                    "outcome": None,
+                    "lastTool": None,
+                    "title": ttl,
+                    "heartbeat": la_ms,
+                    "recent": True,
+                    "codexCompletedAt": None,
+                    "untitledName": None,
+                    "activity": None,
+                    "activityId": None,
+                    "credits": None,
+                    "contextPercent": None,
+                })
+        except Exception:
+            continue
+        finally:
+            try:
+                con.close()
+            except Exception:
+                pass
+    if not any_db:
+        return {"ok": True, "sessions": [], "hermes": {"online": False, "agents": []}}
+    agents.sort(key=lambda a: (-(a.get("lastActive") or 0)))
+    sessions.sort(key=lambda s: (0 if s.get("status") == "busy" else 1, -(s.get("heartbeat") or 0)))
+    return {
+        "ok": True,
+        "sessions": sessions[:30],
+        "hermes": {"online": True, "titles": True, "agents": agents},
+    }
 
 
 def handle_work():
-    if MODE != "agent":
-        return standalone_work()
+    val, _ = WORK_CACHE.get(2.0)
+    if isinstance(val, dict):
+        out = dict(val)
+        out["ok"] = True
+        return out
     try:
-        _, data = agent_json("/api/work", timeout=3.0)
-        if isinstance(data, dict):
-            data.setdefault("ok", True)
-            return data
-        return {"ok": False, "sessions": [], "hermes": None, "error": "bad agent reply"}
+        with WORK_LOCK:
+            val, _ = WORK_CACHE.get(2.0)
+            if not isinstance(val, dict):
+                val = build_work_payload()
+                WORK_CACHE.set(val)
+            out = dict(val)
+            out["ok"] = True
+            return out
     except Exception:
-        return standalone_work()
+        return {"ok": True, "sessions": [], "hermes": {"online": False, "agents": []}}
 
 
 # ----------------------------------------------------------------------------
@@ -2718,13 +3416,6 @@ def handle_calendar(requested_year=None):
                     })
     except Exception:
         local = []
-    agent_events = []
-    try:
-        _, cal = agent_json("/api/calendar", timeout=2.0)
-        if isinstance(cal, dict) and isinstance(cal.get("events"), list):
-            agent_events = cal["events"]
-    except Exception:
-        agent_events = []
     _maybe_evaluate_announcements()
     g = _google_config()
     connected = bool(str(g.get("refreshToken") or "").strip())
@@ -2734,7 +3425,6 @@ def handle_calendar(requested_year=None):
         google_events, err = _google_calendar_data()
     return {
         "local": local,
-        "agent": agent_events,
         "google": google_events,
         "googleStatus": {
             "connected": connected,
@@ -2763,42 +3453,6 @@ def google_poller():
         except Exception:
             pass
         time.sleep(30)
-
-
-# ----------------------------------------------------------------------------
-# adb reverse
-# ----------------------------------------------------------------------------
-def run_adb_reverse(port):
-    if MODE != "agent":
-        return "skipped (standalone mode)"
-    try:
-        _, info = agent_json("/api/info", timeout=2.5)
-    except Exception as e:
-        return f"skipped (agent unreachable: {e})"
-    adb = info.get("adb")
-    entries = info.get("deviceEntries") or []
-    if not adb or not os.path.isfile(adb):
-        return "skipped (adb not found)"
-    if not entries:
-        return "skipped (no device)"
-    results = []
-    for ent in entries:
-        serial = ent.get("serial") if isinstance(ent, dict) else None
-        if not serial:
-            continue
-        try:
-            r = subprocess.run(
-                [adb, "-s", serial, "reverse", f"tcp:{port}", f"tcp:{port}"],
-                capture_output=True, text=True, timeout=8,
-            )
-            if r.returncode == 0:
-                results.append(f"{serial}: ok")
-            else:
-                msg = (r.stderr or r.stdout or "").strip().replace("\n", " ")
-                results.append(f"{serial}: failed rc={r.returncode} {msg[:160]}")
-        except Exception as e:
-            results.append(f"{serial}: failed {e}")
-    return "; ".join(results) if results else "skipped (no serial)"
 
 
 # ----------------------------------------------------------------------------
@@ -3269,28 +3923,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def route_api_get(self, path, query):
         if path == "/api/health":
-            global MODE
-            agent = False
-            host = None
-            mode = MODE
-            if MODE == "agent":
-                try:
-                    _, st = agent_json("/api/state", timeout=1.5)
-                    agent = True
-                    if isinstance(st, dict):
-                        STATE_CACHE.set(st)
-                        host = st.get("host") or host
-                except Exception:
-                    MODE = "standalone"
-                    mode = "standalone"
-                    agent = False
-            if MODE == "standalone" or not agent:
-                mode = "standalone"
-                agent = False
-                host = friendly_host()
-            if not host:
-                host = friendly_host()
-            return self.send_json({"ok": True, "agent": agent, "host": host, "version": VERSION, "mode": mode})
+            return self.send_json({"ok": True, "host": friendly_host(), "version": VERSION, "mode": "local"})
 
         if path == "/api/state":
             return self.send_json(handle_state())
@@ -3370,32 +4003,43 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(out)
 
         if path == "/api/spectrum":
-            if MODE != "agent":
-                return self.send_json({"shown": False, "active": False, "fps": 0, "b": None, "ok": True})
-            try:
-                _, data = agent_json("/api/spectrum", timeout=1.5)
-                if not isinstance(data, dict):
-                    return self.send_json({"shown": False, "active": False, "fps": 0, "b": None, "ok": False})
-                return self.send_json(data)
-            except Exception as e:
-                return self.send_json({"shown": False, "active": False, "fps": 0, "b": None, "ok": False, "error": "agent unreachable", "detail": str(e)})
+            return self.send_json({"shown": False, "active": False, "fps": 0, "b": None, "ok": True})
 
         if path == "/api/art":
-            if MODE != "agent":
-                return self.send_empty(204)
-            try:
-                status, body, ctype = agent_fetch("/api/art", timeout=3.0)
-                if status == 204 or not body:
-                    return self.send_empty(204)
-                return self.send_bytes(200, body, ctype or "image/jpeg", "no-store")
-            except urllib.error.HTTPError as e:
-                if e.code == 404:
-                    return self.send_empty(204)
-                return self.send_empty(204)
-            except Exception:
-                return self.send_empty(204)
+            return self.handle_art(query)
 
         return self.send_json({"ok": False, "error": "unknown endpoint"}, 404)
+
+    def handle_art(self, query):
+        art_id = ""
+        try:
+            q = urllib.parse.parse_qs(query or "")
+            art_id = (q.get("v") or [""])[0]
+        except Exception:
+            art_id = ""
+        if not art_id or not re.match(r"^[0-9a-fA-F]{6,64}$", art_id):
+            return self.send_empty(204)
+        try:
+            target = None
+            for ext in ("png", "jpg", "jpeg", "webp", "gif"):
+                cand = ART_DIR / (art_id + "." + ext)
+                if cand.is_file():
+                    target = cand
+                    break
+            if target is None:
+                return self.send_empty(204)
+            resolved = target.resolve()
+            try:
+                resolved.relative_to(ART_DIR.resolve())
+            except Exception:
+                return self.send_empty(204)
+            body = resolved.read_bytes()
+            if not body:
+                return self.send_empty(204)
+            ctype = MIME.get(resolved.suffix.lower(), "image/jpeg")
+            return self.send_bytes(200, body, ctype, "no-store")
+        except Exception:
+            return self.send_empty(204)
 
     def route_post(self, path, query):
         try:
@@ -3504,44 +4148,53 @@ class Handler(BaseHTTPRequestHandler):
             action = path[len("/api/media/"):]
             if action not in MEDIA_ACTIONS:
                 return self.send_json({"ok": False, "error": "unknown media action"}, 404)
-            if MODE != "agent":
+            cmd = {"cmd": action}
+            if action == "seek":
+                ms = 0
+                try:
+                    q = urllib.parse.parse_qs(query or "")
+                    ms = int(float((q.get("ms") or ["0"])[0]))
+                except Exception:
+                    ms = 0
+                cmd["ms"] = max(0, ms)
+            res = MEDIA_HELPER.send(cmd)
+            if res is None:
                 return self.send_json({"ok": False, "error": "no_media_source"}, 200)
-            suffix = ("?" + query) if query else ""
-            try:
-                status, body, _ = agent_fetch(f"/api/media/{action}{suffix}", method="POST", body=b"", timeout=4.0)
-                try:
-                    parsed = json.loads(body.decode("utf-8", "replace"))
-                    return self.send_json(parsed, status)
-                except Exception:
-                    return self.send_bytes(status, body, "application/json; charset=utf-8", "no-store")
-            except urllib.error.HTTPError as e:
-                try:
-                    raw = e.read()
-                    return self.send_bytes(e.code, raw, "application/json; charset=utf-8", "no-store")
-                except Exception:
-                    return self.send_json({"ok": False, "error": f"agent http {e.code}"}, e.code)
-            except Exception as e:
-                return self.send_json({"ok": False, "error": "agent unreachable", "detail": str(e)})
+            return self.send_json({"ok": True}, 200)
 
         if path == "/api/volume":
-            if MODE != "agent":
+            st = MEDIA_HELPER.control_state()
+            if not st or not st.get("canControl"):
                 return self.send_json({"ok": False, "error": "no_media_source"}, 200)
-            suffix = ("?" + query) if query else ""
+            q = {}
             try:
-                status, body, _ = agent_fetch(f"/api/volume{suffix}", method="POST", body=b"", timeout=4.0)
+                q = urllib.parse.parse_qs(query or "")
+            except Exception:
+                q = {}
+            cmd = {"cmd": "volume"}
+            op = (q.get("op") or [""])[0]
+            if op == "mute":
+                cmd["mute"] = not bool(st.get("muted"))
+            else:
+                lv = q.get("level")
+                if not lv:
+                    return self.send_json({"ok": False, "error": "bad_level"}, 200)
                 try:
-                    parsed = json.loads(body.decode("utf-8", "replace"))
-                    return self.send_json(parsed, status)
+                    level = int(float(lv[0]))
                 except Exception:
-                    return self.send_bytes(status, body, "application/json; charset=utf-8", "no-store")
-            except urllib.error.HTTPError as e:
-                try:
-                    raw = e.read()
-                    return self.send_bytes(e.code, raw, "application/json; charset=utf-8", "no-store")
-                except Exception:
-                    return self.send_json({"ok": False, "error": f"agent http {e.code}"}, e.code)
-            except Exception as e:
-                return self.send_json({"ok": False, "error": "agent unreachable", "detail": str(e)})
+                    return self.send_json({"ok": False, "error": "bad_level"}, 200)
+                cmd["level"] = max(0, min(100, level))
+            expect = None
+            if "level" in cmd:
+                want_level = cmd["level"]
+                expect = lambda st_: st_.get("volume") == want_level
+            elif "mute" in cmd:
+                want_mute = bool(cmd["mute"])
+                expect = lambda st_: bool(st_.get("muted")) == want_mute
+            newst = MEDIA_HELPER.send(cmd, wait=True, timeout=1.5, expect=expect)
+            if newst is None:
+                return self.send_json({"ok": False, "error": "no_media_source"}, 200)
+            return self.send_json({"ok": True, "volume": newst.get("volume"), "muted": newst.get("muted")}, 200)
 
         return self.send_json({"ok": False, "error": "unknown endpoint"}, 404)
 
@@ -3654,7 +4307,7 @@ def remove_pidfile(p):
 
 
 def main():
-    global PORT, MODE, CONFIG
+    global PORT, CONFIG
     ap = argparse.ArgumentParser(description="Inkwell tablet dashboard server")
     ap.add_argument("--port", type=int, default=None, help="port to listen on (overrides config.json)")
     ap.add_argument("--host", default="0.0.0.0", help="interface to bind (default 0.0.0.0)")
@@ -3690,25 +4343,6 @@ def main():
         print(f"[inkwell] stop the other process or run: python server.py --port {PORT + 1}", flush=True)
         sys.exit(1)
 
-    # agent status / mode detection
-    agent_ok = False
-    try:
-        _, st = agent_json("/api/state", timeout=1.5)
-        STATE_CACHE.set(st)
-        agent_ok = True
-        MODE = "agent"
-    except Exception:
-        agent_ok = False
-        MODE = "standalone"
-    if agent_ok:
-        print(f"[inkwell] PhoneBox agent: reachable at {AGENT}", flush=True)
-    else:
-        print(f"[inkwell] PhoneBox agent: offline — running standalone (local collector)", flush=True)
-
-    # adb reverse (non-fatal)
-    adb_msg = run_adb_reverse(PORT)
-    print(f"[inkwell] adb reverse tcp:{PORT}: {adb_msg}", flush=True)
-
     try:
         server = ThreadingHTTPServer((args.host, PORT), Handler)
     except OSError as e:
@@ -3718,12 +4352,11 @@ def main():
 
     pid_path = write_pidfile(args.pidfile) if args.pidfile else None
 
-    threading.Thread(target=state_poller, name="state-poller", daemon=True).start()
-    threading.Thread(target=local_collector, name="local-collector", daemon=True).start()
     threading.Thread(target=google_poller, name="google-poller", daemon=True).start()
+    start_background_helpers()
 
     ip = lan_ip()
-    print(f"[inkwell] Inkwell v{VERSION} listening on {args.host}:{PORT} (mode: {MODE})", flush=True)
+    print(f"[inkwell] Inkwell v{VERSION} listening on {args.host}:{PORT} (mode: local)", flush=True)
     print(f"[inkwell] Open on this PC: http://localhost:{PORT}", flush=True)
     print(f"[inkwell] On your tablet/phone (same Wi-Fi): http://{ip}:{PORT}", flush=True)
     print("[inkwell] Windows may ask to allow Python through the firewall — click Allow (private networks).", flush=True)

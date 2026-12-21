@@ -10,7 +10,7 @@ Steps:
   3. Stage installer/.cache/layout/ (server, public site files, config.default.json,
      LICENSE, README, embeddable python, icon.ico, launchers).
   4. Build installer/.cache/inkwell.ico (multi-size 16..256) from public/icons/icon-512.png.
-  5. Run ISCC on installer/inkwell.iss -> dist/Inkwell-Setup-1.15.0.exe.
+  5. Run ISCC on installer/inkwell.iss -> dist/Inkwell-Setup-1.16.0.exe.
   6. Print sizes + sha256.
 """
 
@@ -31,7 +31,7 @@ LAYOUT = CACHE / "layout"
 PY_ZIP = CACHE / "python-3.12.7-embed-amd64.zip"
 PY_URL = "https://www.python.org/ftp/python/3.12.7/python-3.12.7-embed-amd64.zip"
 PY_SIZE = 11062583
-VERSION = "1.15.0"
+VERSION = "1.16.0"
 OUT_EXE = ROOT / "dist" / f"Inkwell-Setup-{VERSION}.exe"
 
 SITE_FILES = [
@@ -129,6 +129,11 @@ def stage_layout(ico_path):
         if not src.is_dir():
             raise SystemExit(f"missing public dir: {src}")
         shutil.copytree(src, LAYOUT / "public" / d)
+
+    connector_src = ROOT / "connector"
+    if not (connector_src / "media-helper.ps1").is_file():
+        raise SystemExit(f"missing connector helper: {connector_src / 'media-helper.ps1'}")
+    shutil.copytree(connector_src, LAYOUT / "connector")
 
     shutil.copytree(PYDIR, LAYOUT / "python")
     shutil.copy2(ico_path, LAYOUT / "icon.ico")
