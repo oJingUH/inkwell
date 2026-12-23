@@ -56,7 +56,7 @@ public class MainActivity extends Activity {
 
     private static final String PREFS = "inkwell";
     private static final String KEY_URL = "url";
-    private static final String APP_VERSION = "1.16.0";
+    private static final String APP_VERSION = "1.16.1";
     private static final String HINT_URL = "http://192.168.1.20:8787";
     private static final int BG = 0xFF15110F;
     private static final int CREAM = 0xFFF7ECE2;
@@ -163,8 +163,9 @@ public class MainActivity extends Activity {
         ws.setMediaPlaybackRequiresUserGesture(true);
         ws.setCacheMode(WebSettings.LOAD_DEFAULT);
         ws.setUserAgentString(ws.getUserAgentString() + " InkwellApp/" + APP_VERSION);
-        // Dashboard is sized for 100% text zoom; the tablet's 1.3 system font scale broke the layout fit.
-        ws.setTextZoom(100);
+        // Text size follows Android's system font scale (Settings -> Accessibility -> Font size):
+        // no setTextZoom() pin here. The dashboard CSS is the scaling layer (card headers, rail
+        // header, clock card, weather stats, glance rows and the tab bar wrap instead of clipping).
 
         applyWebViewImeInsets();
 

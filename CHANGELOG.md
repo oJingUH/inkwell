@@ -1,5 +1,34 @@
 # Changelog
 
+## v1.16.1 — 2026-12-23
+
+The **UI legibility + delivery** release: a 12px minimum type size, readable input borders and focus
+rings in every theme, proper `aria-current` on the active tab, larger close targets, unclipped
+Weather/Fleet headers, gzip with ETag/304 caching for the static shell, and Android text scaling that
+respects the system font size instead of clipping.
+
+### UI fixes
+- **12px type floor** — `--fs-micro` and every one-off micro label raised to at least 12px (0 declarations
+  below 12px remain).
+- **Input-border contrast** — new per-theme `--input-edge` token drives `.location-input`, `.pin-input`,
+  `.g-num input`, `.rail-ask` and friends; minimum contrast 3.21:1 across all 10 themes (rail-ask
+  3.47–3.89:1).
+- **Focus ring** — 2px accent `:focus-visible` ring (2px offset) on `#chat-input` and the `.rail-ask`
+  input so keyboard focus is visible on every theme.
+- **`aria-current`** — moved one-at-a-time onto the active tab (`aria-current="page"`), replacing the
+  static class-only marker.
+- **Hit targets** — `.rt-x` close buttons are 24×24 (was smaller, hard to tap on the tablet).
+- **Header truncation** — Weather and Fleet card headers wrap/shrink instead of ellipsis-clipping.
+- **Android text scaling** — removed `setTextZoom(100)` from `MainActivity.java`; the WebView now honours
+  the system font scale and the shell wraps instead of clipping at 100/130/200% (verified in emulation;
+  long labels ellipsis/line-clamp by design).
+
+### Delivery & build
+- **Static gzip + cache** — the stdlib static handler serves gzip (HTML/CSS/JS/manifest/SVG) when
+  `Accept-Encoding` admits it, with `Vary: Accept-Encoding`, `Cache-Control: no-cache` and ETag/304;
+  four shell files 490,774 B raw → 108,093 B gzipped (~78%).
+- Version bump 1.16.1 (`inkwell-shell-v32`, Android versionCode 22).
+
 ## v1.16.0 — 2026-12-21
 
 The **native connector** release: Inkwell now collects PC metrics, media/now-playing/album art/volume and

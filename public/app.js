@@ -116,6 +116,14 @@ function relTime(ms) {
   return days + (days === 1 ? ' day ago' : ' days ago');
 }
 
+function wxMetaText(w) {
+  if (!w) return '';
+  const parts = [];
+  if (w.city) parts.push(w.city);
+  if (w.updated) parts.push(relTime(w.updated));
+  return parts.join(' · ');
+}
+
 function fmtBytesRate(bps) {
   if (typeof bps !== 'number' || !isFinite(bps)) return '—';
   const abs = Math.abs(bps);
@@ -287,7 +295,7 @@ function tickClock() {
   if (clockEls.hm.textContent !== hm) {
     clockEls.hm.textContent = hm;
     const upd = $('#wx-updated');
-    if (upd && S.weather && S.weather.updated) upd.textContent = 'Updated ' + relTime(S.weather.updated);
+    if (upd && S.weather && S.weather.updated) upd.textContent = wxMetaText(S.weather);
   }
   const secTxt = CFG.showSeconds === false ? '' : ':' + ss;
   if (clockEls.sec.textContent !== secTxt) clockEls.sec.textContent = secTxt;
@@ -382,9 +390,9 @@ function renderWeather() {
   }
   const now = w.now || {};
   const info = wmoInfo(now.code);
-  if (label) { label.textContent = w.city ? ('Weather · ' + w.city) : 'Weather'; label.title = label.textContent; }
+  if (label) { label.textContent = 'Weather'; label.title = w.city ? ('Weather · ' + w.city) : 'Weather'; }
   const upd = $('#wx-updated');
-  if (upd) upd.textContent = w.updated ? 'Updated ' + relTime(w.updated) : '';
+  if (upd) upd.textContent = wxMetaText(w);
   if (clockEls) {
     if (clockEls.sunrise) clockEls.sunrise.textContent = fmtSunTime(w.sunrise);
     if (clockEls.sunset) clockEls.sunset.textContent = fmtSunTime(w.sunset);
@@ -948,7 +956,7 @@ function fillHomeFleet(root) {
   const busyCount = sessions.filter((s) => s && s.status === 'busy').length;
   const busyAgents = agents.filter((a) => a && a.status === 'busy').length;
   // One global, accurate running-session count for the whole fleet (sessions are not attributable per agent here).
-  setCount('· ' + busyCount + (busyCount === 1 ? ' running session' : ' running sessions') +
+  setCount(busyCount + (busyCount === 1 ? ' running session' : ' running sessions') +
     (busyAgents ? ' · ' + busyAgents + (busyAgents === 1 ? ' agent busy' : ' agents busy') : ''));
   if (!agents.length) {
     root.appendChild(h('div', 'dim small', 'No agents reported'));
@@ -3163,7 +3171,10 @@ function setPage(page) {
     if (sec) sec.hidden = p !== page;
   });
   document.querySelectorAll('#tabbar .tab').forEach((a) => {
-    a.classList.toggle('active', a.dataset.tab === page);
+    const on = a.dataset.tab === page;
+    a.classList.toggle('active', on);
+    if (on) a.setAttribute('aria-current', 'page');
+    else a.removeAttribute('aria-current');
   });
   try { window.scrollTo(0, 0); } catch (e) { /* ignore */ }
   stopPollers();

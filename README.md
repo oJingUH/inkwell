@@ -57,7 +57,7 @@ Everything you download is on the
 
 ### 1. On your PC (Windows 10/11)
 
-1. Download **`Inkwell-Setup-1.16.0.exe`** and run it.
+1. Download **`Inkwell-Setup-1.16.1.exe`** and run it.
    If Windows shows *"Windows protected your PC"*, click **More info → Run anyway** (the installer is not
    code-signed, so SmartScreen warns about every unknown app).
 2. Click through the installer. It installs only for your user (no admin prompt) and keeps
@@ -68,7 +68,7 @@ Everything you download is on the
 5. A black Inkwell console window shows the address for your tablet — and, on first run, your chat PIN:
 
    ```
-   [inkwell] Inkwell v1.16.0 listening on 0.0.0.0:8787 (mode: local)
+   [inkwell] Inkwell v1.16.1 listening on 0.0.0.0:8787 (mode: local)
    [inkwell] Open on this PC: http://localhost:8787
    [inkwell] On your tablet/phone (same Wi-Fi): http://192.168.1.20:8787
    [inkwell] chat PIN: 123456 (also in config.json)
@@ -81,7 +81,7 @@ Everything you download is on the
 
 **Android app (recommended):**
 
-1. Download **`inkwell-1.16.0.apk`** from the same Releases page.
+1. Download **`inkwell-1.16.1.apk`** from the same Releases page.
 2. Open the downloaded file. Android will ask to allow installing from this source — allow it, then tap
    **Install**.
 3. Open **Inkwell**. On first launch it shows **Connect to Inkwell** — type the address from step 1.5
@@ -91,6 +91,13 @@ Everything you download is on the
 
 *Prefer USB?* Plug the device into the PC, run `adb reverse tcp:8787 tcp:8787` on the PC (adb comes with
 Android platform-tools), and enter `http://127.0.0.1:8787` in the app.
+
+**Text size on Android:** the app follows your device's system font size — **Android Settings →
+Accessibility → Font size** (or **Display → Font size**), then reopen Inkwell. There is no separate
+text-size control inside Inkwell. The dashboard is laid out to take the system scale: at the common
+130% (the tablet's setting) and at 200% the cards wrap and grow rather than clip (card headers, the
+rail header, the clock card, the weather stats, the system glance rows and the tab bar). In a
+browser on any device, use the browser's own zoom.
 
 **Any other device (iPad, laptop, another browser):** open the same `http://<your-pc-ip>:8787` address in
 its browser. The Android app is just a fullscreen wrapper around that page.
@@ -390,7 +397,7 @@ prefer an Edge/Chrome app window, or `--pidfile FILE` to record the server PID.
 - Run from source: `python server.py --port 8790` (everything is in `server.py` and `public/`).
 - Android app: see [`android/`](android/).
 - Windows installer: `python installer/build.py` (uses Inno Setup 6; bundles embeddable Python 3.12.7
-  and writes `dist/Inkwell-Setup-1.16.0.exe`).
+  and writes `dist/Inkwell-Setup-1.16.1.exe`).
 - The local collector and server are stdlib-only; no pip packages required at runtime.
 
 ## Credits / licence

@@ -5,6 +5,7 @@ import argparse
 import base64
 import ctypes
 import copy
+import gzip
 import hashlib
 import hmac
 import html as html_lib
@@ -30,7 +31,7 @@ from email.utils import parsedate_to_datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-VERSION = "1.16.0"
+VERSION = "1.16.1"
 ROOT = Path(__file__).resolve().parent
 PUBLIC = (ROOT / "public").resolve()
 DENVER = {"city": "Denver", "lat": 39.739, "lon": -104.985}
@@ -87,6 +88,8 @@ MIME = {
     ".webp": "image/webp",
 }
 NO_STORE_EXT = {".html", ".js", ".css"}
+# Static text types compressed on the fly when the client accepts gzip.
+GZIP_EXT = {".html", ".css", ".js", ".webmanifest", ".svg"}
 
 
 # ----------------------------------------------------------------------------
@@ -3860,6 +3863,15 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
 
+    def send_not_modified(self, etag, cache, extra=None):
+        self.send_response(304)
+        self.send_header("ETag", etag)
+        if cache:
+            self.send_header("Cache-Control", cache)
+        for k, v in (extra or {}).items():
+            self.send_header(k, v)
+        self.end_headers()
+
     # -- routing --
     def do_GET(self):
         try:
@@ -3909,16 +3921,34 @@ class Handler(BaseHTTPRequestHandler):
         ext = target.suffix.lower()
         ctype = MIME.get(ext, "application/octet-stream")
         if ext in NO_STORE_EXT:
-            cache = "no-store"
+            # App shell: the browser must revalidate before reuse (cheap 304 via ETag).
+            cache = "no-cache"
         elif rel.startswith("assets/") or rel.startswith("icons/") or rel == "manifest.webmanifest":
             cache = "no-cache"
         else:
             cache = "no-store"
         try:
-            body = target.read_bytes()
+            raw = target.read_bytes()
         except Exception:
             return self.send_bytes(404, b"not found", "text/plain; charset=utf-8", "no-store")
-        extra = {"Service-Worker-Allowed": "/"} if rel == "sw.js" else None
+        body = raw
+        gz = False
+        if ext in GZIP_EXT and "gzip" in (self.headers.get("Accept-Encoding") or "").lower():
+            try:
+                packed = gzip.compress(raw, compresslevel=6)
+            except Exception:
+                packed = None
+            if packed is not None and len(packed) < len(raw):
+                body = packed
+                gz = True
+        etag = '"%s%s"' % (hashlib.sha1(raw).hexdigest()[:16], "-gz" if gz else "")
+        extra = {"Vary": "Accept-Encoding", "ETag": etag}
+        if rel == "sw.js":
+            extra["Service-Worker-Allowed"] = "/"
+        if (self.headers.get("If-None-Match") or "").strip() == etag:
+            return self.send_not_modified(etag, cache, extra)
+        if gz:
+            extra["Content-Encoding"] = "gzip"
         return self.send_bytes(200, body, ctype, cache, extra)
 
     def route_api_get(self, path, query):
