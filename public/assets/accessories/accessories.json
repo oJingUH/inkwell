@@ -3,50 +3,522 @@
     {
       "id": "scarf",
       "name": "Scarf",
-      "at": 10,
-      "file": "scarf.png",
-      "rect": [
-        6,
-        20,
-        20,
-        9
-      ]
+      "at": 0,
+      "variants": {
+        "inky": {
+          "image": "assets/accessories/scarf-inky.png",
+          "rect": [
+            4,
+            14,
+            24,
+            8
+          ]
+        },
+        "mochi": {
+          "image": "assets/accessories/scarf-mochi.png",
+          "rect": [
+            4,
+            13,
+            24,
+            8
+          ]
+        },
+        "bloop": {
+          "image": "assets/accessories/scarf-bloop.png",
+          "rect": [
+            4,
+            17,
+            24,
+            8
+          ]
+        },
+        "watt": {
+          "image": "assets/accessories/scarf-watt.png",
+          "rect": [
+            4,
+            14,
+            24,
+            8
+          ]
+        },
+        "pip": {
+          "image": "assets/accessories/scarf-pip.png",
+          "rect": [
+            3,
+            15,
+            26,
+            8
+          ]
+        }
+      }
     },
     {
       "id": "hat",
       "name": "Hat",
-      "at": 25,
-      "file": "hat.png",
-      "rect": [
-        9,
-        0,
-        13,
-        6
-      ]
+      "at": 0,
+      "variants": {
+        "inky": {
+          "image": "assets/accessories/hat-inky.png",
+          "rect": [
+            7,
+            0,
+            18,
+            6
+          ]
+        },
+        "mochi": {
+          "image": "assets/accessories/hat-mochi.png",
+          "rect": [
+            11,
+            0,
+            11,
+            6
+          ]
+        },
+        "bloop": {
+          "image": "assets/accessories/hat-bloop.png",
+          "rect": [
+            6,
+            0,
+            20,
+            6
+          ]
+        },
+        "watt": {
+          "image": "assets/accessories/hat-watt.png",
+          "rect": [
+            7,
+            0,
+            18,
+            6
+          ]
+        },
+        "pip": {
+          "image": "assets/accessories/hat-pip.png",
+          "rect": [
+            11,
+            0,
+            10,
+            6
+          ]
+        }
+      }
     },
     {
       "id": "party",
       "name": "Party hat",
-      "at": 50,
-      "file": "party.png",
-      "rect": [
-        9,
-        0,
-        13,
-        6
-      ]
+      "at": 0,
+      "variants": {
+        "inky": {
+          "image": "assets/accessories/party-inky.png",
+          "rect": [
+            7,
+            0,
+            18,
+            6
+          ]
+        },
+        "mochi": {
+          "image": "assets/accessories/party-mochi.png",
+          "rect": [
+            11,
+            0,
+            10,
+            6
+          ]
+        },
+        "bloop": {
+          "image": "assets/accessories/party-bloop.png",
+          "rect": [
+            6,
+            0,
+            20,
+            6
+          ]
+        },
+        "watt": {
+          "image": "assets/accessories/party-watt.png",
+          "rect": [
+            7,
+            0,
+            18,
+            6
+          ]
+        },
+        "pip": {
+          "image": "assets/accessories/party-pip.png",
+          "rect": [
+            11,
+            0,
+            10,
+            6
+          ]
+        }
+      }
     },
     {
       "id": "crown",
       "name": "Crown",
-      "at": 100,
-      "file": "crown.png",
-      "rect": [
-        10,
-        0,
-        12,
-        6
-      ]
+      "at": 0,
+      "variants": {
+        "inky": {
+          "image": "assets/accessories/crown-inky.png",
+          "rect": [
+            10,
+            0,
+            12,
+            6
+          ]
+        },
+        "mochi": {
+          "image": "assets/accessories/crown-mochi.png",
+          "rect": [
+            11,
+            0,
+            10,
+            6
+          ]
+        },
+        "bloop": {
+          "image": "assets/accessories/crown-bloop.png",
+          "rect": [
+            9,
+            0,
+            14,
+            6
+          ]
+        },
+        "watt": {
+          "image": "assets/accessories/crown-watt.png",
+          "rect": [
+            10,
+            0,
+            12,
+            6
+          ]
+        },
+        "pip": {
+          "image": "assets/accessories/crown-pip.png",
+          "rect": [
+            11,
+            0,
+            10,
+            6
+          ]
+        }
+      }
+    },
+    {
+      "id": "halo",
+      "name": "Halo",
+      "at": 0,
+      "variants": {
+        "inky": {
+          "image": "assets/accessories/halo-inky.png",
+          "rect": [
+            9,
+            0,
+            14,
+            3
+          ]
+        },
+        "mochi": {
+          "image": "assets/accessories/halo-mochi.png",
+          "rect": [
+            9,
+            0,
+            14,
+            3
+          ]
+        },
+        "bloop": {
+          "image": "assets/accessories/halo-bloop.png",
+          "rect": [
+            8,
+            0,
+            16,
+            3
+          ]
+        },
+        "watt": {
+          "image": "assets/accessories/halo-watt.png",
+          "rect": [
+            9,
+            0,
+            14,
+            3
+          ]
+        },
+        "pip": {
+          "image": "assets/accessories/halo-pip.png",
+          "rect": [
+            10,
+            0,
+            12,
+            3
+          ]
+        }
+      }
+    },
+    {
+      "id": "flowercrown",
+      "name": "Flower crown",
+      "at": 0,
+      "variants": {
+        "inky": {
+          "image": "assets/accessories/flowercrown-inky.png",
+          "rect": [
+            9,
+            0,
+            14,
+            5
+          ]
+        },
+        "mochi": {
+          "image": "assets/accessories/flowercrown-mochi.png",
+          "rect": [
+            11,
+            0,
+            10,
+            5
+          ]
+        },
+        "bloop": {
+          "image": "assets/accessories/flowercrown-bloop.png",
+          "rect": [
+            8,
+            0,
+            16,
+            5
+          ]
+        },
+        "watt": {
+          "image": "assets/accessories/flowercrown-watt.png",
+          "rect": [
+            9,
+            0,
+            14,
+            5
+          ]
+        },
+        "pip": {
+          "image": "assets/accessories/flowercrown-pip.png",
+          "rect": [
+            11,
+            0,
+            10,
+            5
+          ]
+        }
+      }
+    },
+    {
+      "id": "wings",
+      "name": "Wings",
+      "at": 0,
+      "variants": {
+        "inky": {
+          "image": "assets/accessories/wings-inky.png",
+          "rect": [
+            0,
+            11,
+            32,
+            13
+          ]
+        },
+        "mochi": {
+          "image": "assets/accessories/wings-mochi.png",
+          "rect": [
+            0,
+            11,
+            32,
+            13
+          ]
+        },
+        "bloop": {
+          "image": "assets/accessories/wings-bloop.png",
+          "rect": [
+            0,
+            11,
+            32,
+            13
+          ]
+        },
+        "watt": {
+          "image": "assets/accessories/wings-watt.png",
+          "rect": [
+            0,
+            11,
+            32,
+            13
+          ]
+        },
+        "pip": {
+          "image": "assets/accessories/wings-pip.png",
+          "rect": [
+            0,
+            11,
+            32,
+            13
+          ]
+        }
+      }
+    },
+    {
+      "id": "cape",
+      "name": "Cape",
+      "at": 0,
+      "variants": {
+        "inky": {
+          "image": "assets/accessories/cape-inky.png",
+          "rect": [
+            2,
+            14,
+            28,
+            11
+          ]
+        },
+        "mochi": {
+          "image": "assets/accessories/cape-mochi.png",
+          "rect": [
+            2,
+            13,
+            28,
+            11
+          ]
+        },
+        "bloop": {
+          "image": "assets/accessories/cape-bloop.png",
+          "rect": [
+            2,
+            17,
+            28,
+            11
+          ]
+        },
+        "watt": {
+          "image": "assets/accessories/cape-watt.png",
+          "rect": [
+            2,
+            14,
+            28,
+            11
+          ]
+        },
+        "pip": {
+          "image": "assets/accessories/cape-pip.png",
+          "rect": [
+            1,
+            15,
+            30,
+            11
+          ]
+        }
+      }
+    },
+    {
+      "id": "balloon",
+      "name": "Balloon",
+      "at": 0,
+      "variants": {
+        "inky": {
+          "image": "assets/accessories/balloon-inky.png",
+          "rect": [
+            21,
+            0,
+            9,
+            15
+          ]
+        },
+        "mochi": {
+          "image": "assets/accessories/balloon-mochi.png",
+          "rect": [
+            21,
+            0,
+            9,
+            14
+          ]
+        },
+        "bloop": {
+          "image": "assets/accessories/balloon-bloop.png",
+          "rect": [
+            21,
+            0,
+            9,
+            18
+          ]
+        },
+        "watt": {
+          "image": "assets/accessories/balloon-watt.png",
+          "rect": [
+            21,
+            0,
+            9,
+            15
+          ]
+        },
+        "pip": {
+          "image": "assets/accessories/balloon-pip.png",
+          "rect": [
+            21,
+            0,
+            9,
+            16
+          ]
+        }
+      }
+    },
+    {
+      "id": "sparkles",
+      "name": "Sparkles",
+      "at": 0,
+      "variants": {
+        "inky": {
+          "image": "assets/accessories/sparkles-inky.png",
+          "rect": [
+            0,
+            0,
+            32,
+            24
+          ]
+        },
+        "mochi": {
+          "image": "assets/accessories/sparkles-mochi.png",
+          "rect": [
+            0,
+            0,
+            32,
+            24
+          ]
+        },
+        "bloop": {
+          "image": "assets/accessories/sparkles-bloop.png",
+          "rect": [
+            0,
+            0,
+            32,
+            24
+          ]
+        },
+        "watt": {
+          "image": "assets/accessories/sparkles-watt.png",
+          "rect": [
+            0,
+            0,
+            32,
+            24
+          ]
+        },
+        "pip": {
+          "image": "assets/accessories/sparkles-pip.png",
+          "rect": [
+            0,
+            0,
+            32,
+            24
+          ]
+        }
+      }
     }
   ]
 }
