@@ -18,7 +18,7 @@ phone, or desktop. It shows:
 - **Hermes** — chat with Hermes Agent (PIN protected), recent sessions, cron jobs and a dashboard link.
 - **System** — CPU, GPU, RAM, disks, network, uptime and a 60-second history chart.
 - **Calendar** — month view plus upcoming events from `events.json` and (optionally) Google Calendar, with US federal holidays built in (observed-date markers and a holiday row in *Upcoming*), an Inbox card (newest 15 emails) and companion announcements.
-- **Pet** — the companion's home base: a big animated preview of your chosen buddy, its name (rename right there), mood / energy / happiness, milestones and accessories, one-tap **Pet**, **Play**, **Treat**, **Nap**, **Wake** and **Focus** actions, a plain-language "What Inky can do" card with tappable examples (ask, timers, focus, briefing, barks), stats and history (timers, pets, plays, treats, focus today + streak, days together) and Customise (character picker, rename, sound + barks toggles — all synced with Settings).
+- **Pet** — the companion's home base: a big animated preview of your chosen buddy, its name (rename right there), mood, milestones and accessories, one-tap **Pet**, **Play**, **Treat**, **Nap**, **Wake** and **Focus** actions, a plain-language "What Inky can do" card with tappable examples (ask, timers, focus, briefing, barks), stats and history (timers, pets, plays, treats, focus today + streak, days together) and Customise (character picker, rename, sound + barks toggles — all synced with Settings).
 
 It comes with **ten themes** — five green skins (Phosphor, Cyberdeck, LimeWire, Mainframe, Moss),
 Ember, plus the four newer ones (Sakura, Abyssal, Drafting Paper — the light one — and Sunset Drive) — and **five pixel companions** — Inky, Mochi,
@@ -37,10 +37,7 @@ mail, running timers — also shown on your first ask or pet tap). Start a **foc
 ends you get a chime and "Focus done — stretch. 💪", and the rail keeps a chip of today's sessions and
 your day streak (`focus cancel` stops one). Your companion also has **moods** (happy, neutral, sleepy,
 excited) that follow petting, play, treats, time of day and recent activity — the little `mood:` line
-in the rail shows the current one, and its idle remarks match. The companion also has tiny
-**energy** and **happiness** stats (`⚡` / `♥` in the rail): it loses a little energy while awake and
-recovers while napping (sleep, focus sessions or while the dashboard is closed), happiness rises with
-petting, play and treats and drifts down slowly when unused. Come back after two or more days and it
+in the rail shows the current one, and its idle remarks match. Come back after two or more days and it
 greets you with a small welcome-back bubble. Pet it often: at 5 / 10 / 25 / 50 / 100 pets it throws a
 little hooray, and pet-milestone accessories (scarf, hat, party hat, crown) appear on the sprite when
 the accessory art is installed. Rename your companion in **Settings → Pet**, or head to the **Pet** tab to see everything it can do, check its stats and history, and use the action buttons (pet, play, treat, nap, wake, focus).
