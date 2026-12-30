@@ -3445,7 +3445,7 @@ async function chooseCharacter(id) {
   updateCharTiles();
   updateHabitat();
   syncPetNameInput();
-  try { initMascotStats(); } catch (e) { /* ignore */ }
+  try { mascotSeenTouch(); } catch (e) { /* ignore */ }
   try { syncAccessories(); } catch (e) { /* ignore */ }
   try { renderPetTab(); } catch (e) { /* ignore */ }
   // When the mascot stays behind the sheet overlay (portrait), the picked preview hops instead.
@@ -4570,143 +4570,49 @@ function noteMascotActivity(kind) {
   return computeMascotMood();
 }
 
-/* ---- tamagotchi-lite: companion stats (inkwell.mascot.stats) ---- */
-const STATS_KEY = 'inkwell.mascot.stats';
+/* ---- last-seen tracking (drives missed-you; retired inkwell.mascot.stats) ---- */
 const MISSED_MS = 2 * 86400000;
-const STATS_DEFAULTS = { energy: 70, happy: 65 };
-const STATS_BUMPS = { boop: [-0.5, 1], pet: [-1, 4], play: [-5, 8], treat: [-1, 6], focus: [8, 2] };
+const SEEN_KEY = 'inkwell.mascot.seen';
+const LEGACY_STATS_KEY = 'inkwell.mascot.stats';
 let welcomeBackBusy = false;
 
-function roundStat(v) { return Math.round(v * 10) / 10; }
-
-function clampStat(v, lo, hi) {
-  const n = Number(v);
-  if (!isFinite(n)) return lo;
-  return Math.max(lo, Math.min(hi, n));
-}
-
-function statsRead() {
+function seenRead() {
   try {
-    const o = JSON.parse(petLSGet(STATS_KEY, '{}'));
+    const o = JSON.parse(petLSGet(SEEN_KEY, '{}'));
     if (o && typeof o === 'object' && !Array.isArray(o)) return o;
   } catch (e) { /* ignore */ }
   return {};
 }
 
-function statsWrite(o) {
-  petLSSet(STATS_KEY, JSON.stringify(o && typeof o === 'object' ? o : {}));
+function seenWrite(m) {
+  petLSSet(SEEN_KEY, JSON.stringify(m && typeof m === 'object' ? m : {}));
 }
 
-function mascotStatsId() {
-  return currentCharId();
-}
-
-function normStatsRec(rec, now) {
-  const out = { energy: STATS_DEFAULTS.energy, happy: STATS_DEFAULTS.happy, lastSeen: now };
-  if (rec && typeof rec === 'object') {
-    if (typeof rec.energy === 'number' && isFinite(rec.energy)) out.energy = clampStat(rec.energy, 0, 100);
-    if (typeof rec.happy === 'number' && isFinite(rec.happy)) out.happy = clampStat(rec.happy, 0, 100);
-    if (typeof rec.lastSeen === 'number' && isFinite(rec.lastSeen) && rec.lastSeen > 0) out.lastSeen = Math.min(rec.lastSeen, now);
-  }
-  return out;
-}
-
-function mascotResting() {
-  if (focusTimerActive()) return true;
-  if (inky && typeof inky._state === 'function') {
-    try { if (inky._state().mood === 'sleep') return true; } catch (e) { /* ignore */ }
-  }
-  return false;
-}
-
-function accrueStats(rec, elapsedMs, resting) {
-  const hrs = Math.max(0, Math.min(elapsedMs, 7 * 86400000)) / 3600000;
-  if (hrs <= 0) return;
-  rec.energy = roundStat(clampStat(rec.energy + (resting ? 12 : -4) * hrs, 5, 100));
-  rec.happy = roundStat(clampStat(rec.happy - 1 * hrs, 15, 100));
-}
-
-function renderMascotStats() {
-  const box = $('#rail-stats');
-  if (!box) return;
-  const all = statsRead();
-  const raw = all[mascotStatsId()];
-  if (!raw || typeof raw !== 'object') { box.hidden = true; try { renderPetTab(); } catch (e) { /* ignore */ } return; }
-  const rec = normStatsRec(raw, Date.now());
-  const e = Math.round(rec.energy);
-  const h = Math.round(rec.happy);
-  const en = $('#rs-energy');
-  const hp = $('#rs-happy');
-  if (en) en.textContent = '⚡ ' + e;
-  if (hp) hp.textContent = '♥ ' + h;
-  const label = 'Energy ' + e + ', happiness ' + h;
-  box.setAttribute('aria-label', label);
-  box.title = label;
-  box.hidden = false;
-  try { renderPetTab(); } catch (e) { /* ignore */ }
-}
-
-function initMascotStats() {
-  const id = mascotStatsId();
+function mascotSeenAway() {
+  const id = currentCharId();
   const now = Date.now();
-  const all = statsRead();
-  const prev = all[id];
+  const map = seenRead();
+  let last = map[id];
+  if (!(typeof last === 'number' && isFinite(last) && last > 0)) {
+    // one-time carry-over from the retired stats record
+    try {
+      const old = JSON.parse(petLSGet(LEGACY_STATS_KEY, '{}'));
+      const rec = old && typeof old === 'object' ? old[id] : null;
+      if (rec && typeof rec.lastSeen === 'number' && isFinite(rec.lastSeen) && rec.lastSeen > 0) last = rec.lastSeen;
+    } catch (e) { /* ignore */ }
+  }
   let awayMs = 0;
-  let rec;
-  if (prev && typeof prev === 'object') {
-    rec = normStatsRec(prev, now);
-    awayMs = Math.max(0, now - rec.lastSeen);
-    accrueStats(rec, awayMs, true); // away from the dashboard = napping
-  } else {
-    rec = { energy: STATS_DEFAULTS.energy, happy: STATS_DEFAULTS.happy, lastSeen: now };
-  }
-  rec.lastSeen = now;
-  all[id] = rec;
-  statsWrite(all);
-  renderMascotStats();
-  return { awayMs: awayMs, days: Math.floor(awayMs / 86400000), energy: rec.energy, happy: rec.happy };
+  if (typeof last === 'number' && isFinite(last) && last > 0) awayMs = Math.max(0, now - Math.min(last, now));
+  map[id] = now;
+  seenWrite(map);
+  try { localStorage.removeItem(LEGACY_STATS_KEY); } catch (e) { /* ignore */ }
+  return { awayMs: awayMs, days: Math.floor(awayMs / 86400000) };
 }
 
-function tickMascotStats(opts) {
-  const id = mascotStatsId();
-  const now = Date.now();
-  const all = statsRead();
-  const prev = all[id];
-  const rec = prev ? normStatsRec(prev, now) : { energy: STATS_DEFAULTS.energy, happy: STATS_DEFAULTS.happy, lastSeen: now };
-  const elapsed = Math.max(0, now - rec.lastSeen);
-  const resting = opts && typeof opts.resting === 'boolean' ? opts.resting : mascotResting();
-  accrueStats(rec, elapsed, resting);
-  rec.lastSeen = now;
-  all[id] = rec;
-  statsWrite(all);
-  renderMascotStats();
-  return rec;
-}
-
-function noteMascotStats(kind) {
-  const bump = STATS_BUMPS[String(kind || '')];
-  if (!bump) return null;
-  const id = mascotStatsId();
-  const now = Date.now();
-  const all = statsRead();
-  const prev = all[id];
-  const rec = prev ? normStatsRec(prev, now) : { energy: STATS_DEFAULTS.energy, happy: STATS_DEFAULTS.happy, lastSeen: now };
-  const elapsed = Math.max(0, now - rec.lastSeen);
-  if (elapsed > 0) accrueStats(rec, elapsed, mascotResting());
-  rec.energy = roundStat(clampStat(rec.energy + bump[0], 0, 100));
-  rec.happy = roundStat(clampStat(rec.happy + bump[1], 0, 100));
-  rec.lastSeen = now;
-  all[id] = rec;
-  statsWrite(all);
-  renderMascotStats();
-  return rec;
-}
-
-function mascotStatsSnapshot() {
-  const id = mascotStatsId();
-  const all = statsRead();
-  const now = Date.now();
-  return { id: id, rec: all[id] ? normStatsRec(all[id], now) : null, all: all };
+function mascotSeenTouch() {
+  const map = seenRead();
+  map[currentCharId()] = Date.now();
+  seenWrite(map);
 }
 
 /* ---- missed-you (2+ days away) ---- */
@@ -4844,7 +4750,6 @@ function scheduleInteractionBriefing() {
 
 function handleMascotInteract(kind) {
   try { noteMascotActivity(kind); } catch (e) { /* ignore */ }
-  try { noteMascotStats(kind); } catch (e) { /* ignore */ }
   try { petHistoryNote(String(kind)); } catch (e) { /* ignore */ }
   if (String(kind) === 'pet') { try { syncAccessories(); } catch (e) { /* ignore */ } }
   if (briefingPending()) maybeDailyBriefing('pet');
@@ -4928,16 +4833,6 @@ function fmtPetDate(ms) {
   const d = new Date(ms);
   if (isNaN(d.getTime())) return '—';
   return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-}
-
-function setPetVital(barSel, numSel, val) {
-  const bar = $(barSel);
-  const num = $(numSel);
-  if (bar) bar.style.width = (val == null ? 0 : Math.max(0, Math.min(100, val))) + '%';
-  if (num) {
-    num.textContent = val == null ? '—' : String(val);
-    num.classList.toggle('dim', val == null);
-  }
 }
 
 function setPetStat(sel, val) {
@@ -5056,11 +4951,6 @@ function renderPetTab() {
     moodEl.textContent = 'mood: ' + mood;
     moodEl.dataset.mood = mood;
   }
-
-  const snap = mascotStatsSnapshot();
-  const rec = snap && snap.rec ? snap.rec : null;
-  setPetVital('#pet-vital-energy', '#pet-vital-energy-n', rec ? Math.round(rec.energy) : null);
-  setPetVital('#pet-vital-happy', '#pet-vital-happy-n', rec ? Math.round(rec.happy) : null);
 
   renderPetMilestones();
   renderPetAccessories();
@@ -5592,7 +5482,6 @@ function fireTimerAlert(t) {
       if (ctl && typeof ctl.setMood === 'function') ctl.setMood('wow');
     } catch (e) { /* ignore */ }
     try { noteMascotActivity('focus'); } catch (e) { /* ignore */ }
-    try { noteMascotStats('focus'); } catch (e) { /* ignore */ }
     setTimeout(() => {
       try { computeMood(); } catch (e) { /* ignore */ }
       try { computeMascotMood(); } catch (e) { /* ignore */ }
@@ -6338,11 +6227,6 @@ window.inkwellPet = {
     stageReact: reactPetStage,
   },
   tama: {
-    stats: mascotStatsSnapshot,
-    init: initMascotStats,
-    tick: tickMascotStats,
-    note: noteMascotStats,
-    render: renderMascotStats,
     name: currentPetName,
     setName: setPetName,
     accessories: accessorySnapshot,
@@ -6507,18 +6391,18 @@ async function init() {
   try { computeMascotMood(); } catch (e) { /* ignore */ }
   setInterval(() => { try { computeMascotMood(); } catch (e) { /* ignore */ } }, 60000);
 
-  // tamagotchi-lite stats: init (away gap -> rest + missed-you), 60 s tick, accessory sync
+  // accessory sync + last-seen tracking (missed-you)
   if (inky && typeof inky.setAccessoryCatalog === 'function') {
     try { inky.setAccessoryCatalog(accessoryCatalog); } catch (e) { /* ignore */ }
   }
   try { syncAccessories(); } catch (e) { /* ignore */ }
-  let bootStats = null;
-  try { bootStats = initMascotStats(); } catch (e) { bootStats = null; }
-  setInterval(() => { try { tickMascotStats(); } catch (e) { /* ignore */ } }, 60000);
+  let bootSeen = null;
+  try { bootSeen = mascotSeenAway(); } catch (e) { bootSeen = null; }
+  setInterval(() => { try { mascotSeenTouch(); } catch (e) { /* ignore */ } }, 60000);
   window.addEventListener('visibilitychange', () => {
-    if (!document.hidden) { try { tickMascotStats(); } catch (e) { /* ignore */ } }
+    if (!document.hidden) { try { mascotSeenTouch(); } catch (e) { /* ignore */ } }
   });
-  const welcomeShown = (bootStats && bootStats.awayMs >= MISSED_MS) ? scheduleMissedYou(bootStats.days) : false;
+  const welcomeShown = (bootSeen && bootSeen.awayMs >= MISSED_MS) ? scheduleMissedYou(bootSeen.days) : false;
   if (!welcomeShown) {
     setTimeout(() => { if (briefingPending()) maybeDailyBriefing('open'); }, 1000);
   }

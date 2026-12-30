@@ -1,5 +1,16 @@
 # Changelog
 
+## v1.17.1 — 2026-12-30
+
+Removed the dead companion ⚡ Energy / ♥ Happiness readouts — they were display-only with no consumer.
+
+### Removed
+- **Companion energy / happiness stats** — the rail `⚡`/`♥` pill, the Pet tab Energy and Happiness
+  bars, their CSS and the `inkwell.mascot.stats` JS (accrual, ticks, `window.inkwellPet.tama` hooks).
+  The ≥2-day "missed you" welcome-back line and daily-briefing follow-up stay, now driven by a small
+  per-pet last-seen record (`inkwell.mascot.seen`); an existing `inkwell.mascot.stats` record is
+  carried over once and then deleted on boot.
+
 ## v1.17.0 — 2026-12-30
 
 The **art refresh** release: every pixel-art asset was regenerated from `assets_src/` — companions,

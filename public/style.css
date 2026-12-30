@@ -413,31 +413,6 @@ main {
   color: var(--ink);
 }
 .habitat-weather[hidden] { display: none; }
-/* tamagotchi-lite: energy / happiness stats row (open habitat field, between HUD stack and pet) */
-.rail-stats {
-  position: absolute;
-  left: 12px;
-  top: 320px;
-  z-index: 4;
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  padding: 2px 9px;
-  border-radius: 999px;
-  background: rgba(0, 0, 0, .38);
-  border: 1px solid var(--edge);
-  color: var(--ink);
-  font-size: var(--fs-micro);
-  font-weight: 600;
-  line-height: 1.45;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  pointer-events: none;
-}
-.rail-stats[hidden] { display: none; }
-.rs-item { display: inline-flex; align-items: center; gap: 3px; }
-.rs-energy { color: var(--amber); }
-.rs-happy { color: var(--coral); }
 .hab-wx-icon { display: inline-flex; width: 16px; height: 16px; }
 .hab-wx-icon svg { width: 100%; height: 100%; }
 .page[hidden] { display: none; }
@@ -3091,12 +3066,6 @@ button:disabled { cursor: default; }
 .pet-mood-chip[data-mood="excited"] { color: var(--accent); border-color: rgba(var(--accent-rgb), .45); }
 .pet-mood-chip[data-mood="sleepy"] { color: var(--muted); border-style: dashed; }
 .pet-charline { font-size: 12.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.pet-vitals { display: flex; flex-direction: column; gap: 6px; }
-.pv-row { display: flex; align-items: center; gap: 8px; font-size: 12.5px; }
-.pv-k { flex: 0 0 74px; color: var(--muted); font-weight: 600; white-space: nowrap; }
-.pv-bar { flex: 1 1 auto; min-width: 30px; }
-.pv-v { flex: 0 0 30px; text-align: right; font-weight: 700; }
-.pv-v.dim { color: var(--dim-text); }
 .pet-milestones, .pet-accessories { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; min-width: 0; }
 .pm-k { font-size: var(--fs-micro); color: var(--muted); font-weight: 600; margin-right: 2px; }
 .pm-chip {
@@ -3463,7 +3432,6 @@ html[data-theme="sakura"] .tab.active .pill svg { background: var(--accent); box
 html[data-theme="sakura"] .rail { border-radius: 24px; }
 html[data-theme="sakura"] .rt-chip,
 html[data-theme="sakura"] .habitat-weather,
-html[data-theme="sakura"] .rail-stats,
 html[data-theme="sakura"] .rail-ask { background: rgba(29, 20, 32, .78); border-color: var(--edge); }
 html[data-theme="sakura"] .rail-ask { border-color: var(--input-edge); }
 
@@ -3545,7 +3513,6 @@ html[data-theme="abyssal"] .bar > i { box-shadow: 0 0 8px rgba(79, 230, 224, .25
 html[data-theme="abyssal"] .rail { border-radius: 14px; }
 html[data-theme="abyssal"] .rt-chip,
 html[data-theme="abyssal"] .habitat-weather,
-html[data-theme="abyssal"] .rail-stats,
 html[data-theme="abyssal"] .rail-ask { background: rgba(6, 22, 34, .80); }
 
 /* ---------- drafting (the light theme) ---------- */
@@ -3641,7 +3608,6 @@ html[data-theme="drafting"] .rail-head .label { color: var(--ink); }
 html[data-theme="drafting"] .rail-mood { color: var(--muted); }
 html[data-theme="drafting"] .rt-chip,
 html[data-theme="drafting"] .habitat-weather,
-html[data-theme="drafting"] .rail-stats,
 html[data-theme="drafting"] .rail-ask,
 html[data-theme="drafting"] .hab-tool { background: rgba(251, 248, 239, .86); color: var(--ink); border-color: var(--edge); }
 html[data-theme="drafting"] .rail-ask { border-color: var(--input-edge); }
@@ -3745,7 +3711,6 @@ html[data-theme="sunset"] .rail::after {
 }
 html[data-theme="sunset"] .rt-chip,
 html[data-theme="sunset"] .habitat-weather,
-html[data-theme="sunset"] .rail-stats,
 html[data-theme="sunset"] .rail-ask { background: rgba(21, 10, 40, .80); border-color: var(--edge-strong); }
 html[data-theme="sunset"] .rail-ask { border-color: var(--input-edge); }
 
@@ -3842,7 +3807,6 @@ html[data-theme="moss"] .clock-time { text-shadow: 0 0 18px rgba(216, 198, 106, 
 html[data-theme="moss"] .rail { border-color: var(--edge-strong); box-shadow: none; }
 html[data-theme="moss"] .rt-chip,
 html[data-theme="moss"] .habitat-weather,
-html[data-theme="moss"] .rail-stats,
 html[data-theme="moss"] .rail-ask { background: rgba(12, 22, 16, .80); border-color: var(--edge-strong); }
 html[data-theme="moss"] .rail-ask { border-color: var(--input-edge); }
 html[data-theme="moss"] .label { letter-spacing: .15em; }
