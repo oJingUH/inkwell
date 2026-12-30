@@ -1,17 +1,19 @@
 #!/usr/bin/env python3
-"""Inkwell companion accessories — 32x32 pixel sprites (owned by Episteme, art lane).
+"""Inkwell companion accessories - 32x32 pixel sprites (art lane).
 
 The client (public/mascot.js) draws each accessory over the pet's 32x32 cell using
 `rect: [x, y, w, h]` as BOTH source and destination box, i.e. the sprite keeps the
 exact position it has inside its 32x32 PNG. One rect per accessory, so placement is
-a compromise that has to read on all five companions (squid, cat, slime, robot, owl):
+a compromise that has to read on all five companions (squid, cat, slime, robot, owl).
 
-  scarf  band + knot at y=19..25   -> necks of cat/robot/owl, mid-body of slime,
-                                      mantle base / tentacle collar of the squid
-  hat    brim at y=8, crown y=3..7 -> sits just above every head (slime's dome top
-                                      is y=10, the others y=1..6)
-  party  cone y=0..8               -> same perch, drawn after the hat
-  crown  y=0..6                    -> same perch, drawn last
+Placement for the 'Neon Sticker' companion sprites (see assets_src/artkit.py):
+
+  scarf  band y=21..24, knot tail y=24..27   -> collars sit below every mouth
+        (inky tentacles, mochi body, bloop dome, watt chassis, pip chest)
+  hat    crown y=1..5, brim y=5..6           -> perches on every head; slime's dome
+        top is row 7, so the brim lands right on it
+  party  cone y=0..6, brim y=7               -> same perch, drawn after the hat
+  crown  spikes y=1..4, band y=5..6          -> same perch, drawn last
 
 The app renders every unlocked accessory at once (cumulative, catalog order), so the
 stack reads as scarf -> hat -> party -> crown with the later items on top.
@@ -29,46 +31,48 @@ from __future__ import annotations
 import json
 import os
 
-from PIL import Image
+from PIL import Image, ImageDraw
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 OUT_DIR = os.path.join(ROOT, "public", "assets", "accessories")
 CELL = 32
 
-K = (42, 27, 38, 255)        # outline ink (shared with the sprite sheets)
-W = (255, 244, 230, 255)
-P = (255, 107, 143, 255)
-C = (88, 214, 196, 255)
-Y = (255, 205, 110, 255)
+# ink outline shared with the sprite sheets
+K = (20, 18, 30, 255)
+W = (252, 248, 240, 255)
+P = (255, 110, 140, 255)
+C = (40, 224, 200, 255)
 
-# scarf
-SR = (214, 72, 96, 255)
-SRD = (150, 44, 68, 255)
-SRH = (255, 148, 150, 255)
-CREAM = (255, 238, 214, 255)
-CREAMD = (222, 196, 166, 255)
+# scarf (coral knit)
+SR = (224, 72, 95, 255)
+SRD = (156, 44, 68, 255)
+SRH = (255, 154, 158, 255)
+CREAM = (255, 230, 206, 255)
+CREAMD = (214, 178, 150, 255)
 
 # hat (slate felt + coral band)
 HB = (92, 120, 150, 255)
-HS = (60, 80, 108, 255)
-HH = (140, 168, 196, 255)
-HC = (255, 155, 126, 255)
+HS = (54, 76, 104, 255)
+HH = (146, 176, 204, 255)
+HC = (255, 138, 114, 255)
+HCD = (196, 92, 84, 255)
 
-# party hat (coral / cream stripes + teal base)
+# party hat (coral / cream stripes + teal brim)
 PR = (255, 122, 128, 255)
 PRD = (196, 76, 92, 255)
 PAM = (255, 214, 132, 255)
+PAMD = (214, 166, 92, 255)
 PT = (88, 214, 196, 255)
+PTD = (44, 158, 148, 255)
 
 # crown (gold)
 GB = (255, 205, 110, 255)
-GS = (204, 150, 62, 255)
+GS = (200, 146, 58, 255)
 GH = (255, 240, 190, 255)
 
 
 def grid_px(g):
-    """{ (x,y): rgba } -> 32x32 RGBA image (putpixel needs a 4-tuple on RGBA)."""
     img = Image.new("RGBA", (CELL, CELL), (0, 0, 0, 0))
     for (x, y), c in g.items():
         if 0 <= x < CELL and 0 <= y < CELL and c is not None:
@@ -78,7 +82,16 @@ def grid_px(g):
 
 def put(g, x, y, c):
     if 0 <= x < CELL and 0 <= y < CELL:
-        g[(x, y)] = c
+        if c is None:
+            g.pop((x, y), None)
+        else:
+            g[(x, y)] = c
+
+
+def rect(g, x0, y0, x1, y1, c):
+    for y in range(y0, y1 + 1):
+        for x in range(x0, x1 + 1):
+            put(g, x, y, c)
 
 
 def outline(g):
@@ -104,124 +117,110 @@ def bbox(g):
 
 def scarf():
     g = {}
-    # main band y=19..22 with rounded ends
-    for x in range(8, 24):
-        put(g, x, 19, SRH if 9 <= x <= 22 else SR)
-        put(g, x, 20, SR)
-        put(g, x, 21, SR if 9 <= x <= 22 else SRD)
-        put(g, x, 22, SRD if 9 <= x <= 22 else SRD)
-    put(g, 8, 19, SR)
-    put(g, 23, 19, SR)
+    # band: 4 rows, rounded ends, highlight top row, deep bottom row
+    for x in range(7, 25):
+        top = SRH if 8 <= x <= 22 else SR
+        if x in (7, 24):
+            top = SR
+        put(g, x, 21, top)
+        put(g, x, 22, SR)
+        put(g, x, 23, SR)
+        put(g, x, 24, SRD if 8 <= x <= 23 else SR)
     # cream knit stripes
     for x in (11, 12, 13, 18, 19, 20):
-        put(g, x, 20, CREAM)
-    for x in (11, 12, 13, 18, 19, 20):
-        put(g, x, 21, CREAMD)
+        put(g, x, 22, CREAM)
+        put(g, x, 23, CREAMD)
+    put(g, 8, 21, SR); put(g, 23, 21, SR)
     # knot + hanging tail on the right
-    for y, xa, xb in ((21, 20, 23), (22, 20, 23), (23, 20, 23), (24, 21, 23), (25, 21, 22)):
-        for x in range(xa, xb + 1):
-            put(g, x, y, SR if y < 23 else SRD)
-    put(g, 20, 21, SRH)
-    put(g, 21, 23, CREAM)
-    put(g, 22, 23, CREAMD)
-    put(g, 21, 24, CREAMD)
+    rect(g, 21, 21, 24, 23, SR)
+    put(g, 21, 21, SRH); put(g, 22, 21, SRH)
+    rect(g, 22, 24, 24, 26, SR)
+    put(g, 22, 27, SRD); put(g, 23, 27, SRD); put(g, 24, 27, SRD)
+    put(g, 23, 25, CREAM); put(g, 24, 25, CREAMD)
+    put(g, 23, 26, CREAMD)
     outline(g)
-    # tuck the outline back outside the sprite rim where the outline sat on the band
     return g
 
 
 def hat():
     g = {}
-    rows = {3: (12, 19), 4: (11, 20), 5: (11, 20), 6: (11, 20), 7: (10, 21)}
+    # crown: 5 rows, slightly domed top, highlight left, shade right
+    rows = {1: (13, 18), 2: (12, 19), 3: (12, 19), 4: (11, 20), 5: (11, 20)}
     for y, (xa, xb) in rows.items():
         for x in range(xa, xb + 1):
             col = HB
-            if y == 3:
+            if y == 1 or (x <= xa + 1 and y <= 3):
                 col = HH
-            elif x >= xb - 1:
+            if x >= xb - 1 and y >= 2:
                 col = HS
             put(g, x, y, col)
-    put(g, 12, 4, HH)
-    put(g, 12, 5, HH)
+    put(g, 12, 2, HH); put(g, 12, 3, HH)
     # coral band
     for x in range(11, 21):
-        put(g, x, 6, HC if x < 18 else (214, 112, 96, 255))
+        put(g, x, 5, HC if x < 18 else HCD)
     # brim
-    for x in range(8, 24):
-        col = HS if x >= 21 else HB
-        if x <= 10:
+    for x in range(9, 23):
+        col = HB
+        if x <= 11:
             col = HH
-        put(g, x, 8, col)
-        put(g, x, 9, HS if 10 <= x <= 21 else HS)
-    for x in (8, 9, 22, 23):
-        put(g, x, 8, HS)
-    # soften brim corners
-    put(g, 8, 9, None)
-    put(g, 23, 9, None)
+        elif x >= 20:
+            col = HS
+        put(g, x, 6, col)
+    for x in range(10, 22):
+        put(g, x, 7, HS if x >= 20 else HB)
+    put(g, 9, 7, None); put(g, 22, 7, None)
     outline(g)
     return g
 
 
 def party():
     g = {}
-    for y in range(1, 9):
-        half = 1 + (y - 1) * 0.55
+    # cone: apex at 15..16 row 0, base 11..20 row 6, diagonal coral/cream stripes
+    for y in range(0, 7):
+        half = (y + 1) * 0.62
         xa = int(round(15.5 - half))
         xb = int(round(16.5 + half)) - 1
         for x in range(xa, xb + 1):
             stripe = ((x + y) // 2) % 2 == 0
             col = PR if stripe else PAM
             if x >= xb:
-                col = PRD if stripe else (226, 180, 104, 255)
+                col = PRD if stripe else PAMD
+            elif x <= xa + 0 and y >= 3:
+                col = PR if stripe else PAM
             put(g, x, y, col)
     # teal brim
     for x in range(10, 22):
-        put(g, x, 8, PT if x < 19 else (64, 178, 162, 255))
+        put(g, x, 7, PT if x < 19 else PTD)
     # pom-pom
-    put(g, 15, 0, W)
-    put(g, 16, 0, W)
-    put(g, 14, 1, P)
-    put(g, 15, 1, W)
-    put(g, 16, 1, W)
-    put(g, 17, 1, P)
+    put(g, 14, 0, P); put(g, 15, 0, W); put(g, 16, 0, W); put(g, 17, 0, P)
+    put(g, 15, 1, P); put(g, 16, 1, P)
     outline(g)
     return g
 
 
 def crown():
     g = {}
-    # base band
+    # band rows 5..6
     for x in range(10, 22):
         put(g, x, 5, GB if x < 18 else GS)
-        put(g, x, 6, GS if x >= 13 else GB)
-    # valleys (darker inner rim) and spikes
     for x in range(10, 22):
-        put(g, x, 4, GS)
-    for y in (2, 3):
-        put(g, 10, y, GB)
-        put(g, 11, y, GB)
-        put(g, 20, y, GS)
-        put(g, 21, y, GS)
-    put(g, 10, 2, GH)
-    put(g, 11, 2, GH)
-    put(g, 15, 1, GB)
-    put(g, 16, 1, GS)
-    put(g, 15, 2, GB)
-    put(g, 16, 2, GS)
-    put(g, 15, 3, GB)
-    put(g, 16, 3, GS)
-    # center spike tip
-    put(g, 15, 0, GH)
-    put(g, 16, 0, GB)
-    # gemstones on the band
-    put(g, 12, 5, P)
-    put(g, 13, 5, P)
-    put(g, 16, 5, C)
-    put(g, 17, 5, C)
-    put(g, 19, 5, P)
-    put(g, 20, 5, P)
-    put(g, 15, 5, GH)
-    put(g, 22, 5, None)
+        put(g, x, 6, GS if x >= 14 else GB)
+    # three spikes: left (10..12), centre (14..17), right (19..21)
+    for y in (3, 4):
+        for x in (10, 11, 20, 21):
+            put(g, x, y, GB if x < 16 else GS)
+    # valleys between spikes (shorter)
+    for x in (12, 13, 18, 19):
+        put(g, x, 4, GS if x > 15 else GB)
+    for y in (1, 2):
+        put(g, 15, y, GB); put(g, 16, y, GS)
+    put(g, 15, 0, GH); put(g, 16, 0, GB)
+    put(g, 10, 2, GH); put(g, 11, 2, GB)
+    put(g, 20, 2, GS); put(g, 21, 2, GS)
+    # gems on the band
+    put(g, 12, 5, P); put(g, 13, 5, P)
+    put(g, 15, 5, GH); put(g, 16, 5, C); put(g, 17, 5, C)
+    put(g, 19, 5, P); put(g, 20, 5, P)
     outline(g)
     return g
 
@@ -237,14 +236,11 @@ SPRITES = [
 # ------------------------------------------------------------------ preview
 
 def char_cell(cid):
-    """Idle frame 0 of each companion as a 32x32 RGBA cell."""
     if cid == "inky":
         path = os.path.join(ROOT, "public", "assets", "inky-sheet.png")
-        img = Image.open(path).convert("RGBA")
-        return img.crop((0, 0, 32, 32))
-    path = os.path.join(ROOT, "public", "assets", "characters", f"{cid}.png")
-    img = Image.open(path).convert("RGBA")
-    return img.crop((0, 0, 32, 32))
+    else:
+        path = os.path.join(ROOT, "public", "assets", "characters", f"{cid}.png")
+    return Image.open(path).convert("RGBA").crop((0, 0, 32, 32))
 
 
 def compose(cell, acc_img, rect):
@@ -264,7 +260,6 @@ def preview(sprites):
     Wd = label_w + cols * (cw + pad)
     Ht = len(sprites) * (cw + pad + 10) + pad
     bg = Image.new("RGB", (Wd, Ht), (21, 17, 15))
-    from PIL import ImageDraw
     d = ImageDraw.Draw(bg)
     heads = ["alone"] + chars
     for c, name in enumerate(heads):

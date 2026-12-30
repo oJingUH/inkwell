@@ -2,41 +2,41 @@
   "inky": {
     "name": "Aquarium",
     "wall": {
-      "day": "#2e7483",
-      "dusk": "#476465",
-      "night": "#183d60"
+      "day": "#2ba7c9",
+      "dusk": "#3f6396",
+      "night": "#1d3166"
     }
   },
   "mochi": {
     "name": "Windowsill",
     "wall": {
-      "day": "#6f564e",
-      "dusk": "#784e3e",
-      "night": "#343045"
+      "day": "#f7d9a8",
+      "dusk": "#d9a488",
+      "night": "#3d3b66"
     }
   },
   "bloop": {
     "name": "Mossy Grove",
     "wall": {
-      "day": "#365647",
-      "dusk": "#4c4e39",
-      "night": "#1b3041"
+      "day": "#d6f5c0",
+      "dusk": "#ffe0a8",
+      "night": "#16324a"
     }
   },
   "watt": {
     "name": "Charging Nook",
     "wall": {
-      "day": "#2e3341",
-      "dusk": "#473535",
-      "night": "#18203f"
+      "day": "#63738f",
+      "dusk": "#6e6478",
+      "night": "#1c2646"
     }
   },
   "pip": {
     "name": "Moonlit Branch",
     "wall": {
-      "day": "#4860ac",
-      "dusk": "#543e84",
-      "night": "#121636"
+      "day": "#58c2ee",
+      "dusk": "#7a5aa0",
+      "night": "#101a40"
     }
   }
 }

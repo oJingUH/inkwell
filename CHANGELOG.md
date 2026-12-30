@@ -1,5 +1,40 @@
 # Changelog
 
+## v1.17.0 — 2026-12-30
+
+The **art refresh** release: every pixel-art asset was regenerated from `assets_src/` — companions,
+habitat scenes, accessories, moons and the app icon — finished with a new pixel wordmark and one
+consistent UI icon weight.
+
+### Art refresh
+- **Companions** — all five (Inky, Mochi, Bloop, Watt, Pip) redrawn to the same contract (256×96
+  sheet, 8×3 cells of 32 px, same `FRAME_SPEC` / `ANIMATIONS` / line counts); `inky.json` and
+  `watt.json` regenerated to match.
+- **Habitats** — the 15 scene sheets (five pets × day / dusk / night) plus `toy-ball.png` and
+  `treat.png` regenerated; wall colours updated in `habitats.json`.
+- **Accessories** — scarf, hat, party hat and crown redrawn with new body rects in
+  `accessories.json` (scarf `[6,20,20,9]`, hat `[8,0,16,9]`, party `[9,0,14,9]`, crown `[9,0,14,8]`);
+  the app reads the rects from the JSON so they stack over the new sprites unchanged.
+- **Moons** — all eight lunar phase images redrawn (same slugs and names).
+- **App icon** — `icon-512.png` and `icon-192.png` regenerated; the Windows installer icon is built
+  from `icon-512.png`.
+- **Build scripts** — new `assets_src/artkit.py`, `build_icon.py`, `build_brand.py`; rewritten
+  `build_chars.py`, `build_inky.py`, `build_accessories.py`, `build_moon.py`, `build_habitats.py`.
+
+### Chrome
+- **Pixel wordmark** — the topbar title is the 41×7 pixel **INKWELL** wordmark (`wordmark.svg`, one
+  path, `fill="currentColor"`) inlined into `index.html` and sized from CSS at 14 px (2× cell scale,
+  `shape-rendering="crispEdges"`). Per-theme colour overrides still apply; the phosphor glow is a
+  `drop-shadow` filter now that there is no text.
+- **Normalised UI icons** — every stroked icon in `index.html` and the `ICONS` / `WMO_SVG` maps in
+  `app.js` now uses `stroke-width="2"` with round caps and joins (was a mix of 1.4–2.2), so the
+  tabbar, buttons, gear, mic and weather glyphs match the chunkier new art. Fill-only transport icons
+  are untouched.
+- **Docs** — all ten `docs/screenshots/<theme>-home.png` refreshed at 1200×750 (DPR 1) for the new art.
+
+### Build
+- Version bump 1.17.0 (`inkwell-shell-v33`, Android versionCode 23).
+
 ## v1.16.1 — 2026-12-23
 
 The **UI legibility + delivery** release: a 12px minimum type size, readable input borders and focus

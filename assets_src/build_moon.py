@@ -1,7 +1,11 @@
 #!/usr/bin/env python3
-"""Inkwell moon phase sprites (owned by Episteme, art lane).
+"""Inkwell moon phase sprites (art lane).
 
-Builds 8 phase sprites at 24x24 logical pixels scaled 3x -> 72x72 PNG:
+8 phase sprites at 24x24 logical pixels scaled 3x -> 72x72 PNG, in the same
+'Neon Sticker' language as the companions: one ink outline ring, a lit face with a
+clean 3-tone ramp (highlight top-left, base, shade bottom-right), a deep blue earthshine
+face, and a couple of clustered maria instead of scattered crater speckle.
+
   public/assets/moon/<slug>.png
   public/assets/moon/moon.json     ordered list of {slug, name}
   assets_src/moon_preview.png      contact sheet (8 phases on dark bg)
@@ -18,7 +22,7 @@ import json
 import math
 import os
 
-from PIL import Image, ImageDraw
+from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -27,8 +31,8 @@ OUT_DIR = os.path.join(ROOT, "public", "assets", "moon")
 GRID = 24
 SCALE = 3
 CX = CY = GRID / 2.0
-R = 9.6
-RIM = 10.9
+R = 9.4
+RIM = 10.6
 
 PHASES = [
     ("new", "New Moon", 0.0),
@@ -41,17 +45,18 @@ PHASES = [
     ("waning-crescent", "Waning Crescent", 0.875),
 ]
 
-INK = (34, 24, 40, 255)
+INK = (20, 18, 30, 255)
 LIT = (246, 240, 214, 255)
-LIT_HI = (255, 252, 236, 255)
-LIT_SH = (206, 196, 164, 255)
-LIT_CRATER = (186, 176, 146, 255)
-DARK = (58, 68, 104, 255)
-DARK_HI = (74, 86, 126, 255)
-DARK_LO = (42, 50, 82, 255)
-# a few craters in disc-normalised coords (x, y, radius)
-CRATERS = [(-0.35, -0.30, 0.20), (0.25, -0.10, 0.16), (-0.05, 0.38, 0.22),
-           (0.40, 0.35, 0.13), (-0.50, 0.25, 0.12), (0.10, -0.50, 0.11)]
+LIT_HI = (255, 253, 240, 255)
+LIT_SH = (198, 190, 162, 255)
+MARIA = (170, 162, 136, 255)
+DARK = (56, 66, 104, 255)
+DARK_HI = (72, 84, 126, 255)
+DARK_LO = (40, 48, 82, 255)
+
+# clusters of 2-3 px soft maria (disc-normalised coords), only drawn where they fit
+MARIA_SPOTS = [(-0.34, -0.20), (-0.28, -0.26), (0.22, -0.06), (0.28, -0.02),
+               (0.06, 0.36), (0.12, 0.30), (0.46, 0.26)]
 
 
 def render(phase_frac):
@@ -73,33 +78,24 @@ def render(phase_frac):
                 continue
             z = math.sqrt(max(0.0, 1.0 - r * r))
             lit = (x * s) > (z * c)
-            # pick colour
             if lit:
                 col = LIT
-                if x < -0.15 and y < -0.05:
-                    col = LIT_HI
-                elif r > 0.80:
+                if r > 0.80 and (x * 0.6 + y * 0.8) > 0.15:      # lower-right limb shade
                     col = LIT_SH
-                for cx_, cy_, cr in CRATERS:
-                    if math.hypot(x - cx_, y - cy_) <= cr:
-                        col = LIT_CRATER
+                if x < -0.15 and y < 0.05 and r < 0.88:           # top-left highlight
+                    col = LIT_HI
+                for (mx, my) in MARIA_SPOTS:
+                    if math.hypot(x - mx, y - my) <= 0.11:
+                        col = MARIA
                         break
             else:
                 col = DARK
-                if r > 0.86:
+                if r > 0.84 and (x * 0.6 + y * 0.8) > -0.1:
                     col = DARK_LO
-                elif x < -0.2 and y < -0.1:
+                if x < -0.25 and y < -0.05 and r < 0.84:
                     col = DARK_HI
-                for cx_, cy_, cr in CRATERS:
-                    if math.hypot(x - cx_, y - cy_) <= cr:
-                        col = DARK_LO
-                        break
-            # softened limb (outer ring) slightly darker on the lit side
-            if 0.90 < r <= 1.0 and lit:
-                col = LIT_SH if col == LIT else col
             px[px_, py] = col
-    big = im.resize((GRID * SCALE, GRID * SCALE), Image.NEAREST)
-    return big
+    return im.resize((GRID * SCALE, GRID * SCALE), Image.NEAREST)
 
 
 def main():

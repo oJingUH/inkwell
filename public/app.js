@@ -79,9 +79,9 @@ const ICONS = {
   pause: '<svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><rect x="6.5" y="5" width="4" height="14" rx="1.2"/><rect x="13.5" y="5" width="4" height="14" rx="1.2"/></svg>',
   prev: '<svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M6 5h2.2v14H6z"/><path d="M19 5.5v13c0 .8-.9 1.3-1.6.8L9 12.8c-.6-.4-.6-1.2 0-1.6l8.4-6.5c.7-.5 1.6 0 1.6.8z"/></svg>',
   next: '<svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M15.8 5H18v14h-2.2z"/><path d="M5 5.5v13c0 .8.9 1.3 1.6.8L15 12.8c.6-.4.6-1.2 0-1.6L6.6 4.7C5.9 4.2 5 4.7 5 5.5z"/></svg>',
-  volume: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4 4 0 0 1 0 6"/><path d="M18 6.5a7.5 7.5 0 0 1 0 11"/></svg>',
-  mute: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M16 9.5l4.5 5"/><path d="M20.5 9.5l-4.5 5"/></svg>',
-  note: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/></svg>',
+  volume: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4 4 0 0 1 0 6"/><path d="M18 6.5a7.5 7.5 0 0 1 0 11"/></svg>',
+  mute: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M16 9.5l4.5 5"/><path d="M20.5 9.5l-4.5 5"/></svg>',
+  note: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/></svg>',
 };
 
 function icon(name) {
@@ -330,14 +330,14 @@ const WMO = {
 };
 
 const WMO_SVG = {
-  sun: '<svg viewBox="0 0 24 24" fill="none" stroke="var(--amber)" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4.2" fill="var(--amber)" stroke="none"/><path d="M12 2.5v2.6M12 18.9v2.6M2.5 12h2.6M18.9 12h2.6M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M18.7 5.3l-1.8 1.8M7.1 16.9l-1.8 1.8"/></svg>',
-  partly: '<svg viewBox="0 0 24 24" fill="none"><circle cx="8.5" cy="8.5" r="3.4" fill="var(--amber)"/><path d="M8.5 2.6v1.8M2.6 8.5h1.8M4.3 4.3l1.3 1.3M12.7 4.3l-1.3 1.3" stroke="var(--amber)" stroke-width="1.6" stroke-linecap="round"/><path d="M7.5 18.5h10.2a3.3 3.3 0 0 0 .3-6.6 5 5 0 0 0-9.5 1.5 2.8 2.8 0 0 0-1 5.1z" fill="var(--muted)" stroke="var(--muted)" stroke-width="1.4" stroke-linejoin="round"/></svg>',
-  cloud: '<svg viewBox="0 0 24 24" fill="none"><path d="M6.5 17.5h11a3.6 3.6 0 0 0 .3-7.2 5.4 5.4 0 0 0-10.3 1.6 3 3 0 0 0-1 5.6z" fill="var(--muted)" stroke="var(--muted)" stroke-width="1.5" stroke-linejoin="round"/></svg>',
-  fog: '<svg viewBox="0 0 24 24" fill="none"><path d="M6.5 12.5h11a3.4 3.4 0 0 0 .3-6.8A5 5 0 0 0 7.9 7.3a2.8 2.8 0 0 0-1.4 5.2z" fill="var(--muted)" opacity=".85"/><path d="M5 16h14M7 19h10" stroke="var(--muted)" stroke-width="1.7" stroke-linecap="round"/></svg>',
-  drizzle: '<svg viewBox="0 0 24 24" fill="none"><path d="M6.5 12.5h11a3.4 3.4 0 0 0 .3-6.8A5 5 0 0 0 7.9 7.3a2.8 2.8 0 0 0-1.4 5.2z" fill="var(--muted)"/><path d="M8 16l-1 2.5M12 16l-1 2.5M16 16l-1 2.5" stroke="var(--teal)" stroke-width="1.8" stroke-linecap="round"/></svg>',
-  rain: '<svg viewBox="0 0 24 24" fill="none"><path d="M6.5 11.5h11a3.4 3.4 0 0 0 .3-6.8A5 5 0 0 0 7.9 6.3a2.8 2.8 0 0 0-1.4 5.2z" fill="var(--muted)"/><path d="M8 14.5l-1.2 4M12 14.5l-1.2 4M16 14.5l-1.2 4" stroke="var(--teal)" stroke-width="1.8" stroke-linecap="round"/></svg>',
-  snow: '<svg viewBox="0 0 24 24" fill="none"><path d="M6.5 12.5h11a3.4 3.4 0 0 0 .3-6.8A5 5 0 0 0 7.9 7.3a2.8 2.8 0 0 0-1.4 5.2z" fill="var(--muted)"/><path d="M8 16v3M6.7 17.5h2.6M16 16v3M14.7 17.5h2.6M12 17v3M10.7 18.5h2.6" stroke="var(--ink)" stroke-width="1.5" stroke-linecap="round"/></svg>',
-  storm: '<svg viewBox="0 0 24 24" fill="none"><path d="M6.5 12.5h11a3.4 3.4 0 0 0 .3-6.8A5 5 0 0 0 7.9 7.3a2.8 2.8 0 0 0-1.4 5.2z" fill="var(--dim)"/><path d="M12.5 13l-2.4 4h2.6l-1.2 3.7 3.6-5h-2.6l1.2-2.7z" fill="var(--amber)"/></svg>',
+  sun: '<svg viewBox="0 0 24 24" fill="none" stroke="var(--amber)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4.2" fill="var(--amber)" stroke="none"/><path d="M12 2.5v2.6M12 18.9v2.6M2.5 12h2.6M18.9 12h2.6M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M18.7 5.3l-1.8 1.8M7.1 16.9l-1.8 1.8"/></svg>',
+  partly: '<svg viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round"><circle cx="8.5" cy="8.5" r="3.4" fill="var(--amber)"/><path d="M8.5 2.6v1.8M2.6 8.5h1.8M4.3 4.3l1.3 1.3M12.7 4.3l-1.3 1.3" stroke="var(--amber)" stroke-width="2" stroke-linecap="round"/><path d="M7.5 18.5h10.2a3.3 3.3 0 0 0 .3-6.6 5 5 0 0 0-9.5 1.5 2.8 2.8 0 0 0-1 5.1z" fill="var(--muted)" stroke="var(--muted)" stroke-width="2" stroke-linejoin="round"/></svg>',
+  cloud: '<svg viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 17.5h11a3.6 3.6 0 0 0 .3-7.2 5.4 5.4 0 0 0-10.3 1.6 3 3 0 0 0-1 5.6z" fill="var(--muted)" stroke="var(--muted)" stroke-width="2" stroke-linejoin="round"/></svg>',
+  fog: '<svg viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 12.5h11a3.4 3.4 0 0 0 .3-6.8A5 5 0 0 0 7.9 7.3a2.8 2.8 0 0 0-1.4 5.2z" fill="var(--muted)" opacity=".85"/><path d="M5 16h14M7 19h10" stroke="var(--muted)" stroke-width="2" stroke-linecap="round"/></svg>',
+  drizzle: '<svg viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 12.5h11a3.4 3.4 0 0 0 .3-6.8A5 5 0 0 0 7.9 7.3a2.8 2.8 0 0 0-1.4 5.2z" fill="var(--muted)"/><path d="M8 16l-1 2.5M12 16l-1 2.5M16 16l-1 2.5" stroke="var(--teal)" stroke-width="2" stroke-linecap="round"/></svg>',
+  rain: '<svg viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 11.5h11a3.4 3.4 0 0 0 .3-6.8A5 5 0 0 0 7.9 6.3a2.8 2.8 0 0 0-1.4 5.2z" fill="var(--muted)"/><path d="M8 14.5l-1.2 4M12 14.5l-1.2 4M16 14.5l-1.2 4" stroke="var(--teal)" stroke-width="2" stroke-linecap="round"/></svg>',
+  snow: '<svg viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 12.5h11a3.4 3.4 0 0 0 .3-6.8A5 5 0 0 0 7.9 7.3a2.8 2.8 0 0 0-1.4 5.2z" fill="var(--muted)"/><path d="M8 16v3M6.7 17.5h2.6M16 16v3M14.7 17.5h2.6M12 17v3M10.7 18.5h2.6" stroke="var(--ink)" stroke-width="2" stroke-linecap="round"/></svg>',
+  storm: '<svg viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 12.5h11a3.4 3.4 0 0 0 .3-6.8A5 5 0 0 0 7.9 7.3a2.8 2.8 0 0 0-1.4 5.2z" fill="var(--dim)"/><path d="M12.5 13l-2.4 4h2.6l-1.2 3.7 3.6-5h-2.6l1.2-2.7z" fill="var(--amber)"/></svg>',
 };
 
 function wmoInfo(code) {

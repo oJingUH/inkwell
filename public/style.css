@@ -122,10 +122,14 @@ button, input { font-family: inherit; color: inherit; }
   gap: 12px;
 }
 .wordmark {
-  font-weight: 800;
-  letter-spacing: .16em;
-  font-size: 15px;
+  display: inline-flex;
+  align-items: center;
   color: var(--ink);
+}
+.wordmark svg {
+  height: 14px;
+  width: auto;
+  display: block;
 }
 .hostchip {
   display: inline-flex;
@@ -2181,7 +2185,7 @@ html[data-theme="phosphor"] body::after {
   z-index: 55;
   background: repeating-linear-gradient(to bottom, rgba(0,0,0,0) 0px, rgba(0,0,0,0) 2px, rgba(0,0,0,.14) 2px, rgba(0,0,0,.14) 3px);
 }
-html[data-theme="phosphor"] .wordmark { text-shadow: 0 0 9px rgba(65, 255, 140, .35); letter-spacing: .3em; }
+html[data-theme="phosphor"] .wordmark { filter: drop-shadow(0 0 9px rgba(65, 255, 140, .35)); }
 html[data-theme="phosphor"] .clock-time,
 html[data-theme="phosphor"] .wx-temp,
 html[data-theme="phosphor"] .big-pct { text-shadow: 0 0 12px rgba(65, 255, 140, .28); }
@@ -2318,7 +2322,7 @@ html[data-theme="cyberdeck"] body::after {
   z-index: 54;
   background: radial-gradient(ellipse at center, transparent 55%, rgba(0, 0, 0, .62) 100%);
 }
-html[data-theme="cyberdeck"] .wordmark { letter-spacing: .3em; color: var(--bright); }
+html[data-theme="cyberdeck"] .wordmark { color: var(--bright); }
 html[data-theme="cyberdeck"] .label { letter-spacing: .2em; }
 html[data-theme="cyberdeck"] .label::before { content: "▸ "; }
 html[data-theme="cyberdeck"] .clock-time,
@@ -2465,7 +2469,7 @@ html[data-theme="limewire"] .card::before {
   pointer-events: none;
   background: linear-gradient(90deg, transparent, rgba(198, 255, 46, .35), transparent);
 }
-html[data-theme="limewire"] .wordmark { color: #fff; letter-spacing: .2em; }
+html[data-theme="limewire"] .wordmark { color: #fff; }
 html[data-theme="limewire"] .label,
 html[data-theme="limewire"] .card-meta,
 html[data-theme="limewire"] .clock-side-head,
@@ -2588,7 +2592,7 @@ html[data-theme="mainframe"] {
 html[data-theme="mainframe"] body { line-height: 1.4; }
 html[data-theme="mainframe"] .dash-cap { line-height: 1.35; }
 html[data-theme="mainframe"] .topbar { border-bottom: 3px double #18a552; }
-html[data-theme="mainframe"] .wordmark { letter-spacing: .28em; color: var(--bright); }
+html[data-theme="mainframe"] .wordmark { color: var(--bright); }
 html[data-theme="mainframe"] .card {
   border: 1px solid #0e4226;
   border-top: 3px double #18a552;
@@ -3266,7 +3270,6 @@ html[data-theme="mainframe"] .tab:nth-child(7) .tab-label::before { content: "[F
 .chip, .status-pill { font-size: var(--fs-micro); font-weight: 700; letter-spacing: .06em; line-height: 1.35; }
 .tab .tab-label { font-size: var(--fs-micro); font-weight: 600; letter-spacing: .05em; }
 .tab.active .tab-label { font-weight: 700; }
-.wordmark { font-size: 14px; font-weight: 800; letter-spacing: .22em; }
 
 /* ---------- D. card chrome: sheen + inner radius scale ---------- */
 .card::before {
