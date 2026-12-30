@@ -8,12 +8,15 @@ a compromise that has to read on all five companions (squid, cat, slime, robot, 
 
 Placement for the 'Neon Sticker' companion sprites (see assets_src/artkit.py):
 
-  scarf  band y=21..24, knot tail y=24..27   -> collars sit below every mouth
-        (inky tentacles, mochi body, bloop dome, watt chassis, pip chest)
-  hat    crown y=1..5, brim y=5..6           -> perches on every head; slime's dome
-        top is row 7, so the brim lands right on it
-  party  cone y=0..6, brim y=7               -> same perch, drawn after the hat
-  crown  spikes y=1..4, band y=5..6          -> same perch, drawn last
+  Headgear (hat, party, crown) lives in rows y=0..5 and x=9..21: that band is
+  eye-free on all five companions in all 24 cells (the wide 'wow' eyes reach
+  y=6 at the highest; x=22 is the first column an eye can appear in).
+  scarf lives in rows y=26..31: bloop's lowest eye rows reach y=25 in its boop
+  and sleep frames, so the band sits under the last possible eye row.
+
+  hat    crown y=1..2, band y=3, brim y=4    -> outline closes rows 0..5
+  party  pom+cone y=1..3, brim y=4           -> same box, drawn after the hat
+  crown  spikes y=1..2, band y=3..4          -> same box, drawn last
 
 The app renders every unlocked accessory at once (cumulative, catalog order), so the
 stack reads as scarf -> hat -> party -> crown with the later items on top.
@@ -117,110 +120,94 @@ def bbox(g):
 
 def scarf():
     g = {}
-    # band: 4 rows, rounded ends, highlight top row, deep bottom row
+    # band: 3 interior rows, highlight top row, deep bottom row; sits under every
+    # companion's lowest eye row (y=25 in bloop's boop/sleep cells)
     for x in range(7, 25):
         top = SRH if 8 <= x <= 22 else SR
-        if x in (7, 24):
-            top = SR
-        put(g, x, 21, top)
-        put(g, x, 22, SR)
-        put(g, x, 23, SR)
-        put(g, x, 24, SRD if 8 <= x <= 23 else SR)
+        put(g, x, 27, top)
+        put(g, x, 28, SR)
+        put(g, x, 29, SRD if 8 <= x <= 23 else SR)
     # cream knit stripes
     for x in (11, 12, 13, 18, 19, 20):
-        put(g, x, 22, CREAM)
-        put(g, x, 23, CREAMD)
-    put(g, 8, 21, SR); put(g, 23, 21, SR)
+        put(g, x, 28, CREAM)
+        put(g, x, 29, CREAMD)
     # knot + hanging tail on the right
-    rect(g, 21, 21, 24, 23, SR)
-    put(g, 21, 21, SRH); put(g, 22, 21, SRH)
-    rect(g, 22, 24, 24, 26, SR)
-    put(g, 22, 27, SRD); put(g, 23, 27, SRD); put(g, 24, 27, SRD)
-    put(g, 23, 25, CREAM); put(g, 24, 25, CREAMD)
-    put(g, 23, 26, CREAMD)
+    rect(g, 21, 27, 24, 29, SR)
+    put(g, 21, 27, SRH); put(g, 22, 27, SRH)
+    rect(g, 22, 30, 24, 30, SR)
+    put(g, 23, 30, CREAM); put(g, 24, 30, CREAMD)
     outline(g)
     return g
 
 
 def hat():
     g = {}
-    # crown: 5 rows, slightly domed top, highlight left, shade right
-    rows = {1: (13, 18), 2: (12, 19), 3: (12, 19), 4: (11, 20), 5: (11, 20)}
+    # crown: 2 rows, domed top, highlight left, shade right
+    rows = {1: (13, 18), 2: (12, 19)}
     for y, (xa, xb) in rows.items():
         for x in range(xa, xb + 1):
             col = HB
-            if y == 1 or (x <= xa + 1 and y <= 3):
+            if y == 1 or x <= xa + 1:
                 col = HH
-            if x >= xb - 1 and y >= 2:
+            if x >= xb - 1:
                 col = HS
             put(g, x, y, col)
-    put(g, 12, 2, HH); put(g, 12, 3, HH)
     # coral band
     for x in range(11, 21):
-        put(g, x, 5, HC if x < 18 else HCD)
-    # brim
-    for x in range(9, 23):
+        put(g, x, 3, HC if x < 18 else HCD)
+    # brim (interior row 4; outline closes row 5)
+    for x in range(10, 21):
         col = HB
         if x <= 11:
             col = HH
-        elif x >= 20:
+        elif x >= 19:
             col = HS
-        put(g, x, 6, col)
-    for x in range(10, 22):
-        put(g, x, 7, HS if x >= 20 else HB)
-    put(g, 9, 7, None); put(g, 22, 7, None)
+        put(g, x, 4, col)
     outline(g)
     return g
 
 
 def party():
     g = {}
-    # cone: apex at 15..16 row 0, base 11..20 row 6, diagonal coral/cream stripes
-    for y in range(0, 7):
-        half = (y + 1) * 0.62
+    # pom-pom + cone: apex row 1, base row 3, diagonal coral/cream stripes
+    for y in range(2, 4):
+        half = (y - 1) * 1.15 + 1.6
         xa = int(round(15.5 - half))
         xb = int(round(16.5 + half)) - 1
+        if y == 3:
+            xa, xb = 11, 20
         for x in range(xa, xb + 1):
             stripe = ((x + y) // 2) % 2 == 0
             col = PR if stripe else PAM
             if x >= xb:
                 col = PRD if stripe else PAMD
-            elif x <= xa + 0 and y >= 3:
-                col = PR if stripe else PAM
             put(g, x, y, col)
-    # teal brim
-    for x in range(10, 22):
-        put(g, x, 7, PT if x < 19 else PTD)
+    # teal brim (interior row 4; outline closes row 5)
+    for x in range(10, 21):
+        put(g, x, 4, PT if x < 19 else PTD)
     # pom-pom
-    put(g, 14, 0, P); put(g, 15, 0, W); put(g, 16, 0, W); put(g, 17, 0, P)
-    put(g, 15, 1, P); put(g, 16, 1, P)
+    put(g, 14, 1, P); put(g, 15, 1, W); put(g, 16, 1, W); put(g, 17, 1, P)
     outline(g)
     return g
 
 
 def crown():
     g = {}
-    # band rows 5..6
-    for x in range(10, 22):
-        put(g, x, 5, GB if x < 18 else GS)
-    for x in range(10, 22):
-        put(g, x, 6, GS if x >= 14 else GB)
-    # three spikes: left (10..12), centre (14..17), right (19..21)
-    for y in (3, 4):
-        for x in (10, 11, 20, 21):
-            put(g, x, y, GB if x < 16 else GS)
-    # valleys between spikes (shorter)
-    for x in (12, 13, 18, 19):
-        put(g, x, 4, GS if x > 15 else GB)
-    for y in (1, 2):
-        put(g, 15, y, GB); put(g, 16, y, GS)
-    put(g, 15, 0, GH); put(g, 16, 0, GB)
-    put(g, 10, 2, GH); put(g, 11, 2, GB)
-    put(g, 20, 2, GS); put(g, 21, 2, GS)
+    # band rows 3..4
+    for x in range(11, 21):
+        put(g, x, 3, GB if x < 18 else GS)
+    for x in range(11, 21):
+        put(g, x, 4, GS if x >= 14 else GB)
+    # three spikes: left (11..12), centre (15..16), right (19..20)
+    for x in (11, 12, 19, 20):
+        put(g, x, 2, GB if x < 16 else GS)
+    put(g, 11, 1, GH); put(g, 12, 1, GB)
+    put(g, 19, 1, GS); put(g, 20, 1, GS)
+    put(g, 15, 1, GH); put(g, 16, 1, GB)
     # gems on the band
-    put(g, 12, 5, P); put(g, 13, 5, P)
-    put(g, 15, 5, GH); put(g, 16, 5, C); put(g, 17, 5, C)
-    put(g, 19, 5, P); put(g, 20, 5, P)
+    put(g, 12, 3, P); put(g, 13, 3, P)
+    put(g, 15, 3, GH); put(g, 16, 3, C); put(g, 17, 3, C)
+    put(g, 19, 3, P); put(g, 20, 3, P)
     outline(g)
     return g
 
@@ -289,6 +276,12 @@ def main():
         img.save(os.path.join(OUT_DIR, f"{sp['id']}.png"))
         sp["img"] = img
         sp["rect"] = bbox(g)
+        x0, y0, w, h = sp["rect"]
+        if sp["id"] == "scarf":
+            assert y0 >= 26, f"scarf must stay below y=25 (got {sp['rect']})"
+        else:
+            assert 9 <= x0 and x0 + w - 1 <= 21 and y0 >= 0 and y0 + h - 1 <= 5, (
+                f"{sp['id']} must stay in the eye-free head box x=9..21 y=0..5 (got {sp['rect']})")
         unlocks.append({"id": sp["id"], "name": sp["name"], "at": sp["at"],
                         "file": f"{sp['id']}.png", "rect": sp["rect"]})
         print(sp["id"], "rect", sp["rect"], "->", os.path.join(OUT_DIR, f"{sp['id']}.png"))

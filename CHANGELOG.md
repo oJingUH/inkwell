@@ -13,8 +13,10 @@ consistent UI icon weight.
 - **Habitats** — the 15 scene sheets (five pets × day / dusk / night) plus `toy-ball.png` and
   `treat.png` regenerated; wall colours updated in `habitats.json`.
 - **Accessories** — scarf, hat, party hat and crown redrawn with new body rects in
-  `accessories.json` (scarf `[6,20,20,9]`, hat `[8,0,16,9]`, party `[9,0,14,9]`, crown `[9,0,14,8]`);
-  the app reads the rects from the JSON so they stack over the new sprites unchanged.
+  `accessories.json` (scarf `[6,26,20,6]`, hat `[9,0,13,6]`, party `[9,0,13,6]`, crown `[10,0,12,6]`);
+  the app reads the rects from the JSON so they stack over the new sprites unchanged. Headgear stays
+  in the eye-free head band (`x=9..21`, `y=0..5`) and the scarf below every companion's lowest eye
+  row (`y=26..31`), so no accessory covers an eye on any companion in any of the 24 animation cells.
 - **Moons** — all eight lunar phase images redrawn (same slugs and names).
 - **App icon** — `icon-512.png` and `icon-192.png` regenerated; the Windows installer icon is built
   from `icon-512.png`.
