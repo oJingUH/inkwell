@@ -13,10 +13,15 @@ consistent UI icon weight.
 - **Habitats** — the 15 scene sheets (five pets × day / dusk / night) plus `toy-ball.png` and
   `treat.png` regenerated; wall colours updated in `habitats.json`.
 - **Accessories** — scarf, hat, party hat and crown redrawn with new body rects in
-  `accessories.json` (scarf `[6,26,20,6]`, hat `[9,0,13,6]`, party `[9,0,13,6]`, crown `[10,0,12,6]`);
+  `accessories.json` (scarf `[6,20,20,9]`, hat `[9,0,13,6]`, party `[9,0,13,6]`, crown `[10,0,12,6]`);
   the app reads the rects from the JSON so they stack over the new sprites unchanged. Headgear stays
-  in the eye-free head band (`x=9..21`, `y=0..5`) and the scarf below every companion's lowest eye
-  row (`y=26..31`), so no accessory covers an eye on any companion in any of the 24 animation cells.
+  in the eye-free head band (`x=9..21`, `y=0..5`); the scarf band sits at neck height (rows 21–24),
+  below every mouth and eye. Bloop's face moved up one row and its squash frames softened so no
+  animation cell pushes a face pixel into the scarf band — 0 accessory/eye overlaps across all
+  5 companions × 24 cells (checked per frame).
+- **Squash anchor fix** — `artkit.squash_img` now anchors on the sprite's own bottom edge instead of
+  row 31, so a pet with blank rows under its feet (Bloop ends at row 27) no longer drops down the
+  cell during its squish frames.
 - **Moons** — all eight lunar phase images redrawn (same slugs and names).
 - **App icon** — `icon-512.png` and `icon-192.png` regenerated; the Windows installer icon is built
   from `icon-512.png`.
@@ -35,7 +40,7 @@ consistent UI icon weight.
 - **Docs** — all ten `docs/screenshots/<theme>-home.png` refreshed at 1200×750 (DPR 1) for the new art.
 
 ### Build
-- Version bump 1.17.0 (`inkwell-shell-v33`, Android versionCode 23).
+- Version bump 1.17.0 (`inkwell-shell-v34`, Android versionCode 23).
 
 ## v1.16.1 — 2026-12-23
 

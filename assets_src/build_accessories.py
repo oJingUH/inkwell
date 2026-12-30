@@ -120,22 +120,28 @@ def bbox(g):
 
 def scarf():
     g = {}
-    # band: 3 interior rows, highlight top row, deep bottom row; sits under every
-    # companion's lowest eye row (y=25 in bloop's boop/sleep cells)
+    # band rows 21..24: below every mouth and eye in rest poses (eyes live in rows
+    # 6..19, mouths end at row 20). Lower than this and it reads as a bar on the floor.
     for x in range(7, 25):
         top = SRH if 8 <= x <= 22 else SR
-        put(g, x, 27, top)
-        put(g, x, 28, SR)
-        put(g, x, 29, SRD if 8 <= x <= 23 else SR)
+        if x in (7, 24):
+            top = SR
+        put(g, x, 21, top)
+        put(g, x, 22, SR)
+        put(g, x, 23, SR)
+        put(g, x, 24, SRD if 8 <= x <= 23 else SR)
     # cream knit stripes
     for x in (11, 12, 13, 18, 19, 20):
-        put(g, x, 28, CREAM)
-        put(g, x, 29, CREAMD)
+        put(g, x, 22, CREAM)
+        put(g, x, 23, CREAMD)
+    put(g, 8, 21, SR); put(g, 23, 21, SR)
     # knot + hanging tail on the right
-    rect(g, 21, 27, 24, 29, SR)
-    put(g, 21, 27, SRH); put(g, 22, 27, SRH)
-    rect(g, 22, 30, 24, 30, SR)
-    put(g, 23, 30, CREAM); put(g, 24, 30, CREAMD)
+    rect(g, 21, 21, 24, 23, SR)
+    put(g, 21, 21, SRH); put(g, 22, 21, SRH)
+    rect(g, 22, 25, 24, 26, SR)
+    put(g, 22, 27, SRD); put(g, 23, 27, SRD); put(g, 24, 27, SRD)
+    put(g, 23, 25, CREAM); put(g, 24, 25, CREAMD)
+    put(g, 23, 26, CREAMD)
     outline(g)
     return g
 
@@ -278,7 +284,9 @@ def main():
         sp["rect"] = bbox(g)
         x0, y0, w, h = sp["rect"]
         if sp["id"] == "scarf":
-            assert y0 >= 26, f"scarf must stay below y=25 (got {sp['rect']})"
+            # eye + mouth pixels live in rows 6..20 on every companion; a scarf lower than
+            # row 25 reads as a bar lying on the floor, so the band starts at row 21
+            assert y0 >= 20 and y0 <= 21, f"scarf band must start at row 20-21 (got {sp['rect']})"
         else:
             assert 9 <= x0 and x0 + w - 1 <= 21 and y0 >= 0 and y0 + h - 1 <= 5, (
                 f"{sp['id']} must stay in the eye-free head box x=9..21 y=0..5 (got {sp['rect']})")

@@ -185,20 +185,22 @@ def bloop(g, P):
 
 def bloop_face(g, P, dy):
     st = P.get("eyes", "open")
-    ak.eye_state(g, 10, 13 + dy, st)
+    # face sits one row higher than v1.17.0 so a squashed frame never pushes eyes or
+    # mouth into the accessory scarf band (rows 21..24)
+    ak.eye_state(g, 10, 12 + dy, st)
     mouth = P.get("mouth", "smile")
     if mouth == "smile":
-        ak.px(g, 15, 19 + dy, "E"); ak.px(g, 16, 19 + dy, "E")
+        ak.px(g, 15, 18 + dy, "E"); ak.px(g, 16, 18 + dy, "E")
     elif mouth == "open":
+        ak.px(g, 15, 18 + dy, "E"); ak.px(g, 16, 18 + dy, "E")
         ak.px(g, 15, 19 + dy, "E"); ak.px(g, 16, 19 + dy, "E")
-        ak.px(g, 15, 20 + dy, "E"); ak.px(g, 16, 20 + dy, "E")
     if st != "sleep":
-        ak.sym_px(g, 7, 18 + dy, "P"); ak.sym_px(g, 8, 18 + dy, "P")
+        ak.sym_px(g, 7, 17 + dy, "P"); ak.sym_px(g, 8, 17 + dy, "P")
     # glassy highlight on the top-left shoulder
     for (x, y) in ((11, 9), (12, 8), (13, 8), (10, 10)):
         if g.get((x, y + dy)) in ("B", "H", "S", "D"):
             ak.px(g, x, y + dy, "W")
-    ak.sym_px(g, 21, 16 + dy, "C")
+    ak.sym_px(g, 21, 15 + dy, "C")
     for kind in P.get("props", ()):
         if kind == "notes":
             ak.note(g, 26, 2 + (P.get("i", 0) % 2), "Y")
@@ -224,16 +226,16 @@ def bloop_frame(kind, i):
                 "mouth": "open" if i % 2 else "smile", "props": ("notes",), "i": i,
                 "sq": (0.97, 1.04, 0.98, 1.03)[i]}
     if kind == "hot":
-        return {"dy": 1, "eyes": "droopy", "mouth": "small", "props": ("sweat",), "i": i,
-                "sq": (0.93, 0.9)[i]}
+        return {"dy": 0, "eyes": "droopy", "mouth": "small", "props": ("sweat",), "i": i,
+                "sq": (0.94, 0.91)[i]}
     if kind == "wow":
         return {"dy": (0, -1, 0, -1)[i], "eyes": "big", "mouth": "open",
                 "props": ("spark",), "i": i}
     if kind == "sleep":
-        return {"dy": 1, "eyes": "sleep", "mouth": "smile", "props": ("zzz",), "i": i,
-                "sq": 0.92}
+        return {"dy": 0, "eyes": "sleep", "mouth": "smile", "props": ("zzz",), "i": i,
+                "sq": 0.93}
     if kind == "boop":
-        return {"eyes": "happy", "mouth": "open", "i": i, "sq": (0.88, 0.8)[i]}
+        return {"eyes": "happy", "mouth": "open", "i": i, "sq": (0.97, 0.94)[i]}
     raise ValueError(kind)
 
 

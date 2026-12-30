@@ -123,8 +123,10 @@ def outline(g, col="K"):
 def shifted(g, dx=0, dy=0):
     return {(x + dx, y + dy): c for (x, y), c in g.items() if 0 <= x + dx < W and 0 <= y + dy < H}
 
-def squash_img(img, sy=1.0, sx=1.0, base_y=31, cx=16):
-    """Squash/stretch a rendered 32x32 cell in image space (nearest) anchored bottom-centre."""
+def squash_img(img, sy=1.0, sx=1.0, base_y=None, cx=16):
+    """Squash/stretch a rendered 32x32 cell in image space (nearest), anchored on the
+    sprite's OWN bottom edge so a pet with blank rows under its feet does not drop
+    down the cell (bloop's dome ends at row 27 - pinning to row 31 made it jump)."""
     from PIL import Image
     bbox = img.getbbox()
     if not bbox:
@@ -133,8 +135,9 @@ def squash_img(img, sy=1.0, sx=1.0, base_y=31, cx=16):
     w, h = piece.size
     nw, nh = max(1, int(round(w * sx))), max(1, int(round(h * sy)))
     piece = piece.resize((nw, nh), Image.NEAREST)
+    bottom = (bbox[3] - 1) if base_y is None else base_y
     out = Image.new("RGBA", (CELL, CELL), (0, 0, 0, 0))
-    out.paste(piece, (int(round(cx - nw / 2)), base_y + 1 - nh), piece)
+    out.paste(piece, (int(round(cx - nw / 2)), bottom + 1 - nh), piece)
     return out
 
 
