@@ -41,8 +41,8 @@ DB, DS, DH = (78, 92, 122, 255), (44, 54, 80, 255), (136, 152, 186, 255)
 #   neck_y     : first row of a neck band for that pet
 #   neck_half  : half width of the neck band
 DJ_FIT = {                     # lx/rx = outer edges of the two cups, cy = top row of the cups
-    "inky":  (3, 28, 5),
-    "mochi": (3, 28, 5),
+    "inky":  (2, 29, 5),
+    "mochi": (2, 29, 5),
     "bloop": (2, 29, 11),
     "watt":  (2, 29, 6),
     "pip":   (2, 29, 6),

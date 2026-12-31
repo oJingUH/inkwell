@@ -528,18 +528,18 @@
         "inky": {
           "image": "assets/accessories/dj-inky.png",
           "rect": [
-            2,
+            1,
             0,
-            28,
+            30,
             10
           ]
         },
         "mochi": {
           "image": "assets/accessories/dj-mochi.png",
           "rect": [
-            2,
+            1,
             0,
-            28,
+            30,
             10
           ]
         },
