@@ -738,7 +738,7 @@ h3 { font-size: 16px; }
   font-variant-numeric: tabular-nums;
 }
 .np-art img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.np-meta { min-width: 140px; flex: 1 1 auto; }
+.np-meta { min-width: 140px; flex: 1 1 140px; }
 .np-title {
   font-weight: 700;
   font-size: 16px;
@@ -3088,16 +3088,23 @@ button:disabled { cursor: default; }
 .pacc-chip {
   display: inline-flex;
   align-items: center;
-  min-height: 22px;
-  padding: 0 7px;
+  justify-content: center;
+  min-height: 28px;
+  padding: 0 9px;
   border-radius: 999px;
   border: 1px solid var(--edge);
+  background: transparent;
+  font-family: inherit;
   font-size: var(--fs-micro);
   font-weight: 600;
   color: var(--dim-text);
   white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
 }
-.pacc-chip.hit { color: var(--accent); border-color: rgba(var(--accent-rgb), .5); }
+.pacc-chip:hover { color: var(--ink); border-color: rgba(var(--accent-rgb), .45); }
+.pacc-chip.on { color: var(--accent); border-color: rgba(var(--accent-rgb), .55); background: rgba(var(--accent-rgb), .12); }
+.pacc-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .pet-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .pet-act {
   flex: 1 1 0;
@@ -3963,7 +3970,8 @@ html[data-theme="limewire"] .cal-hol { border-radius: 999px; }
 #hermes-cron { max-height: 200px; }
 #hermes-sessions { max-height: 250px; }
 .disks-scroll { max-height: 94px; }
-.pet-milestones, .pet-accessories { max-height: 56px; }
+.pet-milestones { max-height: 56px; }
+.pet-accessories { max-height: 98px; }
 
 /* 3. Mail rows: newest 15, mixed read/unread. Read rows stay >= 5.9:1
       (--dim-text on card, measured in all 10 themes), unread rows use --ink. */

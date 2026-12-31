@@ -1,5 +1,5 @@
 /* Inkwell service worker — app shell stale-while-revalidate, /api/* never cached. */
-const CACHE = 'inkwell-shell-v35';
+const CACHE = 'inkwell-shell-v36';
 const SHELL = [
   '/',
   '/style.css',

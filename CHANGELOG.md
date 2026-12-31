@@ -1,5 +1,33 @@
 # Changelog
 
+## v1.17.2 — 2026-12-30
+
+Accessories are **free** — 10 per-pet fitted items, toggled individually in the **Pet** tab.
+
+### Changed
+- **Free per-pet accessories** — the catalog now carries 10 items, each fitted to all five pets
+  (`variants: {inky, mochi, bloop, watt, pip} → {image, rect}`): scarf, hat, party hat, crown, halo,
+  flower crown, wings, cape, balloon and sparkles (added Halo, Flower crown, Wings, Cape, Balloon,
+  Sparkles). Everything is `at: 0` (always unlocked); a positive `at` still keeps the old per-pet
+  pet-count rule. `GET /api/accessories` returns each entry's `variants` map (validated: rect inside
+  the 32×32 cell + image exists under `public/`), dropping the old flat `rect`/`file` fields.
+- **Tap-to-wear chips** — the Pet tab replaces the passive accessory list (and its "unlock them at
+  10, 25, 50 and 100 pets" copy) with one toggle `<button>` chip per item (`aria-pressed`, label =
+  item name, no "N pets" text). Worn selection is per character in `localStorage`
+  (`inkwell.mascot.wear`), defaults to none, stacks multiple items in catalog order, and persists
+  across reloads.
+- **Accessories move with the pet** — `mascot.js` measures each frame's opaque bbox from the sprite
+  cell (cached per frame) and fits worn accessories to the current frame relative to the pet's idle
+  rest bbox (scale + offset anchored at the pet's bottom-centre), so hats ride the bounce, squash
+  with the boop and stay attached in groove / hot / wow / sleep on all five pets; both the live
+  mascot and the Pet-tab stage preview draw the per-pet variant.
+- Version bump 1.17.2 (`inkwell-shell-v36`, Android versionCode 25).
+
+### Fixed
+- Home **Now playing** card no longer pushes its controls onto a second row when a track title is
+  long (`.np-meta` uses a fixed flex-basis instead of `auto`), so the Home page stays at
+  `maxScroll = 0` at 1280×800 and 1316×823 while music plays.
+
 ## v1.17.1 — 2026-12-30
 
 Removed the dead companion ⚡ Energy / ♥ Happiness readouts — they were display-only with no consumer.

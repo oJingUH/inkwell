@@ -31,7 +31,7 @@ from email.utils import parsedate_to_datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-VERSION = "1.17.1"
+VERSION = "1.17.2"
 ROOT = Path(__file__).resolve().parent
 PUBLIC = (ROOT / "public").resolve()
 DENVER = {"city": "Denver", "lat": 39.739, "lon": -104.985}
@@ -3091,30 +3091,61 @@ def handle_mail():
 # /api/accessories — companion accessories (art lane owns public/assets/accessories/)
 # ----------------------------------------------------------------------------
 ACCESSORY_DIR = (PUBLIC / "assets" / "accessories").resolve()
-ACCESSORY_DEFAULTS = [
-    {"id": "scarf", "name": "Scarf", "at": 10},
-    {"id": "hat", "name": "Hat", "at": 25},
-    {"id": "party", "name": "Party hat", "at": 50},
-    {"id": "crown", "name": "Crown", "at": 100},
-]
+ACCESSORY_DEFAULTS = []
 ACCESSORY_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,23}$")
-ACCESSORY_FILE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}\.png$")
+ACCESSORY_IMAGE_RE = re.compile(r"^assets/[A-Za-z0-9][A-Za-z0-9._-]{0,63}(/[A-Za-z0-9][A-Za-z0-9._-]{0,63})*\.png$")
+ACCESSORY_MIN_VARIANTS = 3  # at least 3 of the 5 pets (>= 2/3 of the roster)
 
 
 def _accessory_rect(raw):
+    """Strict 32x32-cell rect: [x, y, w, h] inside the cell, or None when invalid."""
     if isinstance(raw, (list, tuple)) and len(raw) == 4:
         try:
             vals = [int(v) for v in raw]
         except Exception:
-            return [0, 0, 32, 32]
+            return None
         x, y, w, h = vals
         if 0 <= x <= 32 and 0 <= y <= 32 and 1 <= w <= 32 and 1 <= h <= 32 and x + w <= 32 and y + h <= 32:
             return [x, y, w, h]
-    return [0, 0, 32, 32]
+    return None
+
+
+def _accessory_variant_image(raw):
+    """Validate a per-pet sprite path (relative to public/); returns it only if the file exists."""
+    img = str(raw or "").strip().replace("\\", "/").lstrip("/")
+    if not img or ".." in img.split("/") or "//" in img:
+        return None
+    if not ACCESSORY_IMAGE_RE.match(img):
+        return None
+    target = (PUBLIC / img).resolve()
+    try:
+        target.relative_to(PUBLIC)
+    except ValueError:
+        return None
+    if not target.is_file():
+        return None
+    return img
+
+
+def _accessory_variants(raw):
+    """Per-pet variants map: {petId: {image, rect}} keeping only valid, existing sprites."""
+    out = {}
+    if not isinstance(raw, dict):
+        return out
+    for pet, v in raw.items():
+        pid = str(pet or "").strip().lower()
+        if not ACCESSORY_ID_RE.match(pid) or pid in out or not isinstance(v, dict):
+            continue
+        img = _accessory_variant_image(v.get("image"))
+        rect = _accessory_rect(v.get("rect"))
+        if not img or not rect:
+            continue
+        out[pid] = {"image": img, "rect": rect}
+    return out
 
 
 def handle_accessories():
-    """List accessory sprites the art lane has shipped. Missing dir/files -> available:false."""
+    """List accessory sprites the art lane has shipped (at 0 = free). Missing dir/files -> available:false."""
     try:
         if not ACCESSORY_DIR.is_dir():
             return {"ok": True, "available": False, "unlocks": []}
@@ -3142,17 +3173,10 @@ def handle_accessories():
                 at = int(it.get("at"))
             except Exception:
                 continue
-            if at < 1 or at > 100000:
+            if at < 0 or at > 100000:
                 continue
-            fname = str(it.get("file") or f"{aid}.png").strip()
-            if not ACCESSORY_FILE_RE.match(fname) or "/" in fname or "\\" in fname:
-                fname = f"{aid}.png"
-            target = (ACCESSORY_DIR / fname).resolve()
-            try:
-                target.relative_to(ACCESSORY_DIR)
-            except ValueError:
-                continue
-            if not target.is_file():
+            variants = _accessory_variants(it.get("variants"))
+            if len(variants) < ACCESSORY_MIN_VARIANTS:
                 continue
             name = str(it.get("name") or aid.capitalize())[:24]
             seen.add(aid)
@@ -3160,10 +3184,10 @@ def handle_accessories():
                 "id": aid,
                 "name": name,
                 "at": at,
-                "image": "assets/accessories/" + fname,
-                "rect": _accessory_rect(it.get("rect")),
+                "variants": variants,
             })
-        out.sort(key=lambda u: (u["at"], u["id"]))
+        # Stable sort keeps catalog order (stacking order) for equal thresholds.
+        out.sort(key=lambda u: u["at"])
         return {"ok": True, "available": bool(out), "unlocks": out}
     except Exception as e:
         print(f"[accessories] error: {e}", flush=True)

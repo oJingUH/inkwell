@@ -4689,6 +4689,7 @@ function syncPetNameInput(except) {
 
 /* ---- accessories (art lane supplies public/assets/accessories/; absent = no-op) ---- */
 let accessoryCatalog = { available: false, unlocks: [] };
+const WEAR_KEY = 'inkwell.mascot.wear';
 
 function unlockedAccessoriesFor(id) {
   const ups = (accessoryCatalog && Array.isArray(accessoryCatalog.unlocks)) ? accessoryCatalog.unlocks : [];
@@ -4699,15 +4700,76 @@ function unlockedAccessoriesFor(id) {
     if (o && typeof o === 'object') counts = o;
   } catch (e) { counts = {}; }
   const n = Number(counts && counts[id]) || 0;
-  return ups.filter((u) => u && u.id && Number(u.at) > 0 && n >= Number(u.at));
+  // at <= 0 means free/always unlocked; positive thresholds keep the per-pet pet-count rule.
+  return ups.filter((u) => {
+    if (!u || !u.id) return false;
+    const at = Number(u.at);
+    return isFinite(at) && (at <= 0 || n >= at);
+  });
+}
+
+function wearRead() {
+  let o = null;
+  try { o = JSON.parse(petLSGet(WEAR_KEY, '')); } catch (e) { o = null; }
+  return (o && typeof o === 'object' && !Array.isArray(o)) ? o : {};
+}
+
+function wearWrite(o) {
+  petLSSet(WEAR_KEY, JSON.stringify(o && typeof o === 'object' ? o : {}));
+}
+
+function wornAccessoryIdsFor(id) {
+  const cid = String(id || currentCharId());
+  const wear = wearRead();
+  const sel = Array.isArray(wear[cid]) ? wear[cid].map((x) => String(x)) : [];
+  if (!sel.length) return [];
+  const chosen = new Set(sel);
+  const unlocked = new Set(unlockedAccessoriesFor(cid).map((u) => u.id));
+  const ups = (accessoryCatalog && Array.isArray(accessoryCatalog.unlocks)) ? accessoryCatalog.unlocks : [];
+  // Catalog order is the stacking order (bottom to top).
+  return ups.filter((u) => u && u.id && chosen.has(u.id) && unlocked.has(u.id)).map((u) => u.id);
+}
+
+function wornAccessoryEntriesFor(id) {
+  const cid = String(id || currentCharId());
+  const ids = wornAccessoryIdsFor(cid);
+  const ups = (accessoryCatalog && Array.isArray(accessoryCatalog.unlocks)) ? accessoryCatalog.unlocks : [];
+  const byId = {};
+  ups.forEach((u) => { if (u && u.id) byId[u.id] = u; });
+  return ids.map((x) => byId[x]).filter(Boolean);
+}
+
+function toggleWornAccessory(id) {
+  const cid = currentCharId();
+  const aid = String(id || '');
+  const ups = (accessoryCatalog && Array.isArray(accessoryCatalog.unlocks)) ? accessoryCatalog.unlocks : [];
+  if (!aid || !ups.some((u) => u && u.id === aid)) return;
+  const ae = document.activeElement;
+  const refocus = !!(ae && ae.classList && ae.classList.contains('pacc-chip') && ae.dataset && ae.dataset.acc === aid);
+  const wear = wearRead();
+  let sel = Array.isArray(wear[cid]) ? wear[cid].map((x) => String(x)) : [];
+  if (sel.indexOf(aid) === -1) sel.push(aid);
+  else sel = sel.filter((x) => x !== aid);
+  wear[cid] = sel;
+  wearWrite(wear);
+  try { syncAccessories(); } catch (e) { /* ignore */ }
+  try { syncPetStage(); } catch (e) { /* ignore */ }
+  try {
+    renderPetAccessories();
+    if (refocus) {
+      const box = $('#pet-accessories');
+      const again = box ? box.querySelector('.pacc-chip[data-acc="' + aid + '"]') : null;
+      if (again) { try { again.focus(); } catch (e) { /* ignore */ } }
+    }
+  } catch (e) { /* ignore */ }
 }
 
 function syncAccessories() {
   const ctl = petController();
-  const list = unlockedAccessoriesFor(currentCharId());
-  const ids = list.map((u) => u.id);
+  const entries = wornAccessoryEntriesFor(currentCharId());
+  const ids = entries.map((u) => u.id);
   if (ctl && typeof ctl.setAccessories === 'function') {
-    try { ctl.setAccessories(ids); } catch (e) { /* ignore */ }
+    try { ctl.setAccessories(entries); } catch (e) { /* ignore */ }
   }
   return ids;
 }
@@ -4874,16 +4936,22 @@ function renderPetAccessories() {
   refillScroll(box, () => {
     const ups = (accessoryCatalog && Array.isArray(accessoryCatalog.unlocks)) ? accessoryCatalog.unlocks : [];
     if (!ups.length) {
-      box.appendChild(h('span', 'pa-empty', 'No accessories yet — unlock them at 10, 25, 50 and 100 pets.'));
+      box.appendChild(h('span', 'pa-empty', 'No accessories available yet.'));
       return;
     }
-    const n = currentPetCount();
-    const unlocked = unlockedAccessoriesFor(currentCharId()).map((u) => u.id);
+    const cid = currentCharId();
+    const worn = new Set(wornAccessoryIdsFor(cid));
     box.appendChild(h('span', 'pm-k', 'Accessories'));
     ups.forEach((u) => {
-      const hit = unlocked.indexOf(u.id) !== -1 || n >= Number(u.at);
-      const chip = h('span', 'pacc-chip' + (hit ? ' hit' : ''), (u.name || u.id) + (hit ? ' ✓' : ' · ' + u.at + ' pets'));
-      chip.title = hit ? (u.name || u.id) + ' unlocked' : 'Unlocks at ' + u.at + ' pets';
+      if (!u || !u.id) return;
+      const on = worn.has(u.id);
+      const chip = h('button', 'pacc-chip' + (on ? ' on' : ''), u.name || u.id);
+      chip.type = 'button';
+      chip.dataset.acc = u.id;
+      chip.setAttribute('aria-pressed', on ? 'true' : 'false');
+      chip.setAttribute('aria-label', u.name || u.id);
+      chip.title = (u.name || u.id) + (on ? ' — worn, tap to take off' : ' — tap to wear');
+      chip.addEventListener('click', () => { toggleWornAccessory(u.id); });
       box.appendChild(chip);
     });
   });
@@ -4899,7 +4967,7 @@ function syncPetStage() {
       petStageChar = cid;
       petStage.setCharacter(cid);
     }
-    const ups = unlockedAccessoriesFor(cid);
+    const ups = wornAccessoryEntriesFor(cid);
     const key = ups.map((u) => u.id).join(',');
     if (key !== petStageAccKey) {
       petStageAccKey = key;

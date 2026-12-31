@@ -120,6 +120,134 @@
       .catch(function () { return null; });
   }
 
+  /* ---- accessory variants + frame-bbox attachment ---- */
+  // Accessories are per-pet sprites (catalog entry: {id, name, at, variants:{pet:{image, rect}}}).
+  // They are drawn on the pet's 32x32 cell following the pet's opaque bbox each frame, so a hat
+  // rides the bounce, squashes with the boop and stays on the head through groove/hot/wow/sleep.
+  var ACC_RECT_DEFAULT = [0, 0, 32, 32];
+
+  function accRect(raw) {
+    if (!Array.isArray(raw) || raw.length !== 4) return null;
+    var r = [];
+    for (var i = 0; i < 4; i++) {
+      var n = Number(raw[i]);
+      if (!isFinite(n)) return null;
+      r.push(n);
+    }
+    if (r[0] < 0 || r[1] < 0 || r[2] < 1 || r[3] < 1 || r[0] + r[2] > 32 || r[1] + r[3] > 32) return null;
+    return r;
+  }
+
+  function normalizeAccEntry(u) {
+    if (!u || !u.id) return null;
+    var variants = {};
+    var any = false;
+    if (u.variants && typeof u.variants === 'object') {
+      for (var pet in u.variants) {
+        if (!Object.prototype.hasOwnProperty.call(u.variants, pet)) continue;
+        var v = u.variants[pet];
+        if (!v || !v.image) continue;
+        var vr = accRect(v.rect) || ACC_RECT_DEFAULT;
+        variants[String(pet).toLowerCase()] = { image: String(v.image), rect: vr };
+        any = true;
+      }
+    }
+    if (!any) {
+      // Legacy single-sprite entry: same image/rect for every pet.
+      if (!u.image) return null;
+      var lr = accRect(u.rect) || ACC_RECT_DEFAULT;
+      for (var ci = 0; ci < CHARACTERS.length; ci++) {
+        variants[CHARACTERS[ci].id] = { image: String(u.image), rect: lr };
+      }
+    }
+    var at = Number(u.at);
+    return {
+      id: String(u.id),
+      name: String(u.name || u.id),
+      at: isFinite(at) && at > 0 ? at : 0,
+      variants: variants
+    };
+  }
+
+  function accVariantFor(entry, cid) {
+    if (!entry || !entry.variants) return null;
+    var key = String(cid == null ? '' : cid).toLowerCase();
+    if (entry.variants[key]) return entry.variants[key];
+    if (entry.variants.inky) return entry.variants.inky;
+    for (var k in entry.variants) {
+      if (Object.prototype.hasOwnProperty.call(entry.variants, k)) return entry.variants[k];
+    }
+    return null;
+  }
+
+  var measureCv = null;
+  var measureCtx = null;
+
+  // Opaque bbox of one 32x32 cell, in cell coordinates (alpha >= 16, nearest-scaled to 32x32).
+  function measureFrameBox(img, cols, cell, frame) {
+    if (!img || !img.naturalWidth) return null;
+    try {
+      if (!measureCv) {
+        measureCv = document.createElement('canvas');
+        measureCv.width = 32;
+        measureCv.height = 32;
+        measureCtx = measureCv.getContext('2d', { willReadFrequently: true });
+      }
+      if (!measureCtx) return null;
+      var c = cols || 8;
+      var sz = cell || 32;
+      var sx0 = (frame % c) * sz;
+      var sy0 = Math.floor(frame / c) * sz;
+      if (sx0 + sz > img.naturalWidth || sy0 + sz > img.naturalHeight) return null;
+      measureCtx.clearRect(0, 0, 32, 32);
+      measureCtx.imageSmoothingEnabled = false;
+      measureCtx.drawImage(img, sx0, sy0, sz, sz, 0, 0, 32, 32);
+      var data = measureCtx.getImageData(0, 0, 32, 32).data;
+      var minX = 32, minY = 32, maxX = -1, maxY = -1;
+      for (var y = 0; y < 32; y++) {
+        for (var x = 0; x < 32; x++) {
+          if (data[(y * 32 + x) * 4 + 3] >= 16) {
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+          }
+        }
+      }
+      if (maxX < minX || maxY < minY) return null;
+      var w = maxX - minX + 1;
+      var h = maxY - minY + 1;
+      return { cx: (minX + maxX + 1) / 2, top: minY, bot: maxY + 1, w: w, h: h };
+    } catch (e) { return null; }
+  }
+
+  // Fit the accessory to the current frame's bbox relative to the rest (idle frame 0) bbox,
+  // anchored on the pet's bottom-centre so scale (boop squash) and offset (bounce/lean) ride along.
+  function accBoxTransform(rest, cur) {
+    if (!rest || !cur || !(rest.w > 0) || !(rest.h > 0) || !(cur.w > 0) || !(cur.h > 0)) return null;
+    var sx = cur.w / rest.w;
+    var sy = cur.h / rest.h;
+    if (!isFinite(sx) || !isFinite(sy)) return null;
+    sx = Math.max(0.5, Math.min(2, sx));
+    sy = Math.max(0.5, Math.min(2, sy));
+    return { sx: sx, sy: sy, dx: cur.cx - rest.cx * sx, dy: cur.bot - rest.bot * sy };
+  }
+
+  function drawAccSprite(ctx, rec, rect, tr) {
+    if (!rec || !rec.ready || !rec.img || !rec.img.naturalWidth) return;
+    var r = rect || ACC_RECT_DEFAULT;
+    ctx.save();
+    try {
+      if (tr) {
+        ctx.drawImage(rec.img, r[0], r[1], r[2], r[3],
+          r[0] * tr.sx + tr.dx, r[1] * tr.sy + tr.dy, r[2] * tr.sx, r[3] * tr.sy);
+      } else {
+        ctx.drawImage(rec.img, r[0], r[1], r[2], r[3], r[0], r[1], r[2], r[3]);
+      }
+    } catch (e) { /* ignore */ }
+    ctx.restore();
+  }
+
   /* ---- previews (Settings tiles) ---- */
   var previewState = {};   // id -> { promise }
 
@@ -268,6 +396,10 @@
       imgReady = false;
       currentAnim = '';
       animStart = performance.now();
+      accFrameBoxes = {};
+      accRestBox = null;
+      var idleFrames = (cfg.animations && cfg.animations.idle && cfg.animations.idle.frames) || [0];
+      accRestFrame = idleFrames[0] || 0;
       refreshPetName();
       try { wrap.dataset.character = meta.id; } catch (e) { /* ignore */ }
       img.onload = function () { imgReady = true; };
@@ -326,8 +458,11 @@
 
     var leanX = 0, leanY = 0;
     var accCatalog = [];
-    var activeAccessories = [];   // [{id, name, at, image, rect}] unlocked for this pet
-    var accImages = {};           // id -> { img, ready }
+    var activeAccessories = [];   // [{id, name, at, variants:{pet:{image,rect}}}] worn for this pet
+    var accImages = {};           // image path -> { img, ready }
+    var accFrameBoxes = {};       // frame index -> bbox (cached per loaded sheet)
+    var accRestBox = null;        // idle frame 0 bbox for the loaded sheet
+    var accRestFrame = 0;
     var milestoneTimers = [];
 
     try {
@@ -660,13 +795,29 @@
       if (imgReady && img.complete && img.naturalWidth > 0) {
         // Draw the source sheet untinted so the companion keeps its own colours in every theme.
         ctx.drawImage(img, col * cell, row * cell, cell, cell, 0, 0, 32, 32);
-        // Accessory overlays (art lane sprites): draw only decoded art, on the same 32x32 cell.
+        // Accessory overlays (art lane sprites): per-pet variant, fitted to this frame's bbox.
+        var restBox = null;
+        var curBox = null;
+        if (activeAccessories.length) {
+          if (!accRestBox) {
+            if (!Object.prototype.hasOwnProperty.call(accFrameBoxes, accRestFrame)) {
+              accFrameBoxes[accRestFrame] = measureFrameBox(img, cols, cell, accRestFrame);
+            }
+            accRestBox = accFrameBoxes[accRestFrame];
+          }
+          if (!Object.prototype.hasOwnProperty.call(accFrameBoxes, frame)) {
+            accFrameBoxes[frame] = measureFrameBox(img, cols, cell, frame);
+          }
+          restBox = accRestBox;
+          curBox = accFrameBoxes[frame];
+        }
+        var accTr = accBoxTransform(restBox, curBox);
         for (var ai = 0; ai < activeAccessories.length; ai++) {
           var acc = activeAccessories[ai];
-          var rec = accImages[acc.id];
-          if (!rec || !rec.ready || !rec.img || !rec.img.naturalWidth) continue;
-          var r = acc.rect || [0, 0, 32, 32];
-          try { ctx.drawImage(rec.img, r[0], r[1], r[2], r[3], r[0], r[1], r[2], r[3]); } catch (e) { /* ignore */ }
+          var variant = accVariantFor(acc, currentId);
+          if (!variant) continue;
+          var rec = accImages[variant.image];
+          drawAccSprite(ctx, rec, variant.rect, accTr);
         }
       }
       syncSleepingClass();
@@ -1151,30 +1302,17 @@
     }
 
     /* ---- accessories (art lane sprites; absent art = no-op) ---- */
-    function ensureAccImage(entry) {
-      if (!entry || !entry.id || !entry.image) return;
-      if (accImages[entry.id]) return;
+    function ensureAccImage(variant) {
+      if (!variant || !variant.image) return null;
+      var key = String(variant.image);
+      if (accImages[key]) return accImages[key];
       var im = new Image();
       var rec = { img: im, ready: false };
-      accImages[entry.id] = rec;
+      accImages[key] = rec;
       im.onload = function () { if (im.naturalWidth > 0) rec.ready = true; };
       im.onerror = function () { rec.ready = false; };
-      im.src = '/' + String(entry.image).replace(/^\/+/, '');
-    }
-
-    function normalizeAcc(u) {
-      if (!u || !u.id || !u.image) return null;
-      var rect = (Array.isArray(u.rect) && u.rect.length === 4) ? u.rect.map(Number) : [0, 0, 32, 32];
-      for (var i = 0; i < 4; i++) if (!isFinite(rect[i])) return null;
-      if (rect[0] < 0 || rect[1] < 0 || rect[2] < 1 || rect[3] < 1 || rect[0] + rect[2] > 32 || rect[1] + rect[3] > 32) rect = [0, 0, 32, 32];
-      var at = Number(u.at);
-      return {
-        id: String(u.id),
-        name: String(u.name || u.id),
-        at: isFinite(at) && at > 0 ? at : 0,
-        image: String(u.image),
-        rect: rect
-      };
+      im.src = '/' + key.replace(/^\/+/, '');
+      return rec;
     }
 
     function setAccessoryCatalog(catalog) {
@@ -1182,12 +1320,12 @@
       var ups = (catalog && Array.isArray(catalog.unlocks)) ? catalog.unlocks : (Array.isArray(catalog) ? catalog : []);
       accCatalog = [];
       for (var i = 0; i < ups.length; i++) {
-        var e = normalizeAcc(ups[i]);
+        var e = normalizeAccEntry(ups[i]);
         if (e) accCatalog.push(e);
       }
     }
 
-    // Accepts an array of ids or catalog-shaped entries; renders only entries whose art is in the catalog.
+    // Accepts an array of ids or catalog-shaped entries; renders only entries known to the catalog.
     function setAccessories(list) {
       if (destroyed) return;
       var src = Array.isArray(list) ? list : (list && Array.isArray(list.unlocks) ? list.unlocks : []);
@@ -1198,13 +1336,15 @@
         if (!id) continue;
         var entry = null;
         for (var j = 0; j < accCatalog.length; j++) if (accCatalog[j].id === id) { entry = accCatalog[j]; break; }
-        if (!entry && raw && typeof raw === 'object') entry = normalizeAcc(raw);
+        if (!entry && raw && typeof raw === 'object') entry = normalizeAccEntry(raw);
         if (!entry) continue;
         var dup = false;
         for (var k = 0; k < next.length; k++) if (next[k].id === entry.id) { dup = true; break; }
         if (dup) continue;
         next.push(entry);
-        ensureAccImage(entry);
+        for (var pet in entry.variants) {
+          if (Object.prototype.hasOwnProperty.call(entry.variants, pet)) ensureAccImage(entry.variants[pet]);
+        }
       }
       activeAccessories = next;
     }
@@ -1693,7 +1833,11 @@
           offset: petOffset,
           name: petName,
           accessories: activeAccessories.map(function (a) { return a.id; }),
-          accessoriesReady: activeAccessories.filter(function (a) { var r = accImages[a.id]; return !!(r && r.ready); }).map(function (a) { return a.id; })
+          accessoriesReady: activeAccessories.filter(function (a) {
+            var v = accVariantFor(a, currentId);
+            var r = v ? accImages[v.image] : null;
+            return !!(r && r.ready);
+          }).map(function (a) { return a.id; })
         };
       },
       setHost: function (h) {
@@ -1758,8 +1902,11 @@
     var holdAnim = '';
     var holdUntil = 0;
     var animStart = performance.now();
-    var accList = [];
-    var accImgs = {};
+    var accList = [];             // [{id, variants:{pet:{image,rect}}}]
+    var accImgs = {};             // image path -> { img, ready }
+    var accFrameBoxes = {};       // frame index -> bbox (cached per loaded sheet)
+    var accRestBox = null;        // idle frame 0 bbox
+    var accRestFrame = 0;
     var reduced = false;
     try {
       var mq = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -1799,15 +1946,43 @@
       ctx.clearRect(0, 0, 32, 32);
       if (ready && img && img.complete && img.naturalWidth > 0) {
         ctx.drawImage(img, col * cell, row * cell, cell, cell, 0, 0, 32, 32);
+        var restBox = null;
+        var curBox = null;
+        if (accList.length) {
+          if (!accRestBox) {
+            if (!Object.prototype.hasOwnProperty.call(accFrameBoxes, accRestFrame)) {
+              accFrameBoxes[accRestFrame] = measureFrameBox(img, cols, cell, accRestFrame);
+            }
+            accRestBox = accFrameBoxes[accRestFrame];
+          }
+          if (!Object.prototype.hasOwnProperty.call(accFrameBoxes, frame)) {
+            accFrameBoxes[frame] = measureFrameBox(img, cols, cell, frame);
+          }
+          restBox = accRestBox;
+          curBox = accFrameBoxes[frame];
+        }
+        var accTr = accBoxTransform(restBox, curBox);
         for (var i = 0; i < accList.length; i++) {
           var a = accList[i];
-          var rec = accImgs[a.id];
-          if (!rec || !rec.ready || !rec.img || !rec.img.naturalWidth) continue;
-          var r = a.rect || [0, 0, 32, 32];
-          try { ctx.drawImage(rec.img, r[0], r[1], r[2], r[3], r[0], r[1], r[2], r[3]); } catch (e) { /* ignore */ }
+          var variant = accVariantFor(a, curId);
+          if (!variant) continue;
+          drawAccSprite(ctx, previewAccImage(variant), variant.rect, accTr);
         }
       }
       rafId = active ? requestAnimationFrame(draw) : null;
+    }
+
+    function previewAccImage(variant) {
+      if (!variant || !variant.image) return null;
+      var key = String(variant.image);
+      if (accImgs[key]) return accImgs[key];
+      var im = new Image();
+      var rec = { img: im, ready: false };
+      accImgs[key] = rec;
+      im.onload = function () { if (!destroyed && im.naturalWidth > 0) rec.ready = true; };
+      im.onerror = function () { rec.ready = false; };
+      im.src = '/' + key.replace(/^\/+/, '');
+      return rec;
     }
 
     function load(id) {
@@ -1816,11 +1991,16 @@
       ready = false;
       img = null;
       manifest = null;
+      accFrameBoxes = {};
+      accRestBox = null;
+      accRestFrame = 0;
       return fetchManifest(key).then(function (m) {
         if (destroyed) return false;
         if (!m || m.id !== key) m = fallbackManifest();
         m.id = key;
         manifest = m;
+        var idleFrames = (m.animations && m.animations.idle && m.animations.idle.frames) || [0];
+        accRestFrame = idleFrames[0] || 0;
         var im = new Image();
         img = im;
         im.onload = function () { if (!destroyed && im.naturalWidth > 0) ready = true; };
@@ -1831,35 +2011,18 @@
       }).catch(function () { return false; });
     }
 
-    function normalizeAcc(u) {
-      if (!u || !u.id || !u.image) return null;
-      var rect = (Array.isArray(u.rect) && u.rect.length === 4) ? u.rect.map(Number) : [0, 0, 32, 32];
-      for (var i = 0; i < 4; i++) if (!isFinite(rect[i])) return null;
-      if (rect[0] < 0 || rect[1] < 0 || rect[2] < 1 || rect[3] < 1 || rect[0] + rect[2] > 32 || rect[1] + rect[3] > 32) rect = [0, 0, 32, 32];
-      return { id: String(u.id), image: String(u.image), rect: rect };
-    }
-
+    // Accepts catalog-shaped entries ({id, variants:{pet:{image,rect}}}) or legacy single-sprite entries.
     function setAccessories(list) {
       if (destroyed) return;
       var src = Array.isArray(list) ? list : [];
       accList = [];
       for (var i = 0; i < src.length; i++) {
-        var e = normalizeAcc(src[i]);
+        var e = normalizeAccEntry(src[i]);
         if (!e) continue;
         var dup = false;
         for (var j = 0; j < accList.length; j++) if (accList[j].id === e.id) { dup = true; break; }
         if (dup) continue;
         accList.push(e);
-        if (!accImgs[e.id]) {
-          (function (entry) {
-            var im = new Image();
-            var rec = { img: im, ready: false };
-            accImgs[entry.id] = rec;
-            im.onload = function () { if (!destroyed && im.naturalWidth > 0) rec.ready = true; };
-            im.onerror = function () { rec.ready = false; };
-            im.src = '/' + String(entry.image).replace(/^\/+/, '');
-          })(e);
-        }
       }
     }
 
