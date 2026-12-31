@@ -65,7 +65,6 @@
   };
 
   var MOODS = ['idle', 'groove', 'hot', 'wow', 'sleep'];
-  var MILESTONES = [5, 10, 25, 50, 100];
   var PETS_KEY = 'inkwell.mascot.pets';
   var SOUND_KEY = 'inkwell.mascot.sound';
   var NAME_KEY = 'inkwell.mascot.name';
@@ -475,7 +474,6 @@
     var accFrameBoxes = {};       // frame index -> bbox (cached per loaded sheet)
     var accRestBox = null;        // idle frame 0 bbox for the loaded sheet
     var accRestFrame = 0;
-    var milestoneTimers = [];
 
     try {
       mq = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -1366,32 +1364,6 @@
       activeAccessories = next;
     }
 
-    function celebrateMilestone(n) {
-      var now = performance.now();
-      wowBurstStart = now;
-      wowBurstUntil = now + 900;
-      currentAnim = 'wow';
-      animStart = now;
-      for (var i = 0; i < 5; i++) {
-        (function (k) {
-          var t = setTimeout(function () {
-            if (!destroyed) spawnHeart(k > 0);
-          }, k * 110);
-          milestoneTimers.push(t);
-        })(i);
-      }
-      spawnSpark();
-      spawnSpark();
-      var unlock = null;
-      for (var a = 0; a < activeAccessories.length; a++) {
-        if (activeAccessories[a].at && activeAccessories[a].at === n) { unlock = activeAccessories[a]; break; }
-      }
-      if (unlock) say(resolveVars(String(unlock.name || unlock.id)) + ' unlocked! ♥', true);
-      else say(pickLine('hooray'), true);
-      playVoice('hooray');
-      syncSleepingClass();
-    }
-
     /* ---- pets ---- */
     function readPets() {
       try {
@@ -1449,7 +1421,6 @@
       var n = bumpPet(currentId);
       notifyInteract('pet');
       playVoice('pet');
-      if (MILESTONES.indexOf(n) !== -1) celebrateMilestone(n);
     }
 
     /* ---- one-shot pet (Pet tab action) ---- */
@@ -1470,7 +1441,6 @@
       syncSleepingClass();
       var n = bumpPet(currentId);
       notifyInteract('pet');
-      if (MILESTONES.indexOf(n) !== -1) celebrateMilestone(n);
       return true;
     }
 
@@ -2062,7 +2032,6 @@
       welcomeBack: welcomeBack,
       setAccessoryCatalog: setAccessoryCatalog,
       setAccessories: setAccessories,
-      celebrateMilestone: celebrateMilestone,
       _state: function () {
         return {
           mood: desiredMood,
@@ -2104,8 +2073,6 @@
         if (petSayTimer) clearInterval(petSayTimer);
         if (noteTimer) clearInterval(noteTimer);
         if (sparkTimer) clearInterval(sparkTimer);
-        for (var mi = 0; mi < milestoneTimers.length; mi++) clearTimeout(milestoneTimers[mi]);
-        milestoneTimers = [];
         accImages = {};
         activeAccessories = [];
         clearActTimers();

@@ -18,7 +18,7 @@ phone, or desktop. It shows:
 - **Hermes** — chat with Hermes Agent (PIN protected), recent sessions, cron jobs and a dashboard link.
 - **System** — CPU, GPU, RAM, disks, network, uptime and a 60-second history chart.
 - **Calendar** — month view plus upcoming events from `events.json` and (optionally) Google Calendar, with US federal holidays built in (observed-date markers and a holiday row in *Upcoming*), an Inbox card (newest 15 emails) and companion announcements.
-- **Pet** — the companion's home base: a big animated preview of your chosen buddy, its name (rename right there), mood, milestones and accessories, one-tap **Pet**, **Play**, **Treat**, **Nap**, **Wake** and **Focus** actions, a plain-language "What Inky can do" card with tappable examples (ask, timers, focus, briefing, barks), stats and history (timers, pets, plays, treats, focus today + streak, days together) and Customise (character picker, rename, sound + barks toggles — all synced with Settings).
+- **Pet** — the companion's home base: a big animated preview of your chosen buddy, its name (rename right there), mood and accessories, one-tap **Pet**, **Play**, **Treat**, **Nap**, **Wake** and **Focus** actions, a plain-language "What Inky can do" card with tappable examples (ask, timers, focus, briefing, barks), stats and history (timers, pets, plays, treats, focus today + streak, days together) and Customise (character picker, rename, sound + barks toggles — all synced with Settings).
 
 It comes with **ten themes** — five green skins (Phosphor, Cyberdeck, LimeWire, Mainframe, Moss),
 Ember, plus the four newer ones (Sakura, Abyssal, Drafting Paper — the light one — and Sunset Drive) — and **five pixel companions** — Inky, Mochi,
@@ -38,9 +38,7 @@ ends you get a chime and "Focus done — stretch. 💪", and the rail keeps a ch
 your day streak (`focus cancel` stops one). Your companion also has **moods** (happy, neutral, sleepy,
 excited) that follow petting, play, treats, time of day and recent activity — the little `mood:` line
 in the rail shows the current one, and its idle remarks match. Come back after two or more days and it
-greets you with a small welcome-back bubble. Pet it often: at 5 / 10 / 25 / 50 / 100 pets it throws a
-little hooray (milestones are just for fun — all twelve accessories are free). Twelve per-pet fitted
-accessories (scarf, hat, party hat, crown, halo, flower crown, wings, cape, balloon, sparkles, DJ headphones, laptop) live in
+greets you with a small welcome-back bubble. All twelve per-pet fitted accessories (scarf, hat, party hat, crown, halo, flower crown, wings, cape, balloon, sparkles, DJ headphones, laptop) are free and live in
 the **Pet** tab: tap a chip to wear it on your buddy (tap again to take it off), stack as many as you
 like — each pet has its own sprite variant and they follow the pet's bounce and boop. Rename your
 companion in **Settings → Pet**, or head to the **Pet** tab to see everything it can do, check its
@@ -58,7 +56,7 @@ Everything you download is on the
 
 ### 1. On your PC (Windows 10/11)
 
-1. Download **`Inkwell-Setup-1.17.4.exe`** and run it.
+1. Download **`Inkwell-Setup-1.17.5.exe`** and run it.
    If Windows shows *"Windows protected your PC"*, click **More info → Run anyway** (the installer is not
    code-signed, so SmartScreen warns about every unknown app).
 2. Click through the installer. It installs only for your user (no admin prompt) and keeps
@@ -69,7 +67,7 @@ Everything you download is on the
 5. A black Inkwell console window shows the address for your tablet — and, on first run, your chat PIN:
 
    ```
-   [inkwell] Inkwell v1.17.4 listening on 0.0.0.0:8787 (mode: local)
+   [inkwell] Inkwell v1.17.5 listening on 0.0.0.0:8787 (mode: local)
    [inkwell] Open on this PC: http://localhost:8787
    [inkwell] On your tablet/phone (same Wi-Fi): http://192.168.1.20:8787
    [inkwell] chat PIN: 123456 (also in config.json)
@@ -82,7 +80,7 @@ Everything you download is on the
 
 **Android app (recommended):**
 
-1. Download **`inkwell-1.17.4.apk`** from the same Releases page.
+1. Download **`inkwell-1.17.5.apk`** from the same Releases page.
 2. Open the downloaded file. Android will ask to allow installing from this source — allow it, then tap
    **Install**.
 3. Open **Inkwell**. On first launch it shows **Connect to Inkwell** — type the address from step 1.5
@@ -293,8 +291,7 @@ What they do:
 
 - **Tap** = boop (heart + chirp). **Three quick boops** = a little hooray burst with sparkles.
 - **Double-tap** = toggle speech bubbles.
-- **Long-press (hold ~0.5 s)** = pet them: happy squish, hearts, a purr line, and a pet counter with
-  milestones at 5, 10, 25, 50 and 100 pets.
+- **Long-press (hold ~0.5 s)** = pet them: happy squish, hearts, a purr line, and a pet counter.
 - **Drag** = move them anywhere; they remember where they were.
 - **Cursor lean** — with a mouse or pen they lean a few pixels toward the pointer.
 - **Mood extras** — music notes float up while a track plays, sparkles when the fleet is busy, zzz when
@@ -398,7 +395,7 @@ prefer an Edge/Chrome app window, or `--pidfile FILE` to record the server PID.
 - Run from source: `python server.py --port 8790` (everything is in `server.py` and `public/`).
 - Android app: see [`android/`](android/).
 - Windows installer: `python installer/build.py` (uses Inno Setup 6; bundles embeddable Python 3.12.7
-  and writes `dist/Inkwell-Setup-1.17.4.exe`).
+  and writes `dist/Inkwell-Setup-1.17.5.exe`).
 - The local collector and server are stdlib-only; no pip packages required at runtime.
 
 ## Credits / licence

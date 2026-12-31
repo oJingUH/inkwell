@@ -4822,7 +4822,6 @@ function handleMascotInteract(kind) {
 /* Pet tab (v1.11.0) — companion, features, stats, customise           */
 /* ------------------------------------------------------------------ */
 const HISTORY_KEY = 'inkwell.mascot.history';
-const MILESTONE_STEPS = [5, 10, 25, 50, 100];
 let petStage = null;
 let petStageChar = null;
 let petStageAccKey = '';
@@ -4907,27 +4906,6 @@ function setPetStat(sel, val) {
     el.textContent = String(val);
     el.classList.remove('dim');
   }
-}
-
-function renderPetMilestones() {
-  const box = $('#pet-milestones');
-  if (!box) return;
-  refillScroll(box, () => {
-    const n = currentPetCount();
-    box.appendChild(h('span', 'pm-k', 'Milestones'));
-    let nextStep = null;
-    MILESTONE_STEPS.forEach((m) => { if (nextStep === null && n < m) nextStep = m; });
-    MILESTONE_STEPS.forEach((m) => {
-      const hit = n >= m;
-      const isNext = !hit && m === nextStep;
-      const chip = h('span', 'pm-chip' + (hit ? ' hit' : isNext ? ' next' : ''), String(m));
-      chip.title = hit ? m + ' pets reached' : (m + ' pets' + (isNext ? ' — next' : ''));
-      chip.setAttribute('aria-label', hit ? m + ' pets reached' : m + ' pets');
-      box.appendChild(chip);
-    });
-  });
-  wireScrollCue(box, { focus: false });
-  box.setAttribute('aria-label', 'Milestones');
 }
 
 function renderPetAccessories() {
@@ -5020,7 +4998,6 @@ function renderPetTab() {
     moodEl.dataset.mood = mood;
   }
 
-  renderPetMilestones();
   renderPetAccessories();
 
   const hist = petHistoryEnsure();

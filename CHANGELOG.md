@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.17.5 — 2026-12-30
+
+### Removed
+- **Pet-tab Milestones row** — removed the Milestones section (obsolete accessory-unlock tiers 5 / 10 / 25 / 50 / 100 pets; all twelve accessories are free now) and the mascot's milestone celebration burst. The Pet tab keeps the Accessories chips row; boop / pet / play / treat / focus / moods / accessories / wander are unchanged.
+- Version bump 1.17.5 (`inkwell-shell-v40`, Android versionCode 29).
+
 ## v1.17.4 — 2026-12-30
 
 Two new per-pet accessories: **DJ headphones** and a **Laptop** — free, like the rest.
