@@ -377,6 +377,57 @@ def sparkles(g, pr):
         put(g, x, y - 1, GB); put(g, x, y + 1, GB)
 
 
+
+# ---------------------------------------------------------------- DJ headphones + laptop
+DJB, DJD, DJH = (34, 32, 44, 255), (16, 14, 24, 255), (104, 100, 132, 255)
+NEON_T, NEON_M = (40, 224, 200, 255), (255, 80, 160, 255)
+LC, LCH, LCS, LCD = (150, 156, 174, 255), (214, 220, 234, 255), (92, 98, 120, 255), (40, 42, 60, 255)
+SCR, SCG = (28, 92, 112, 255), (96, 226, 232, 255)
+
+
+def dj(g, pr):
+    cup = pr["cup"]
+    for x in range(16 - cup - 1, 16 + cup + 1):          # bright band over the top
+        put(g, x, 0, DJH if x < 16 else DJB)
+        put(g, x, 1, LCH if x < 16 else DJB)
+    put(g, 15, 0, NEON_T); put(g, 16, 0, NEON_M)         # neon accent on the band
+    for (xa, xb, left) in ((16 - cup - 3, 16 - cup, True), (15 + cup, 15 + cup + 3, False)):
+        for y in (2, 3, 4):                               # cups at the sides of the head
+            for x in range(xa, xb + 1):
+                c = DJB
+                if y == 2:
+                    c = DJH if left else DJD
+                if y == 3 and x in (xa, xb):
+                    c = DJH
+                if y == 4:
+                    c = DJD
+                put(g, x, y, c)
+        pad = xb if left else xa                         # neon pad facing the head
+        put(g, pad, 3, NEON_T)
+        put(g, pad, 4, NEON_M)
+        put(g, xb if left else xa, 2, NEON_T if left else NEON_M)
+
+
+def laptop(g, pr):
+    # open little laptop in front of the pet: upright lid + keyboard base
+    for y in range(21, 26):
+        for x in range(11, 21):
+            c = LCD
+            if y == 21:
+                c = LCS
+            put(g, x, y, c)
+    for y in range(22, 25):                               # glowing screen
+        for x in range(12, 20):
+            put(g, x, y, SCR)
+    for x in range(13, 19):
+        put(g, x, 22, SCG)
+    put(g, 13, 23, SCG); put(g, 14, 23, SCG); put(g, 17, 24, SCG); put(g, 18, 24, SCG)
+    for x in range(9, 23):                                # keyboard base
+        put(g, x, 26, LCH if 10 <= x <= 21 else LC)
+        put(g, x, 27, LC if x < 22 else LCS)
+    put(g, 15, 26, LCD); put(g, 16, 26, LCD)              # touchpad / hinge shadow
+
+
 ITEMS = [
     ("scarf", "Scarf", 0, scarf),
     ("hat", "Hat", 0, hat),
@@ -388,6 +439,8 @@ ITEMS = [
     ("cape", "Cape", 0, cape),
     ("balloon", "Balloon", 0, balloon),
     ("sparkles", "Sparkles", 0, sparkles),
+    ("dj", "DJ headphones", 0, dj),
+    ("laptop", "Laptop", 0, laptop),
 ]
 PETS = ["inky", "mochi", "bloop", "watt", "pip"]
 

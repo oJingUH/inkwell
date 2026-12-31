@@ -519,6 +519,110 @@
           ]
         }
       }
+    },
+    {
+      "id": "dj",
+      "name": "DJ headphones",
+      "at": 0,
+      "variants": {
+        "inky": {
+          "image": "assets/accessories/dj-inky.png",
+          "rect": [
+            8,
+            0,
+            16,
+            6
+          ]
+        },
+        "mochi": {
+          "image": "assets/accessories/dj-mochi.png",
+          "rect": [
+            9,
+            0,
+            14,
+            6
+          ]
+        },
+        "bloop": {
+          "image": "assets/accessories/dj-bloop.png",
+          "rect": [
+            8,
+            0,
+            16,
+            6
+          ]
+        },
+        "watt": {
+          "image": "assets/accessories/dj-watt.png",
+          "rect": [
+            8,
+            0,
+            16,
+            6
+          ]
+        },
+        "pip": {
+          "image": "assets/accessories/dj-pip.png",
+          "rect": [
+            9,
+            0,
+            14,
+            6
+          ]
+        }
+      }
+    },
+    {
+      "id": "laptop",
+      "name": "Laptop",
+      "at": 0,
+      "variants": {
+        "inky": {
+          "image": "assets/accessories/laptop-inky.png",
+          "rect": [
+            8,
+            20,
+            16,
+            9
+          ]
+        },
+        "mochi": {
+          "image": "assets/accessories/laptop-mochi.png",
+          "rect": [
+            8,
+            20,
+            16,
+            9
+          ]
+        },
+        "bloop": {
+          "image": "assets/accessories/laptop-bloop.png",
+          "rect": [
+            8,
+            20,
+            16,
+            9
+          ]
+        },
+        "watt": {
+          "image": "assets/accessories/laptop-watt.png",
+          "rect": [
+            8,
+            20,
+            16,
+            9
+          ]
+        },
+        "pip": {
+          "image": "assets/accessories/laptop-pip.png",
+          "rect": [
+            8,
+            20,
+            16,
+            9
+          ]
+        }
+      }
     }
   ]
 }
