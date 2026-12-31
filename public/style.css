@@ -1828,7 +1828,9 @@ html[data-theme="limewire"] .cal-gstatus { border-radius: 999px; }
   left: 0;
   right: 0;
   bottom: 0;
-  z-index: 35;
+  /* above the companion layer (60): the pet tucks under the bar and can never
+     cover a tab's tap zone; still below toasts/modals (80/100) */
+  z-index: 70;
   height: auto;
   min-height: calc(var(--nav-h) + env(safe-area-inset-bottom, 0px));
   padding: 0 var(--gutter);
@@ -1899,7 +1901,10 @@ html[data-theme="limewire"] .cal-gstatus { border-radius: 999px; }
   width: var(--rail-w);
   right: var(--gutter);
   bottom: calc(var(--nav-h) + env(safe-area-inset-bottom, 0px) + 14px);
-  z-index: 40;
+  /* root-level companion layer: above dashboard cards/panels/habitat rail
+     (auto–5), topbar (30) and theme FX overlays (54/55), below bottom nav
+     (70), toasts (80) and sheet/settings overlays (100) */
+  z-index: 60;
   pointer-events: none;
   display: flex;
   flex-direction: column;
@@ -2056,7 +2061,9 @@ html[data-theme="limewire"] .cal-gstatus { border-radius: 999px; }
   20% { opacity: .95; }
   100% { opacity: 0; transform: translate(var(--sway, 6px), var(--rise, -34px)) scale(1.1); }
 }
-body.mascot-front .inky-wrap { z-index: 130; }
+/* Companion always stays below the sheet/settings overlay (z 100): app.js
+   still toggles body.mascot-front for the picker tile-hop logic, but it no
+   longer lifts the pet above modals. */
 
 /* no rail on narrow viewports: the fixed companion would sit on top of the
    full-width cards (fleet timestamps, pet tiles, cron rows) -> hide it */
