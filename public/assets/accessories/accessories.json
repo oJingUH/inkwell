@@ -528,46 +528,46 @@
         "inky": {
           "image": "assets/accessories/dj-inky.png",
           "rect": [
-            8,
+            2,
             0,
-            16,
-            6
+            28,
+            10
           ]
         },
         "mochi": {
           "image": "assets/accessories/dj-mochi.png",
           "rect": [
-            9,
+            2,
             0,
-            14,
-            6
+            28,
+            10
           ]
         },
         "bloop": {
           "image": "assets/accessories/dj-bloop.png",
           "rect": [
-            8,
+            1,
             0,
-            16,
-            6
+            30,
+            16
           ]
         },
         "watt": {
           "image": "assets/accessories/dj-watt.png",
           "rect": [
-            8,
+            1,
             0,
-            16,
-            6
+            30,
+            11
           ]
         },
         "pip": {
           "image": "assets/accessories/dj-pip.png",
           "rect": [
-            9,
+            1,
             0,
-            14,
-            6
+            30,
+            11
           ]
         }
       }

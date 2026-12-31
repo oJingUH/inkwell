@@ -40,6 +40,14 @@ DB, DS, DH = (78, 92, 122, 255), (44, 54, 80, 255), (136, 152, 186, 255)
 #   cup_x      : x of the outer edge of a headphone cup (sits beside the head)
 #   neck_y     : first row of a neck band for that pet
 #   neck_half  : half width of the neck band
+DJ_FIT = {                     # lx/rx = outer edges of the two cups, cy = top row of the cups
+    "inky":  (3, 28, 5),
+    "mochi": (3, 28, 5),
+    "bloop": (2, 29, 11),
+    "watt":  (2, 29, 6),
+    "pip":   (2, 29, 6),
+}
+
 PROFILES = {
     # scarf wraps round at mouth height (covering the mouth line), full body width incl. side
     # features, then tapers back to the body - Pip's wrap is the reference for all five.
@@ -386,26 +394,34 @@ SCR, SCG = (28, 92, 112, 255), (96, 226, 232, 255)
 
 
 def dj(g, pr):
-    cup = pr["cup"]
-    for x in range(16 - cup - 1, 16 + cup + 1):          # bright band over the top
-        put(g, x, 0, DJH if x < 16 else DJB)
-        put(g, x, 1, LCH if x < 16 else DJB)
-    put(g, 15, 0, NEON_T); put(g, 16, 0, NEON_M)         # neon accent on the band
-    for (xa, xb, left) in ((16 - cup - 3, 16 - cup, True), (15 + cup, 15 + cup + 3, False)):
-        for y in (2, 3, 4):                               # cups at the sides of the head
-            for x in range(xa, xb + 1):
+    lx, rx, cy = DJ_FIT[pr["_pet"]]
+    import math
+    # arching band from cup to cup over the top of the head (2px thick, light on top)
+    lc, rc = lx + 2, rx - 2
+    for x in range(lc, rc + 1):
+        t = (x - lc) / float(rc - lc)
+        yb = int(round((cy - 1) - (cy - 2) * math.sin(math.pi * t)))
+        put(g, x, yb, LCH if x < 16 else DJH)
+        put(g, x, yb + 1, DJB)
+    put(g, 15, 1, NEON_T); put(g, 16, 1, NEON_M)
+    # 5x4 cups hugging the sides of the head
+    for left in (True, False):
+        xa = lx if left else rx - 4
+        for y in range(cy, cy + 4):
+            for x in range(xa, xa + 5):
                 c = DJB
-                if y == 2:
-                    c = DJH if left else DJD
-                if y == 3 and x in (xa, xb):
-                    c = DJH
-                if y == 4:
+                if y == cy:
+                    c = DJH if left else DJB
+                if y == cy + 3:
                     c = DJD
+                if x == xa or x == xa + 4:
+                    c = DJD if y > cy else c
                 put(g, x, y, c)
-        pad = xb if left else xa                         # neon pad facing the head
-        put(g, pad, 3, NEON_T)
-        put(g, pad, 4, NEON_M)
-        put(g, xb if left else xa, 2, NEON_T if left else NEON_M)
+        pad = xa + 4 if left else xa                       # neon pad facing the head
+        put(g, pad - 1 if left else pad + 1, cy + 1, NEON_T)
+        put(g, pad, cy + 1, NEON_T)
+        put(g, pad, cy + 2, NEON_M)
+        put(g, pad - 1 if left else pad + 1, cy + 2, NEON_M)
 
 
 def laptop(g, pr):
@@ -461,6 +477,7 @@ def build():
         variants = {}
         for pid in PETS:
             g = {}
+            PROFILES[pid]["_pet"] = pid
             fn(g, PROFILES[pid])
             outline(g)
             for k in PROFILES[pid].get("notch", ()):
