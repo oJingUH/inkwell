@@ -528,37 +528,37 @@
         "inky": {
           "image": "assets/accessories/dj-inky.png",
           "rect": [
-            1,
             0,
-            30,
-            10
+            0,
+            32,
+            12
           ]
         },
         "mochi": {
           "image": "assets/accessories/dj-mochi.png",
           "rect": [
-            1,
             0,
-            30,
-            10
+            0,
+            32,
+            12
           ]
         },
         "bloop": {
           "image": "assets/accessories/dj-bloop.png",
           "rect": [
-            1,
             0,
-            30,
-            16
+            0,
+            32,
+            18
           ]
         },
         "watt": {
           "image": "assets/accessories/dj-watt.png",
           "rect": [
-            1,
             0,
-            30,
-            11
+            0,
+            32,
+            13
           ]
         },
         "pip": {
@@ -567,7 +567,7 @@
             1,
             0,
             30,
-            11
+            13
           ]
         }
       }

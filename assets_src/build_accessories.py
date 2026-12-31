@@ -41,11 +41,11 @@ DB, DS, DH = (78, 92, 122, 255), (44, 54, 80, 255), (136, 152, 186, 255)
 #   neck_y     : first row of a neck band for that pet
 #   neck_half  : half width of the neck band
 DJ_FIT = {                     # lx/rx = outer edges of the two cups, cy = top row of the cups
-    "inky":  (2, 29, 5),
-    "mochi": (2, 29, 5),
-    "bloop": (2, 29, 11),
-    "watt":  (2, 29, 6),
-    "pip":   (2, 29, 6),
+    "inky":  (1, 30, 7),
+    "mochi": (1, 30, 7),
+    "bloop": (1, 30, 13),
+    "watt":  (0, 31, 8),
+    "pip":   (2, 29, 8),
 }
 
 PROFILES = {
@@ -396,32 +396,33 @@ SCR, SCG = (28, 92, 112, 255), (96, 226, 232, 255)
 def dj(g, pr):
     lx, rx, cy = DJ_FIT[pr["_pet"]]
     import math
-    # arching band from cup to cup over the top of the head (2px thick, light on top)
+    # bright arching band from cup to cup over the top of the head
     lc, rc = lx + 2, rx - 2
     for x in range(lc, rc + 1):
         t = (x - lc) / float(rc - lc)
         yb = int(round((cy - 1) - (cy - 2) * math.sin(math.pi * t)))
-        put(g, x, yb, LCH if x < 16 else DJH)
-        put(g, x, yb + 1, DJB)
+        put(g, x, yb, LCH if x < 16 else LC)
+        put(g, x, yb + 1, LC if x < 16 else LCS)
     put(g, 15, 1, NEON_T); put(g, 16, 1, NEON_M)
-    # 5x4 cups hugging the sides of the head
+    # 5x4 silver cups with big neon pads, sticking out past the sides of the head
     for left in (True, False):
         xa = lx if left else rx - 4
         for y in range(cy, cy + 4):
             for x in range(xa, xa + 5):
-                c = DJB
+                c = LC
                 if y == cy:
-                    c = DJH if left else DJB
+                    c = LCH
                 if y == cy + 3:
-                    c = DJD
-                if x == xa or x == xa + 4:
-                    c = DJD if y > cy else c
+                    c = LCS
                 put(g, x, y, c)
-        pad = xa + 4 if left else xa                       # neon pad facing the head
-        put(g, pad - 1 if left else pad + 1, cy + 1, NEON_T)
-        put(g, pad, cy + 1, NEON_T)
-        put(g, pad, cy + 2, NEON_M)
-        put(g, pad - 1 if left else pad + 1, cy + 2, NEON_M)
+        if left:
+            pad1, pad2 = xa + 4, xa + 3
+        else:
+            pad1, pad2 = xa, xa + 1
+        for x in (pad1, pad2):
+            put(g, x, cy + 1, NEON_T)
+            put(g, x, cy + 2, NEON_M)
+        put(g, xa + 2 if left else xa + 2, cy + 2, DJH)
 
 
 def laptop(g, pr):
