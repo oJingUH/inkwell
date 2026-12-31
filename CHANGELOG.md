@@ -1,5 +1,19 @@
 # Changelog
 
+## v1.17.4 — 2026-12-30
+
+Two new per-pet accessories: **DJ headphones** and a **Laptop** — free, like the rest.
+
+### Added
+- **DJ headphones** (`dj`) — arching band from cup to cup over the head, bright silver 5×4 cups with
+  larger teal/magenta neon pads hugging each pet's own head sides at ear level (below Mochi/Pip's
+  ears, beside Bloop's dome, beside Watt's chassis).
+- **Laptop** (`laptop`) — a little open laptop resting in front of each pet, fitted per pet.
+- Both ship as 5 per-pet sprite variants in `public/assets/accessories/` + `accessories.json`
+  (catalog now 12 items / 60 per-pet sprites; zero eye/mouth overlap across all frames). Chips
+  appear automatically in the **Pet** tab from `GET /api/accessories`.
+- Version bump 1.17.4 (`inkwell-shell-v39`, Android versionCode 28).
+
 ## v1.17.3 — 2026-12-30
 
 Companions wander the dashboard while idle and play random animations; any interaction takes over.

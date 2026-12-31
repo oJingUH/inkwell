@@ -31,7 +31,7 @@ from email.utils import parsedate_to_datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-VERSION = "1.17.3"
+VERSION = "1.17.4"
 ROOT = Path(__file__).resolve().parent
 PUBLIC = (ROOT / "public").resolve()
 DENVER = {"city": "Denver", "lat": 39.739, "lon": -104.985}
