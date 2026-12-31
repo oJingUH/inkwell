@@ -1,5 +1,24 @@
 # Changelog
 
+## v1.17.3 — 2026-12-30
+
+Companions wander the dashboard while idle and play random animations; any interaction takes over.
+
+### Added
+- **Idle wander** — after ~20 s without pointer interaction (drag / tap / boop / pet), the companion
+  picks a random target inside the safe roam area and walks there smoothly (40–70 px/s, 1–2 px
+  steps) using the same translate position as drag. The roam area is the viewport minus HUD: the
+  whole 32px cell stays visible with ≥ 8px padding, below the top bar and above the bottom nav.
+  After each leg it pauses 3–10 s and plays an animation — mostly the walk bob, occasionally one of
+  the existing `groove` / `wow` / `hot` / `sleep` animations — then repeats with a new target.
+  Position persists under the same `inkwell.mascot.pos` storage key/shape as drag, so reload keeps
+  the last spot.
+- **Interaction rules** — any user drag, tap, boop or pet (and play / treat) immediately cancels the
+  current wander and takes over; idle wander resumes after the same ~20 s of quiet. A sleeping
+  companion (nap / focus mode, mood `sleep`) stays put and sleeps in place, and
+  `prefers-reduced-motion: reduce` disables autonomous movement entirely (drag still works).
+- Version bump 1.17.3 (`inkwell-shell-v37`, Android versionCode 26).
+
 ## v1.17.2 — 2026-12-30
 
 Accessories are **free** — 10 per-pet fitted items, toggled individually in the **Pet** tab.

@@ -456,6 +456,18 @@
     var boostTimer = null;
     var lastActivityFallback = Date.now();
 
+    // idle wander across the dashboard (autonomous movement of the wrap position)
+    var WANDER_IDLE_MS = 20000;
+    var WANDER_PAD = 8;
+    var wanderIdleTimer = null;
+    var wanderStepTimer = null;
+    var wanderPauseTimer = null;
+    var wandering = false;
+    var wanderPhase = '';
+    var wanderTarget = null;
+    var wanderHoldOwned = false;
+    var lastUserTouch = performance.now();
+
     var leanX = 0, leanY = 0;
     var accCatalog = [];
     var activeAccessories = [];   // [{id, name, at, variants:{pet:{image,rect}}}] worn for this pet
@@ -481,10 +493,12 @@
         clearLean();
         cancelPlay();
         resetRoam(false, false);
+        cancelWander(false);
       } else {
         scheduleBlink();
         scheduleFidget();
         scheduleRoam();
+        scheduleWander();
         applyParticleMood(desiredMood, '');
       }
     }
@@ -975,7 +989,7 @@
         var boostNow = idleBoostActive();
         var sleepBoost = boostNow && desiredMood === 'sleep';
         if ((desiredMood === 'idle' || sleepBoost) && !boopActive && !dragging && !petting && !pointerDown && !acting && !roamActive
-            && (!napActive || sleepBoost) && wowBurstUntil <= performance.now()) {
+            && !wandering && (!napActive || sleepBoost) && wowBurstUntil <= performance.now()) {
           fidgetActive = true;
           currentAnim = 'boop';
           animStart = performance.now();
@@ -1057,7 +1071,7 @@
     }
 
     function startNap() {
-      if (destroyed || acting || petting || dragging || reducedMotion) return;
+      if (destroyed || acting || petting || dragging || reducedMotion || wandering) return;
       if (desiredMood !== 'idle' || document.visibilityState !== 'visible') return;
       var dur = 18000 + Math.random() * 12000;
       napActive = true;
@@ -1093,7 +1107,7 @@
     }
 
     function tryRoam() {
-      if (destroyed || acting || petting || dragging || boopActive || reducedMotion) return;
+      if (destroyed || acting || petting || dragging || boopActive || reducedMotion || wandering) return;
       var boost = idleBoostActive();
       var sleepBoost = desiredMood === 'sleep' && boost;
       if (roamActive) return;
@@ -1138,6 +1152,7 @@
 
     function playToy() {
       if (destroyed || petting || dragging || acting) return false;
+      noteUserTouch();
       resetRoam(true, false);
       acting = true;
       notifyInteract('play');
@@ -1209,6 +1224,7 @@
 
     function giveTreat() {
       if (destroyed || petting || dragging || acting) return false;
+      noteUserTouch();
       resetRoam(true, false);
       acting = true;
       notifyInteract('treat');
@@ -1278,6 +1294,7 @@
 
     function boop() {
       if (destroyed) return;
+      noteUserTouch();
       notifyInteract('boop');
       var now = performance.now();
       if (now - boopChainLast > 3000) boopChainCount = 0;
@@ -1401,6 +1418,7 @@
 
     function beginPet() {
       if (destroyed || petting || dragging) return;
+      noteUserTouch();
       longPressTimer = null;
       resetBoopChain();
       lastTap = 0;
@@ -1437,6 +1455,7 @@
     /* ---- one-shot pet (Pet tab action) ---- */
     function petOnce() {
       if (destroyed || petting || dragging) return false;
+      noteUserTouch();
       resetRoam(true, false);
       resetBoopChain();
       var now = performance.now();
@@ -1464,6 +1483,8 @@
       resetRoam(false, true);
       var prev = desiredMood;
       desiredMood = mood;
+      if (mood === 'sleep') cancelWander(true);
+      else scheduleWander();
       if (!boopActive && !blinkActive && !petting) {
         setAnim(desiredMood);
         animStart = performance.now();
@@ -1607,6 +1628,202 @@
       } catch (e) { /* ignore */ }
     }
 
+    /* ---- idle wander (autonomous roaming of the wrap position) ---- */
+    // Same storage key/shape as drag (inkwell.mascot.pos) and the same applyPos
+    // source of truth: wander never touches canvas transform or petEl offset.
+    function wanderBlocked() {
+      return destroyed || reducedMotion || desiredMood === 'sleep' ||
+        document.visibilityState === 'hidden';
+    }
+
+    function wanderBounds() {
+      var w = wrap.offsetWidth || 0;
+      if (!(w > 0) || !(spriteSize > 0)) return null;
+      // The sprite canvas is horizontally centred in the wrap and flush to its
+      // bottom edge (wrap has no padding/border; bubble sits above in flow).
+      var offR = Math.max(0, (w - spriteSize) / 2);
+      var offB = 0;
+      var iw = window.innerWidth;
+      var ih = window.innerHeight;
+      var topH = 0;
+      var botTop = ih;
+      var tb = document.querySelector('.topbar');
+      if (tb) {
+        var tr = tb.getBoundingClientRect();
+        if (tr.height > 0 && tr.bottom > 0) topH = Math.min(tr.bottom, ih);
+      }
+      var nav = document.querySelector('.tabbar');
+      if (nav) {
+        var nr = nav.getBoundingClientRect();
+        if (nr.height > 0 && nr.top > 0) botTop = Math.min(botTop, nr.top);
+      }
+      var pad = WANDER_PAD;
+      // canvas right edge = iw - right - offR; canvas left edge = that - spriteSize
+      var minR = Math.max(0, pad - offR);
+      var maxR = Math.min(iw - pad - spriteSize - offR, Math.max(0, iw - spriteSize));
+      // canvas bottom edge = ih - bottom; canvas top edge = that - spriteSize
+      var minB = Math.max(0, ih - botTop + pad - offB);
+      var maxB = Math.min(ih - topH - spriteSize - pad - offB, Math.max(0, ih - spriteSize));
+      if (maxR < minR || maxB < minB) return null;
+      return { minR: minR, maxR: maxR, minB: minB, maxB: maxB };
+    }
+
+    function wanderPickTarget() {
+      var b = wanderBounds();
+      if (!b) return null;
+      var cur = currentPos();
+      var best = null;
+      var bestD = -1;
+      for (var i = 0; i < 8; i++) {
+        var r = b.minR + Math.random() * (b.maxR - b.minR);
+        var bt = b.minB + Math.random() * (b.maxB - b.minB);
+        var d = Math.sqrt((r - cur.right) * (r - cur.right) + (bt - cur.bottom) * (bt - cur.bottom));
+        if (d >= 60 && d <= 700) { best = { right: r, bottom: bt }; bestD = d; break; }
+        if (d > bestD) { bestD = d; best = { right: r, bottom: bt }; }
+      }
+      if (!best) return null;
+      if (bestD < 24) {
+        // current spot sits where sampling keeps landing: flip to the far side
+        best.right = cur.right <= (b.minR + b.maxR) / 2 ? b.maxR : b.minR;
+        best.bottom = cur.bottom <= (b.minB + b.maxB) / 2 ? b.maxB : b.minB;
+      }
+      return { right: Math.round(best.right), bottom: Math.round(best.bottom) };
+    }
+
+    function clearWanderHold() {
+      if (!wanderHoldOwned) return;
+      wanderHoldOwned = false;
+      if (holdAnim) { holdAnim = ''; holdUntil = 0; }
+    }
+
+    function clearWanderTimers() {
+      if (wanderStepTimer) { clearTimeout(wanderStepTimer); wanderStepTimer = null; }
+      if (wanderPauseTimer) { clearTimeout(wanderPauseTimer); wanderPauseTimer = null; }
+    }
+
+    function cancelWander(save) {
+      if (wanderIdleTimer) { clearTimeout(wanderIdleTimer); wanderIdleTimer = null; }
+      clearWanderTimers();
+      var was = wandering;
+      wandering = false;
+      wanderPhase = '';
+      wanderTarget = null;
+      clearWanderHold();
+      if (was) {
+        wrap.classList.remove('walking');
+        if (save !== false) savePos();
+        if (save !== false && !destroyed && !reducedMotion && document.visibilityState !== 'hidden') scheduleRoam();
+      }
+    }
+
+    function noteUserTouch() {
+      lastUserTouch = performance.now();
+      cancelWander(true);
+      scheduleWander();
+    }
+
+    function scheduleWander(delay) {
+      if (wanderIdleTimer) { clearTimeout(wanderIdleTimer); wanderIdleTimer = null; }
+      if (destroyed || reducedMotion || wandering) return;
+      if (desiredMood === 'sleep' || document.visibilityState === 'hidden') return;
+      var wait = (delay !== undefined && delay !== null)
+        ? delay
+        : (WANDER_IDLE_MS - (performance.now() - lastUserTouch));
+      if (wait < 0) wait = 0;
+      wanderIdleTimer = setTimeout(function () {
+        wanderIdleTimer = null;
+        if (wanderBlocked() || wandering) return;
+        if (dragging || pointerDown || petting || acting) { scheduleWander(2000); return; }
+        beginWander();
+      }, wait);
+    }
+
+    function beginWander() {
+      if (wanderBlocked() || wandering) return;
+      if (dragging || pointerDown || petting || acting) { scheduleWander(2000); return; }
+      resetRoam(true, false);
+      wandering = true;
+      wanderPhase = 'walk';
+      wanderStartLeg();
+    }
+
+    function wanderStartLeg() {
+      if (!wandering || destroyed) return;
+      clearWanderTimers();
+      clearWanderHold();
+      wrap.classList.remove('walking');
+      wanderPhase = 'walk';
+      var target = wanderPickTarget();
+      if (!target) { wanderSchedulePause(); return; }
+      wanderTarget = target;
+      var cur = currentPos();
+      var fromR = cur.right;
+      var fromB = cur.bottom;
+      var dist = Math.sqrt((target.right - fromR) * (target.right - fromR) +
+        (target.bottom - fromB) * (target.bottom - fromB));
+      var speed = 40 + Math.random() * 30; // px/s
+      var dur = Math.max(250, (dist / speed) * 1000);
+      var t0 = performance.now();
+      wrap.classList.add('walking');
+      function tick() {
+        wanderStepTimer = null;
+        if (!wandering || destroyed) return;
+        if (wanderBlocked()) { cancelWander(true); return; }
+        var k = Math.min(1, (performance.now() - t0) / dur);
+        if (k >= 1) {
+          applyPos(target.right, target.bottom);
+          savePos();
+          wrap.classList.remove('walking');
+          wanderPhase = 'pause';
+          wanderSchedulePause();
+          return;
+        }
+        // ~30 ms cadence -> 1-2 px discrete steps at 40-70 px/s; integer
+        // coordinates keep the pixel art crisp and stay inside the clamp.
+        applyPos(
+          Math.round(fromR + (target.right - fromR) * k),
+          Math.round(fromB + (target.bottom - fromB) * k)
+        );
+        wanderStepTimer = setTimeout(tick, 30);
+      }
+      tick();
+    }
+
+    function wanderSchedulePause() {
+      if (!wandering || destroyed) return;
+      clearWanderTimers();
+      wanderPhase = 'pause';
+      var pauseMs = Math.round(3000 + Math.random() * 7000);
+      // Mostly the walk bob; occasionally one of the existing mood animations.
+      if (Math.random() < 0.65) {
+        wrap.classList.add('walking'); // walk bob in place
+      } else {
+        var picks = ['groove', 'wow', 'hot', 'sleep'];
+        var name = picks[Math.floor(Math.random() * picks.length)];
+        wrap.classList.remove('walking');
+        setAnim(name, pauseMs);
+        wanderHoldOwned = true;
+      }
+      wanderPauseTimer = setTimeout(function () {
+        wanderPauseTimer = null;
+        if (!wandering || destroyed) return;
+        clearWanderHold();
+        wrap.classList.remove('walking');
+        if (wanderBlocked() || dragging || pointerDown || petting || acting) {
+          cancelWander(true);
+          if (!wanderBlocked() && !destroyed) scheduleWander();
+          return;
+        }
+        wanderStartLeg();
+      }, pauseMs);
+    }
+
+    function onVisibilityChange() {
+      if (destroyed) return;
+      if (document.visibilityState === 'hidden') cancelWander(true);
+      else scheduleWander();
+    }
+
     /* ---- pointer gestures ---- */
     var dragging = false;
     var pointerDown = false;
@@ -1627,6 +1844,8 @@
       if (e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') return;
       if (e.pointerType === 'mouse' || e.pointerType === 'pen') ensureAudio();
       cancelPlay();
+      cancelWander(true);
+      lastUserTouch = performance.now();
       resetRoam(true, true);
       pointerDown = true;
       moved = false;
@@ -1690,6 +1909,8 @@
         lastTap = 0;
         resetBoopChain();
         savePos();
+        lastUserTouch = performance.now();
+        scheduleWander();
         return;
       }
       var now = Date.now();
@@ -1697,6 +1918,8 @@
         lastTap = 0;
         resetBoopChain();
         toggleSpeech();
+        lastUserTouch = performance.now();
+        scheduleWander();
       } else {
         lastTap = now;
         boop();
@@ -1710,6 +1933,8 @@
       activePointer = null;
       canvas.classList.remove('dragging');
       if (petting) stopPet(false, false);
+      lastUserTouch = performance.now();
+      scheduleWander();
     }
 
     /* ---- pointer lean (mouse / pen only) ---- */
@@ -1759,7 +1984,19 @@
           var p = currentPos();
           applyPos(p.right, p.bottom);
         }
-        resetRoam(false, true);
+        if (wandering) {
+          var b = wanderBounds();
+          if (b) {
+            var cp = currentPos();
+            applyPos(clamp(cp.right, b.minR, b.maxR), clamp(cp.bottom, b.minB, b.maxB));
+          }
+          clearWanderTimers();
+          clearWanderHold();
+          wanderStartLeg();
+        } else {
+          resetRoam(false, true);
+          scheduleWander();
+        }
       }, 120);
     }
 
@@ -1769,6 +2006,7 @@
     canvas.addEventListener('pointercancel', onPointerCancel);
     window.addEventListener('pointermove', onWindowPointerMove, { passive: true });
     document.addEventListener('mouseout', onDocMouseOut);
+    document.addEventListener('visibilitychange', onVisibilityChange);
     window.addEventListener('blur', onWindowPointerLeave);
     window.addEventListener('resize', onResize);
 
@@ -1780,6 +2018,7 @@
     scheduleIdleRemark();
     scheduleFidget();
     scheduleRoam();
+    scheduleWander();
     scheduleBoostWatch();
 
     fetchManifest(requestedId).then(function (m) {
@@ -1831,6 +2070,12 @@
           fidgetActive: fidgetActive,
           boost: idleBoostActive(),
           offset: petOffset,
+          wandering: wandering,
+          wanderPhase: wanderPhase,
+          wanderTarget: wanderTarget,
+          anim: holdAnim || currentAnim,
+          walking: wrap.classList.contains('walking'),
+          reducedMotion: reducedMotion,
           name: petName,
           accessories: activeAccessories.map(function (a) { return a.id; }),
           accessoriesReady: activeAccessories.filter(function (a) {
@@ -1845,6 +2090,7 @@
       },
       destroy: function () {
         if (destroyed) return;
+        cancelWander(false);
         destroyed = true;
         if (rafId) cancelAnimationFrame(rafId);
         if (blinkTimer) clearTimeout(blinkTimer);
@@ -1872,6 +2118,7 @@
         canvas.removeEventListener('pointercancel', onPointerCancel);
         window.removeEventListener('pointermove', onWindowPointerMove);
         document.removeEventListener('mouseout', onDocMouseOut);
+        document.removeEventListener('visibilitychange', onVisibilityChange);
         window.removeEventListener('blur', onWindowPointerLeave);
         window.removeEventListener('resize', onResize);
         if (mq) {
