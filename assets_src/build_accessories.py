@@ -41,10 +41,10 @@ DB, DS, DH = (78, 92, 122, 255), (44, 54, 80, 255), (136, 152, 186, 255)
 #   neck_y     : first row of a neck band for that pet
 #   neck_half  : half width of the neck band
 DJ_FIT = {                     # lx/rx = outer edges of the two cups, cy = top row of the cups
-    "inky":  (1, 30, 7),
+    "inky":  (1, 30, 10),
     "mochi": (1, 30, 7),
     "bloop": (1, 30, 13),
-    "watt":  (0, 31, 8),
+    "watt":  (0, 31, 11),
     "pip":   (2, 29, 8),
 }
 
@@ -400,7 +400,7 @@ def dj(g, pr):
     lc, rc = lx + 2, rx - 2
     for x in range(lc, rc + 1):
         t = (x - lc) / float(rc - lc)
-        yb = int(round((cy - 1) - (cy - 2) * math.sin(math.pi * t)))
+        yb = int(round((cy - 2) - (cy - 3) * math.sin(math.pi * t)))
         put(g, x, yb, LCH if x < 16 else LC)
         put(g, x, yb + 1, LC if x < 16 else LCS)
     put(g, 15, 1, NEON_T); put(g, 16, 1, NEON_M)
