@@ -22,7 +22,10 @@ import build_inky as bi  # noqa: E402
 
 CELL = ak.CELL
 COLS = 8
-ROWS = 3
+ROWS = 8
+NEW_ANIM = bi.NEW_ANIM
+apply_img_ops = bi.apply_img_ops
+narrow_step = bi.narrow_step
 
 PAL = {
     "mochi": {"K": (34, 20, 26), "B": (255, 172, 84), "S": (212, 106, 44), "D": (150, 66, 30),
@@ -96,20 +99,27 @@ def mochi_face(g, P, dy):
         for x in (15, 16):
             if g.get((x, y + o)) in ("B", "H", "S", "D"):
                 ak.px(g, x, y + o, "S")
-    ak.eye_state(g, 9, 8 + o, P.get("eyes", "open"))
-    ak.px(g, 15, 13 + o, "P"); ak.px(g, 16, 13 + o, "P")
-    mouth = P.get("mouth", "smile")
-    if mouth == "smile":
-        ak.px(g, 14, 14 + o, "E"); ak.px(g, 17, 14 + o, "E")
-        ak.px(g, 15, 15 + o, "E"); ak.px(g, 16, 15 + o, "E")
-    elif mouth == "open":
-        for x in (14, 15, 16, 17):
-            ak.px(g, x, 14 + o, "E")
-        ak.px(g, 15, 15 + o, "E"); ak.px(g, 16, 15 + o, "E")
-    elif mouth == "small":
-        ak.px(g, 15, 14 + o, "E"); ak.px(g, 16, 14 + o, "E")
-    if P.get("eyes") != "sleep":
-        ak.sym_px(g, 7, 12 + o, "P"); ak.sym_px(g, 8, 12 + o, "P")
+    if not P.get("back"):
+        ak.eye_state(g, 9, 8 + o, P.get("eyes", "open"))
+        ak.px(g, 15, 13 + o, "P"); ak.px(g, 16, 13 + o, "P")
+        mouth = P.get("mouth", "smile")
+        if mouth == "smile":
+            ak.px(g, 14, 14 + o, "E"); ak.px(g, 17, 14 + o, "E")
+            ak.px(g, 15, 15 + o, "E"); ak.px(g, 16, 15 + o, "E")
+        elif mouth == "open":
+            for x in (14, 15, 16, 17):
+                ak.px(g, x, 14 + o, "E")
+            ak.px(g, 15, 15 + o, "E"); ak.px(g, 16, 15 + o, "E")
+        elif mouth == "small":
+            ak.px(g, 15, 14 + o, "E"); ak.px(g, 16, 14 + o, "E")
+        elif mouth == "yawn":
+            for x in (14, 15, 16, 17):
+                ak.px(g, x, 14 + o, "E")
+            ak.px(g, 14, 15 + o, "E"); ak.px(g, 17, 15 + o, "E")
+            ak.px(g, 15, 15 + o, "P"); ak.px(g, 16, 15 + o, "P")
+            ak.px(g, 15, 16 + o, "E"); ak.px(g, 16, 16 + o, "E")
+        if P.get("eyes") != "sleep":
+            ak.sym_px(g, 7, 12 + o, "P"); ak.sym_px(g, 8, 12 + o, "P")
     for kind in P.get("props", ()):
         if kind == "notes":
             ak.note(g, 26, 2 + (P.get("i", 0) % 2), "Y")
@@ -123,9 +133,15 @@ def mochi_face(g, P, dy):
                 ak.sweat(g, 26, 8, big=True)
         elif kind == "zzz":
             ak.zzz(g, 23 + (P.get("i", 0) % 2), 5, P.get("i", 0))
+        elif kind == "sneeze":
+            ak.sneeze_spray(g, 19, 12, P.get("i", 0))
+        elif kind == "cookie":
+            ak.cookie(g, 18, 13, P.get("stage", 0))
 
 
 def mochi_frame(kind, i):
+    if kind in NEW_ANIM:
+        return bi.new_frame(kind, i, MOCHI_EXTRA.get(kind))
     if kind == "idle":
         return {"dy": (0, 0, 1, 1)[i], "wag": (0, 1, 2, 1)[i], "eyes": "open"}
     if kind == "blink":
@@ -154,10 +170,23 @@ def mochi_render(kind, i):
     g = {}
     mochi(g, P)
     mochi_face(g, P, dy)
-    img = cell_image(g, PAL["mochi"])
+    img = cell_image(narrow_step(g, P), PAL["mochi"])
     if P.get("sq"):
         img = ak.squash_img(img, sy=P["sq"], sx=1.0 + (1 - P["sq"]) * 0.9)
+    img = apply_img_ops(img, P)
     return img
+
+
+MOCHI_EXTRA = {
+    "jump": {"wag": (0, 1, 2, 1)},
+    "wave": {"wag": (2, 1, -2, -1)},
+    "sneeze": {"wag": (0, 0, -2, -1)},
+    "laugh": {"wag": (2, 1, -1, 0)},
+    "stretch": {"wag": (0, 1, 2, 1)},
+    "munch": {"wag": (0, 1, 0, -1)},
+    "dizzy": {"wag": (1, 0, -1, 0)},
+    "heart": {"wag": (1, 2, 1, 2)},
+}
 
 
 # ================================================================ BLOOP
@@ -187,15 +216,23 @@ def bloop_face(g, P, dy):
     st = P.get("eyes", "open")
     # face sits one row higher than v1.17.0 so a squashed frame never pushes eyes or
     # mouth into the accessory scarf band (rows 21..24)
-    ak.eye_state(g, 10, 12 + dy, st)
-    mouth = P.get("mouth", "smile")
-    if mouth == "smile":
-        ak.px(g, 15, 18 + dy, "E"); ak.px(g, 16, 18 + dy, "E")
-    elif mouth == "open":
-        ak.px(g, 15, 18 + dy, "E"); ak.px(g, 16, 18 + dy, "E")
-        ak.px(g, 15, 19 + dy, "E"); ak.px(g, 16, 19 + dy, "E")
-    if st != "sleep":
-        ak.sym_px(g, 7, 17 + dy, "P"); ak.sym_px(g, 8, 17 + dy, "P")
+    if not P.get("back"):
+        ak.eye_state(g, 10, 12 + dy, st)
+        mouth = P.get("mouth", "smile")
+        if mouth == "smile":
+            ak.px(g, 15, 18 + dy, "E"); ak.px(g, 16, 18 + dy, "E")
+        elif mouth == "open":
+            ak.px(g, 15, 18 + dy, "E"); ak.px(g, 16, 18 + dy, "E")
+            ak.px(g, 15, 19 + dy, "E"); ak.px(g, 16, 19 + dy, "E")
+        elif mouth == "yawn":
+            for x in (14, 15, 16, 17):
+                ak.px(g, x, 17 + dy, "E")
+            ak.px(g, 14, 18 + dy, "E"); ak.px(g, 17, 18 + dy, "E")
+            ak.px(g, 15, 18 + dy, "P"); ak.px(g, 16, 18 + dy, "P")
+            for x in (15, 16):
+                ak.px(g, x, 19 + dy, "E")
+        if st != "sleep":
+            ak.sym_px(g, 7, 17 + dy, "P"); ak.sym_px(g, 8, 17 + dy, "P")
     # glassy highlight on the top-left shoulder
     for (x, y) in ((11, 9), (12, 8), (13, 8), (10, 10)):
         if g.get((x, y + dy)) in ("B", "H", "S", "D"):
@@ -214,9 +251,15 @@ def bloop_face(g, P, dy):
                 ak.sweat(g, 26, 8, big=True)
         elif kind == "zzz":
             ak.zzz(g, 23 + (P.get("i", 0) % 2), 6, P.get("i", 0))
+        elif kind == "sneeze":
+            ak.sneeze_spray(g, 19, 16, P.get("i", 0))
+        elif kind == "cookie":
+            ak.cookie(g, 18, 17, P.get("stage", 0))
 
 
 def bloop_frame(kind, i):
+    if kind in NEW_ANIM:
+        return bi.new_frame(kind, i, BLOOP_EXTRA.get(kind))
     if kind == "idle":
         return {"dy": (0, 0, 1, 1)[i], "eyes": "open"}
     if kind == "blink":
@@ -245,10 +288,14 @@ def bloop_render(kind, i):
     g = {}
     bloop(g, P)
     bloop_face(g, P, dy)
-    img = cell_image(g, PAL["bloop"])
+    img = cell_image(narrow_step(g, P), PAL["bloop"])
     if P.get("sq"):
         img = ak.squash_img(img, sy=P["sq"], sx=1.0 + (1 - P["sq"]) * 0.9)
+    img = apply_img_ops(img, P)
     return img
+
+
+BLOOP_EXTRA = {}
 
 
 # ================================================================ WATT
@@ -280,32 +327,48 @@ def watt(g, P):
 
 
 def watt_face(g, P, dy):
+    st = P.get("eyes", "open")
+    if P.get("back"):
+        # back of the head: vent slats, no screen
+        for y in (9, 12, 15):
+            ak.span(g, y + dy, 11, 20, "S")
+        return
     # screen inset
     for (y, x0, x1) in [(7, 10, 21), (8, 9, 22), (9, 9, 22), (10, 9, 22), (11, 9, 22),
                         (12, 9, 22), (13, 9, 22), (14, 10, 21)]:
         ak.span(g, y + dy, x0, x1, "N")
-    st = P.get("eyes", "open")
-    for (xa, xb) in ((11, 13), (18, 20)):
-        if st == "open":
-            rows = (9, 10, 11)
-        elif st == "blink":
-            rows = (10, 11)
-        elif st == "half":
-            rows = (10, 11)
-        elif st == "shut":
-            rows = (11,)
-        elif st == "happy":
-            rows = (10,)
-        elif st == "sleep":
-            rows = (11,)
-        elif st == "big":
-            rows = (9, 10, 11, 12)
-        elif st == "droopy":
-            rows = (10, 11)
-        else:
-            rows = (9, 10, 11)
-        for y in rows:
-            ak.span(g, y + dy, xa, xb, "Y")
+    if st in ("dizzy", "dizzy_b", "heart"):
+        pat = {"dizzy": ["###", "..#", ".##"],
+               "dizzy_b": [".##", "#..", "###"],
+               "heart": ["#.#", "###", ".#."]}[st]
+        col = "P" if st == "heart" else "Y"
+        for xa in (11, 18):
+            for j, row in enumerate(pat):
+                for k, ch in enumerate(row):
+                    if ch == "#":
+                        ak.px(g, xa + k, 9 + j + dy, col)
+    else:
+        for (xa, xb) in ((11, 13), (18, 20)):
+            if st == "open":
+                rows = (9, 10, 11)
+            elif st == "blink":
+                rows = (10, 11)
+            elif st == "half":
+                rows = (10, 11)
+            elif st == "shut":
+                rows = (11,)
+            elif st == "happy":
+                rows = (10,)
+            elif st == "sleep":
+                rows = (11,)
+            elif st == "big":
+                rows = (9, 10, 11, 12)
+            elif st == "droopy":
+                rows = (10, 11)
+            else:
+                rows = (9, 10, 11)
+            for y in rows:
+                ak.span(g, y + dy, xa, xb, "Y")
     # LED smile
     mouth = P.get("mouth", "smile")
     if mouth == "smile":
@@ -314,6 +377,10 @@ def watt_face(g, P, dy):
         ak.span(g, 13 + dy, 13, 18, "Y"); ak.span(g, 12 + dy, 15, 16, "Y")
     elif mouth == "small":
         ak.span(g, 13 + dy, 15, 16, "Y")
+    elif mouth == "yawn":
+        ak.span(g, 12 + dy, 15, 16, "Y")
+        ak.span(g, 13 + dy, 13, 18, "Y")
+        ak.span(g, 14 + dy, 14, 17, "Y")
     # antenna bulb + chest light
     for x in (14, 15, 16, 17):
         if g.get((x, 1 + dy)) == "B":
@@ -333,9 +400,15 @@ def watt_face(g, P, dy):
                 ak.sweat(g, 26, 8, big=True)
         elif kind == "zzz":
             ak.zzz(g, 23 + (P.get("i", 0) % 2), 6, P.get("i", 0))
+        elif kind == "sneeze":
+            ak.sneeze_spray(g, 19, 11, P.get("i", 0))
+        elif kind == "cookie":
+            ak.cookie(g, 18, 13, P.get("stage", 0))
 
 
 def watt_frame(kind, i):
+    if kind in NEW_ANIM:
+        return bi.new_frame(kind, i, WATT_EXTRA.get(kind))
     if kind == "idle":
         return {"dy": (0, 0, 1, 1)[i], "eyes": "open"}
     if kind == "blink":
@@ -361,10 +434,14 @@ def watt_render(kind, i):
     g = {}
     watt(g, P)
     watt_face(g, P, dy)
-    img = cell_image(g, PAL["watt"])
+    img = cell_image(narrow_step(g, P), PAL["watt"])
     if P.get("sq"):
         img = ak.squash_img(img, sy=P["sq"], sx=1.0 + (1 - P["sq"]) * 0.9)
+    img = apply_img_ops(img, P)
     return img
+
+
+WATT_EXTRA = {}
 
 
 # ================================================================ PIP
@@ -394,26 +471,40 @@ def pip(g, P):
 
 
 def pip_face(g, P, dy):
-    # face disc
-    for (y, x0, x1) in [(8, 10, 21), (9, 9, 22), (10, 8, 23), (11, 8, 23), (12, 8, 23),
-                        (13, 8, 23), (14, 9, 22), (15, 10, 21)]:
-        ak.span(g, y + dy, x0, x1, "H")
     st = P.get("eyes", "open")
-    if st not in ("sleep", "happy"):
-        for cx0 in (9, 18):
-            for y in range(9, 14):
-                for x in range(cx0, cx0 + 5):
-                    if 0 <= (x - cx0 - 2) ** 2 + (y - 11) ** 2 <= 6:
-                        ak.put(g, x, y + dy, "S")
-    ak.eye_state(g, 9, 9 + dy, st)
-    # beak
-    for (x, y) in ((15, 13), (16, 13), (14, 14), (17, 14), (15, 14), (16, 14), (15, 15), (16, 15)):
-        ak.px(g, x, y + dy, "Y")
-    if P.get("mouth", "small") == "open":
-        ak.px(g, 15, 16 + dy, "E"); ak.px(g, 16, 16 + dy, "E")
-        ak.px(g, 15, 17 + dy, "E"); ak.px(g, 16, 17 + dy, "E")
-    else:
-        ak.px(g, 15, 16 + dy, "E"); ak.px(g, 16, 16 + dy, "E")
+    mouth = P.get("mouth", "small")
+    ex = P.get("eye_x", 9)
+    ey = P.get("eye_y", 9)
+    if not P.get("back"):
+        # face disc
+        for (y, x0, x1) in [(8, 10, 21), (9, 9, 22), (10, 8, 23), (11, 8, 23), (12, 8, 23),
+                            (13, 8, 23), (14, 9, 22), (15, 10, 21)]:
+            ak.span(g, y + dy, x0, x1, "H")
+        if st not in ("sleep", "happy", "dizzy", "dizzy_b", "heart"):
+            for cx0 in (ex, ex + 9):
+                for y in range(9, 14):
+                    for x in range(cx0, cx0 + 5):
+                        if 0 <= (x - cx0 - 2) ** 2 + (y - 11) ** 2 <= 6:
+                            ak.put(g, x, y + dy, "S")
+        ak.eye_state(g, ex, ey + dy, st)
+        # beak
+        if mouth == "yawn":
+            for (x, y) in ((15, 13), (16, 13), (14, 14), (15, 14), (16, 14), (17, 14)):
+                ak.px(g, x, y + dy, "Y")
+            for x in (14, 15, 16, 17):
+                ak.px(g, x, 15 + dy, "E")
+            ak.px(g, 14, 16 + dy, "E"); ak.px(g, 17, 16 + dy, "E")
+            ak.px(g, 15, 16 + dy, "P"); ak.px(g, 16, 16 + dy, "P")
+            ak.px(g, 15, 17 + dy, "E"); ak.px(g, 16, 17 + dy, "E")
+            ak.px(g, 15, 18 + dy, "Y"); ak.px(g, 16, 18 + dy, "Y")
+        else:
+            for (x, y) in ((15, 13), (16, 13), (14, 14), (17, 14), (15, 14), (16, 14), (15, 15), (16, 15)):
+                ak.px(g, x, y + dy, "Y")
+            if mouth == "open":
+                ak.px(g, 15, 16 + dy, "E"); ak.px(g, 16, 16 + dy, "E")
+                ak.px(g, 15, 17 + dy, "E"); ak.px(g, 16, 17 + dy, "E")
+            else:
+                ak.px(g, 15, 16 + dy, "E"); ak.px(g, 16, 16 + dy, "E")
     # chest feathers
     for (x, y) in ((13, 21), (18, 21), (15, 23), (16, 23), (13, 25), (18, 25)):
         ak.px(g, x, y + dy, "S"); ak.px(g, x + 1, y + dy, "S")
@@ -433,9 +524,15 @@ def pip_face(g, P, dy):
                 ak.sweat(g, 26, 8, big=True)
         elif kind == "zzz":
             ak.zzz(g, 23 + (P.get("i", 0) % 2), 6, P.get("i", 0))
+        elif kind == "sneeze":
+            ak.sneeze_spray(g, 19, 14, P.get("i", 0))
+        elif kind == "cookie":
+            ak.cookie(g, 18, 15, P.get("stage", 0))
 
 
 def pip_frame(kind, i):
+    if kind in NEW_ANIM:
+        return bi.new_frame(kind, i, PIP_EXTRA.get(kind))
     if kind == "idle":
         return {"dy": (0, 0, 1, 1)[i], "eyes": "open", "wing": (0, 1, 0, 0)[i]}
     if kind == "blink":
@@ -463,10 +560,23 @@ def pip_render(kind, i):
     g = {}
     pip(g, P)
     pip_face(g, P, dy)
-    img = cell_image(g, PAL["pip"])
+    img = cell_image(narrow_step(g, P), PAL["pip"])
     if P.get("sq"):
         img = ak.squash_img(img, sy=P["sq"], sx=1.0 + (1 - P["sq"]) * 0.9)
+    img = apply_img_ops(img, P)
     return img
+
+
+PIP_EXTRA = {
+    "jump": {"wing": (0, 1, 2, 1)},
+    "wave": {"wing": (1, 0, 1, 0)},
+    "sneeze": {"wing": (0, 0, 1, 1)},
+    "laugh": {"wing": (1, 0, 1, 0)},
+    "stretch": {"wing": (0, 0, 2, 1)},
+    "munch": {"wing": (0, 0, 0, 0)},
+    "dizzy": {"wing": (1, 0, 1, 0), "eye_x": (10, 10, 10, 10)},
+    "heart": {"wing": (0, 1, 2, 1), "eye_y": (8, 8, 8, 8)},
+}
 
 
 RENDERERS = {"mochi": mochi_render, "bloop": bloop_render, "watt": watt_render, "pip": pip_render}
@@ -497,6 +607,7 @@ def build_char(cid):
         "image": f"assets/characters/{cid}.png",
         "cell": CELL,
         "cols": COLS,
+        "rows": ROWS,
         "nativeScale": 5,
         "animations": ANIMATIONS,
         "lines": LINES[cid],
@@ -520,6 +631,7 @@ def build_inky_assets():
         "image": "assets/inky-sheet.png",
         "cell": bi.CELL,
         "cols": bi.COLS,
+        "rows": bi.ROWS,
         "nativeScale": 5,
         "animations": bi.ANIMATIONS,
         "lines": INKY_LINES,
@@ -527,6 +639,43 @@ def build_inky_assets():
     with open(os.path.join(outdir, "inky.json"), "w", encoding="utf-8") as f:
         json.dump(manifest, f, indent=2)
     print("character inky ->", out)
+    return out
+
+
+def anim10_preview(sheets):
+    """Contact sheet of the 10 new animations: one row per animation, 4 frames per pet,
+    five pet blocks across. Reads the built sheets (what actually ships)."""
+    scale, pad, gap, label_w = 3, 4, 14, 110
+    cw = CELL * scale
+    pets = ["inky", "mochi", "bloop", "watt", "pip"]
+    kinds = bi.NEW_KINDS
+    group_w = 4 * cw + 3 * pad
+    W_ = label_w + len(pets) * group_w + (len(pets) - 1) * gap + pad * 2
+    H_ = 28 + len(kinds) * (cw + pad) + pad
+    bg = Image.new("RGB", (W_, H_), (21, 17, 15))
+    d = ImageDraw.Draw(bg)
+    for pi, pid in enumerate(pets):
+        x0 = label_w + pi * (group_w + gap)
+        d.text((x0 + 4, 8), pid.upper(), fill=(255, 205, 110))
+    for r, kind in enumerate(kinds):
+        y0 = 28 + r * (cw + pad)
+        anim = bi.ANIMATIONS[kind]
+        d.text((4, y0 + cw // 2 - 12), kind.upper(), fill=(214, 200, 184))
+        d.text((4, y0 + cw // 2 + 1), "cells " + ",".join(str(x) for x in anim["frames"]),
+               fill=(150, 140, 130))
+        d.text((4, y0 + cw // 2 + 13), f"{anim['fps']}fps " + ("loop" if anim["loop"] else "once"),
+               fill=(150, 140, 130))
+        for pi, pid in enumerate(pets):
+            sheet, _pal = sheets[pid]
+            for fi, idx in enumerate(anim["frames"]):
+                box = ((idx % COLS) * CELL, (idx // COLS) * CELL,
+                       (idx % COLS) * CELL + CELL, (idx // COLS) * CELL + CELL)
+                piece = sheet.crop(box).resize((cw, cw), Image.NEAREST)
+                x = label_w + pi * (group_w + gap) + fi * (cw + pad)
+                bg.paste(piece, (x, y0), piece)
+    out = os.path.join(HERE, "anim10_preview.png")
+    bg.save(out)
+    print("preview", out, bg.size)
     return out
 
 
@@ -652,6 +801,7 @@ def main():
         sheets[cid] = build_char(cid)
     if "--preview" in sys.argv or True:
         contact_sheet(sheets)
+        anim10_preview(sheets)
 
 
 if __name__ == "__main__":

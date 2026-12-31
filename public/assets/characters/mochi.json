@@ -5,6 +5,7 @@
   "image": "assets/characters/mochi.png",
   "cell": 32,
   "cols": 8,
+  "rows": 8,
   "nativeScale": 5,
   "animations": {
     "idle": {
@@ -72,6 +73,106 @@
       ],
       "fps": 12,
       "loop": false
+    },
+    "jump": {
+      "frames": [
+        24,
+        25,
+        26,
+        27
+      ],
+      "fps": 10,
+      "loop": false
+    },
+    "spin": {
+      "frames": [
+        28,
+        29,
+        30,
+        31
+      ],
+      "fps": 11,
+      "loop": true
+    },
+    "wave": {
+      "frames": [
+        32,
+        33,
+        34,
+        35
+      ],
+      "fps": 8,
+      "loop": true
+    },
+    "yawn": {
+      "frames": [
+        36,
+        37,
+        38,
+        39
+      ],
+      "fps": 5,
+      "loop": false
+    },
+    "sneeze": {
+      "frames": [
+        40,
+        41,
+        42,
+        43
+      ],
+      "fps": 8,
+      "loop": false
+    },
+    "laugh": {
+      "frames": [
+        44,
+        45,
+        46,
+        47
+      ],
+      "fps": 8,
+      "loop": true
+    },
+    "stretch": {
+      "frames": [
+        48,
+        49,
+        50,
+        51
+      ],
+      "fps": 6,
+      "loop": false
+    },
+    "munch": {
+      "frames": [
+        52,
+        53,
+        54,
+        55
+      ],
+      "fps": 6,
+      "loop": true
+    },
+    "dizzy": {
+      "frames": [
+        56,
+        57,
+        58,
+        59
+      ],
+      "fps": 6,
+      "loop": true
+    },
+    "heart": {
+      "frames": [
+        60,
+        61,
+        62,
+        63
+      ],
+      "fps": 7,
+      "loop": true
     }
   },
   "lines": {
