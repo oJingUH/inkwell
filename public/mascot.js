@@ -19,8 +19,21 @@
     hot: { frames: [10, 11], fps: 3, loop: true },
     wow: { frames: [12, 13, 14, 15], fps: 7, loop: true },
     sleep: { frames: [16, 17, 18, 19], fps: 2, loop: true },
-    boop: { frames: [20, 21, 20], fps: 12, loop: false }
+    boop: { frames: [20, 21, 20], fps: 12, loop: false },
+    jump: { frames: [24, 25, 26, 27], fps: 10, loop: false },
+    spin: { frames: [28, 29, 30, 31], fps: 11, loop: true },
+    wave: { frames: [32, 33, 34, 35], fps: 8, loop: true },
+    yawn: { frames: [36, 37, 38, 39], fps: 5, loop: false },
+    sneeze: { frames: [40, 41, 42, 43], fps: 8, loop: false },
+    laugh: { frames: [44, 45, 46, 47], fps: 8, loop: true },
+    stretch: { frames: [48, 49, 50, 51], fps: 6, loop: false },
+    munch: { frames: [52, 53, 54, 55], fps: 6, loop: true },
+    dizzy: { frames: [56, 57, 58, 59], fps: 6, loop: true },
+    heart: { frames: [60, 61, 62, 63], fps: 7, loop: true }
   };
+
+  // The ten companion animations added in v1.17.6 (4 cells each, sheet rows 4..8).
+  var NEW_ANIMS = ['jump', 'spin', 'wave', 'yawn', 'sneeze', 'laugh', 'stretch', 'munch', 'dizzy', 'heart'];
 
   var FALLBACK_LINES = {
     idle: ['Boop me.', 'Inky on watch.', 'All quiet on {host}.', 'Tap me, I squish.', 'Doing squid things.', "Dashboard's warm."],
@@ -35,7 +48,19 @@
     hooray: ['Best friends! ♥', 'Lots of boops — thank you!', 'Squid squad, forever.'],
     play: ['Ball! Mine now.', 'Ink splash incoming.', 'Throw it again!', 'Got it. Booped it.'],
     treat: ['Nom nom nom.', 'A cookie? For me?', 'Squid snack. Delicious.', 'Crunch crunch.'],
-    roam: ["Wanderin'…", 'Stretching the tentacles.', 'Just patrolling the tank.']
+    roam: ["Wanderin'…", 'Stretching the tentacles.', 'Just patrolling the tank.'],
+    // v1.17.6 animation lines (used when the pet idles into one of the new anims;
+    // manifest `lines` win whenever a key is present there).
+    jump: ['Boing!', 'Hup!', 'Jump for joy.'],
+    spin: ['Wheee!', 'Spin cycle engaged.', 'Round and round.'],
+    wave: ['Hi there!', 'Over here!', 'Wave hello.'],
+    yawn: ['*yawn*…', 'Big stretch…', 'All the oxygen, please.'],
+    sneeze: ['Achoo!', 'Sniff… achoo!', 'Bless me.'],
+    laugh: ['Hehehe!', 'That tickled.', 'Ha! Good one.'],
+    stretch: ['Streeetch…', 'Oh, that feels good.', 'Unfolding the limbs.'],
+    munch: ['Nom nom nom.', 'Snack time!', 'Munching away.'],
+    dizzy: ['Whoa, spinning…', 'Seeing stars…', 'The room is wobbling.'],
+    heart: ['♥ you!', 'Feeling the love.', 'Happy little buddy.']
   };
 
   var MOOD_LINES = {
@@ -59,6 +84,7 @@
     image: 'assets/inky-sheet.png',
     cell: 32,
     cols: 8,
+    rows: 8,
     nativeScale: 5,
     animations: FALLBACK_ANIMS,
     lines: FALLBACK_LINES
@@ -106,6 +132,7 @@
       image: FALLBACK_JSON.image,
       cell: FALLBACK_JSON.cell,
       cols: FALLBACK_JSON.cols,
+      rows: FALLBACK_JSON.rows,
       nativeScale: FALLBACK_JSON.nativeScale,
       animations: FALLBACK_ANIMS,
       lines: FALLBACK_LINES
@@ -182,9 +209,48 @@
   var measureCv = null;
   var measureCtx = null;
 
+  // Sheet grid comes from the manifest (cell / cols / rows), never a hardcoded row count.
+  // Rows default to image height / cell and everything is clamped to what the sheet holds.
+  function sheetGrid(manifest, img) {
+    var cell = Number(manifest && manifest.cell);
+    if (!(cell > 0)) cell = 32;
+    cell = Math.floor(cell);
+    var iw = (img && img.naturalWidth) || 0;
+    var ih = (img && img.naturalHeight) || 0;
+    var cols = Number(manifest && manifest.cols);
+    cols = (cols > 0) ? Math.floor(cols) : (iw > 0 ? Math.floor(iw / cell) : 8);
+    var rows = Number(manifest && manifest.rows);
+    rows = (rows > 0) ? Math.floor(rows) : (ih > 0 ? Math.floor(ih / cell) : 1);
+    if (iw > 0 && ih > 0) {
+      var fitCols = Math.floor(iw / cell);
+      var fitRows = Math.floor(ih / cell);
+      if (fitCols > 0 && cols > fitCols) cols = fitCols;
+      if (fitRows > 0 && rows > fitRows) rows = fitRows;
+    }
+    if (cols < 1) cols = 1;
+    if (rows < 1) rows = 1;
+    return { cell: cell, cols: cols, rows: rows };
+  }
+
+  // Resolve a frame index to its row-major cell in the sheet. Out-of-sheet frames fall back to 0.
+  function frameCell(frame, manifest, img) {
+    var g = sheetGrid(manifest, img);
+    var f = Number(frame);
+    if (!isFinite(f) || f < 0) f = 0;
+    f = Math.floor(f);
+    if (f >= g.cols * g.rows) f = 0;
+    var col = f % g.cols;
+    var row = Math.floor(f / g.cols);
+    return {
+      frame: f, col: col, row: row,
+      x: col * g.cell, y: row * g.cell,
+      cell: g.cell, cols: g.cols, rows: g.rows
+    };
+  }
+
   // Opaque bbox of one 32x32 cell, in cell coordinates (alpha >= 16, nearest-scaled to 32x32).
-  function measureFrameBox(img, cols, cell, frame) {
-    if (!img || !img.naturalWidth) return null;
+  function measureFrameBox(img, manifest, frame) {
+    if (!img || !img.naturalWidth || !img.naturalHeight) return null;
     try {
       if (!measureCv) {
         measureCv = document.createElement('canvas');
@@ -193,10 +259,10 @@
         measureCtx = measureCv.getContext('2d', { willReadFrequently: true });
       }
       if (!measureCtx) return null;
-      var c = cols || 8;
-      var sz = cell || 32;
-      var sx0 = (frame % c) * sz;
-      var sy0 = Math.floor(frame / c) * sz;
+      var fc = frameCell(frame, manifest, img);
+      var sz = fc.cell;
+      var sx0 = fc.x;
+      var sy0 = fc.y;
       if (sx0 + sz > img.naturalWidth || sy0 + sz > img.naturalHeight) return null;
       measureCtx.clearRect(0, 0, 32, 32);
       measureCtx.imageSmoothingEnabled = false;
@@ -474,6 +540,8 @@
     var accFrameBoxes = {};       // frame index -> bbox (cached per loaded sheet)
     var accRestBox = null;        // idle frame 0 bbox for the loaded sheet
     var accRestFrame = 0;
+    var lastFrame = 0;            // sheet frame index drawn on the last paint (tests/preview state)
+    var lastCell = { frame: 0, col: 0, row: 0 };
 
     try {
       mq = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -529,6 +597,11 @@
         var mm = storedMascotMood();
         var moodArr = (lines.mood && lines.mood[mm]) || MOOD_LINES[mm];
         if (moodArr && moodArr.length) arr = moodArr;
+      }
+      // Per-key fallback: the manifest lines win; animation categories that the
+      // manifest does not carry yet fall back to the built-in lines for that key.
+      if ((!arr || !arr.length) && cat && FALLBACK_LINES[cat] && FALLBACK_LINES[cat].length) {
+        arr = FALLBACK_LINES[cat];
       }
       if (!arr || !arr.length) arr = lines.idle || FALLBACK_LINES.idle;
       if (!arr || !arr.length) return '';
@@ -657,8 +730,12 @@
       var ac = ensureAudio();
       if (!ac) return;
       var t = ac.currentTime + 0.005;
+      var VOICE_PITCH = {
+        hooray: 1.25, laugh: 1.15, heart: 1.1, wave: 1.05, jump: 1.15, spin: 1.2,
+        sneeze: 1.3, yawn: 0.78, stretch: 0.85, munch: 0.92, dizzy: 0.85, sleep: 0.7, pet: 0.95
+      };
       var gain = kind === 'pet' ? 0.035 : 0.05;
-      var pitch = kind === 'hooray' ? 1.25 : 1;
+      var pitch = VOICE_PITCH[kind] || 1;
       try {
         switch (currentId) {
           case 'mochi':
@@ -703,11 +780,50 @@
       if (holdMs !== undefined && holdMs !== null) {
         holdAnim = name;
         holdUntil = performance.now() + holdMs;
+        // Explicit hold (wander pause / reaction): always restart the frame clock
+        // so replaying the same animation replays it instead of sticking on its last frame.
+        currentAnim = name;
+        animStart = performance.now();
+        return;
       }
       if (currentAnim !== name) {
         currentAnim = name;
         animStart = performance.now();
       }
+    }
+
+    // Natural playback length of a manifest animation (ms).
+    function animDurationMs(def, loops) {
+      var frames = (def && def.frames && def.frames.length) || 1;
+      var fps = (def && def.fps) || 4;
+      var ms = Math.max(400, Math.round((frames / fps) * 1000));
+      if (loops) ms = Math.round(ms * loops);
+      return ms;
+    }
+
+    // Public setAnim/play: any animation named in the manifest (the 10 new ones
+    // included) plays for its natural length, or holdMs when given.
+    function playAnim(name, holdMs) {
+      if (destroyed) return false;
+      var anims = cfg.animations || FALLBACK_ANIMS;
+      var n = String(name == null ? '' : name).trim();
+      if (!n) return false;
+      if (!anims[n]) {
+        if (n === 'hooray' && anims.wow) n = 'wow';
+        else return false;
+      }
+      // Sleep / focus rule: a sleeping companion stays asleep unless asked for 'sleep'.
+      if (desiredMood === 'sleep' && n !== 'sleep') return false;
+      var ms = Number(holdMs);
+      if (!isFinite(ms) || ms <= 0) {
+        var d = anims[n];
+        ms = animDurationMs(d, d.loop === false ? 1 : 2);
+      }
+      holdAnim = n;
+      holdUntil = performance.now() + ms;
+      currentAnim = n;
+      animStart = performance.now();
+      return true;
     }
 
     function stopBlink() {
@@ -725,6 +841,9 @@
         blinkTimer = null;
         if (destroyed || reducedMotion) return;
         if (boopActive || petting || dragging || acting || roamActive || napActive) { scheduleBlink(); return; }
+        // Never blink over a held animation (new companion anims / reactions / wander pause):
+        // a blink would reset currentAnim and restart the hold's frame clock mid-flight.
+        if (holdAnim && holdUntil > performance.now()) { scheduleBlink(); return; }
         if (desiredMood !== 'idle' && desiredMood !== 'groove' && desiredMood !== 'wow') return;
         var def = animDef('blink');
         blinkActive = true;
@@ -797,28 +916,28 @@
       }
       var frame = frameFrom(def, frames, fps, baseStart, now, loop);
       if (frame === undefined) frame = frames[0];
-      var cols = cfg.cols || 8;
-      var cell = cfg.cell || 32;
-      var col = frame % cols;
-      var row = Math.floor(frame / cols);
+      var fc = frameCell(frame, cfg, img);
+      frame = fc.frame;
+      lastFrame = frame;
+      lastCell = { frame: fc.frame, col: fc.col, row: fc.row };
       ctx.imageSmoothingEnabled = false;
       try { ctx.imageSmoothingQuality = 'low'; } catch (e) { /* ignore */ }
       ctx.clearRect(0, 0, 32, 32);
       if (imgReady && img.complete && img.naturalWidth > 0) {
         // Draw the source sheet untinted so the companion keeps its own colours in every theme.
-        ctx.drawImage(img, col * cell, row * cell, cell, cell, 0, 0, 32, 32);
+        ctx.drawImage(img, fc.x, fc.y, fc.cell, fc.cell, 0, 0, 32, 32);
         // Accessory overlays (art lane sprites): per-pet variant, fitted to this frame's bbox.
         var restBox = null;
         var curBox = null;
         if (activeAccessories.length) {
           if (!accRestBox) {
             if (!Object.prototype.hasOwnProperty.call(accFrameBoxes, accRestFrame)) {
-              accFrameBoxes[accRestFrame] = measureFrameBox(img, cols, cell, accRestFrame);
+              accFrameBoxes[accRestFrame] = measureFrameBox(img, cfg, accRestFrame);
             }
             accRestBox = accFrameBoxes[accRestFrame];
           }
           if (!Object.prototype.hasOwnProperty.call(accFrameBoxes, frame)) {
-            accFrameBoxes[frame] = measureFrameBox(img, cols, cell, frame);
+            accFrameBoxes[frame] = measureFrameBox(img, cfg, frame);
           }
           restBox = accRestBox;
           curBox = accFrameBoxes[frame];
@@ -987,7 +1106,8 @@
         var boostNow = idleBoostActive();
         var sleepBoost = boostNow && desiredMood === 'sleep';
         if ((desiredMood === 'idle' || sleepBoost) && !boopActive && !dragging && !petting && !pointerDown && !acting && !roamActive
-            && !wandering && (!napActive || sleepBoost) && wowBurstUntil <= performance.now()) {
+            && !wandering && (!napActive || sleepBoost) && wowBurstUntil <= performance.now()
+            && !(holdAnim && holdUntil > performance.now())) {
           fidgetActive = true;
           currentAnim = 'boop';
           animStart = performance.now();
@@ -1455,7 +1575,9 @@
       desiredMood = mood;
       if (mood === 'sleep') cancelWander(true);
       else scheduleWander();
-      if (!boopActive && !blinkActive && !petting) {
+      // Don't clobber a one-shot hold (wander pause / reaction / play) mid-flight:
+      // a 5s mood recompute must not restart the held animation's frame clock.
+      if (!boopActive && !blinkActive && !petting && !(holdAnim && holdUntil > performance.now())) {
         setAnim(desiredMood);
         animStart = performance.now();
       }
@@ -1759,20 +1881,49 @@
       tick();
     }
 
+    function catHasLines(cat) {
+      if (!cat) return false;
+      if (cfg.lines && cfg.lines[cat] && cfg.lines[cat].length) return true;
+      return !!(FALLBACK_LINES[cat] && FALLBACK_LINES[cat].length);
+    }
+
+    // Idle animation pool for wander pauses: the classic mood anims plus the ten
+    // v1.17.6 animations (weighted 2x), filtered to what the manifest actually has.
+    function wanderAnimPool() {
+      var anims = cfg.animations || FALLBACK_ANIMS;
+      var pool = [];
+      var base = ['groove', 'wow', 'hot', 'sleep'];
+      var i;
+      for (i = 0; i < base.length; i++) if (anims[base[i]]) pool.push(base[i]);
+      for (i = 0; i < NEW_ANIMS.length; i++) {
+        if (!anims[NEW_ANIMS[i]]) continue;
+        pool.push(NEW_ANIMS[i]);
+        pool.push(NEW_ANIMS[i]);
+      }
+      if (!pool.length) pool.push('idle');
+      return pool;
+    }
+
     function wanderSchedulePause() {
       if (!wandering || destroyed) return;
       clearWanderTimers();
       wanderPhase = 'pause';
       var pauseMs = Math.round(3000 + Math.random() * 7000);
-      // Mostly the walk bob; occasionally one of the existing mood animations.
-      if (Math.random() < 0.65) {
+      // Mostly the walk bob; otherwise a random idle animation (classic moods + the
+      // new companion animations), held for the pause (one-shots: their own length).
+      if (Math.random() < 0.5) {
         wrap.classList.add('walking'); // walk bob in place
       } else {
-        var picks = ['groove', 'wow', 'hot', 'sleep'];
+        var picks = wanderAnimPool();
         var name = picks[Math.floor(Math.random() * picks.length)];
         wrap.classList.remove('walking');
-        setAnim(name, pauseMs);
+        var def = animDef(name);
+        var hold = pauseMs;
+        if (def && def.loop === false) hold = Math.min(pauseMs, Math.max(700, animDurationMs(def, 1) + 250));
+        setAnim(name, hold);
         wanderHoldOwned = true;
+        if (Math.random() < 0.5) playVoice(name);
+        if (catHasLines(name)) say(pickLine(name), false);
       }
       wanderPauseTimer = setTimeout(function () {
         wanderPauseTimer = null;
@@ -2026,6 +2177,16 @@
       petOnce: petOnce,
       playToy: playToy,
       giveTreat: giveTreat,
+      play: playAnim,
+      setAnim: playAnim,
+      anims: function () {
+        var anims = cfg.animations || FALLBACK_ANIMS;
+        var out = [];
+        for (var k in anims) {
+          if (Object.prototype.hasOwnProperty.call(anims, k)) out.push(k);
+        }
+        return out;
+      },
       setLastActivity: setLastActivity,
       setName: setName,
       name: function () { return petName; },
@@ -2043,6 +2204,17 @@
           wanderPhase: wanderPhase,
           wanderTarget: wanderTarget,
           anim: holdAnim || currentAnim,
+          frame: lastFrame,
+          cell: { frame: lastCell.frame, col: lastCell.col, row: lastCell.row },
+          anims: (function () {
+            var a = cfg.animations || FALLBACK_ANIMS;
+            var out = [];
+            for (var k in a) if (Object.prototype.hasOwnProperty.call(a, k)) out.push(k);
+            return out;
+          })(),
+          rows: sheetGrid(cfg, img).rows,
+          cols: sheetGrid(cfg, img).cols,
+          wanderPool: wanderAnimPool(),
           walking: wrap.classList.contains('walking'),
           reducedMotion: reducedMotion,
           name: petName,
@@ -2121,6 +2293,8 @@
     var accFrameBoxes = {};       // frame index -> bbox (cached per loaded sheet)
     var accRestBox = null;        // idle frame 0 bbox
     var accRestFrame = 0;
+    var lastFrame = 0;
+    var lastCell = { frame: 0, col: 0, row: 0 };
     var reduced = false;
     try {
       var mq = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -2146,31 +2320,31 @@
       if (!reduced || name === 'boop' || name === 'wow') {
         idx = Math.floor(((now - animStart) / 1000) * fps);
         if (idx < 0) idx = 0;
-        if (def && def.loop === false && !holdAnim) idx = Math.min(idx, frames.length - 1);
+        if (def && def.loop === false) idx = Math.min(idx, frames.length - 1);
         else idx = idx % frames.length;
       }
       var frame = frames[idx];
       if (frame === undefined) frame = frames[0];
-      var cols = (manifest && manifest.cols) || 8;
-      var cell = (manifest && manifest.cell) || 32;
-      var col = frame % cols;
-      var row = Math.floor(frame / cols);
+      var fc = frameCell(frame, manifest, img);
+      frame = fc.frame;
+      lastFrame = frame;
+      lastCell = { frame: fc.frame, col: fc.col, row: fc.row };
       ctx.imageSmoothingEnabled = false;
       try { ctx.imageSmoothingQuality = 'low'; } catch (e) { /* ignore */ }
       ctx.clearRect(0, 0, 32, 32);
       if (ready && img && img.complete && img.naturalWidth > 0) {
-        ctx.drawImage(img, col * cell, row * cell, cell, cell, 0, 0, 32, 32);
+        ctx.drawImage(img, fc.x, fc.y, fc.cell, fc.cell, 0, 0, 32, 32);
         var restBox = null;
         var curBox = null;
         if (accList.length) {
           if (!accRestBox) {
             if (!Object.prototype.hasOwnProperty.call(accFrameBoxes, accRestFrame)) {
-              accFrameBoxes[accRestFrame] = measureFrameBox(img, cols, cell, accRestFrame);
+              accFrameBoxes[accRestFrame] = measureFrameBox(img, manifest, accRestFrame);
             }
             accRestBox = accFrameBoxes[accRestFrame];
           }
           if (!Object.prototype.hasOwnProperty.call(accFrameBoxes, frame)) {
-            accFrameBoxes[frame] = measureFrameBox(img, cols, cell, frame);
+            accFrameBoxes[frame] = measureFrameBox(img, manifest, frame);
           }
           restBox = accRestBox;
           curBox = accFrameBoxes[frame];
@@ -2247,17 +2421,60 @@
       return load(key);
     }
 
+    // setAnim(name, ms): ms -> temp hold; no ms -> persistent base animation (Pet tab sleep/idle).
+    // play(name, ms): one-shot playback, ms defaults to the animation's natural length.
     function setAnim(name, holdMs) {
-      if (destroyed) return;
-      var n = String(name || 'idle');
-      if (holdMs) {
+      if (destroyed) return false;
+      var n = String(name == null ? '' : name).trim() || 'idle';
+      var anims = (manifest && manifest.animations) || FALLBACK_ANIMS;
+      if (!anims[n]) {
+        if (n === 'hooray' && anims.wow) n = 'wow';
+        else return false;
+      }
+      var ms = Number(holdMs);
+      if (holdMs !== undefined && holdMs !== null && isFinite(ms) && ms > 0) {
         holdAnim = n;
-        holdUntil = performance.now() + holdMs;
-      } else {
+        holdUntil = performance.now() + ms;
+        animStart = performance.now();
+      } else if (n === 'sleep') {
+        // Napping wins over a playing one-shot.
+        holdAnim = '';
+        holdUntil = 0;
         animName = n;
         animStart = performance.now();
+      } else {
+        // Base animation update (Pet-tab sync calls setAnim('idle') on renders):
+        // keep an in-flight hold/it playing, it falls back to this base when it ends.
+        animName = n;
+        if (!(holdAnim && holdUntil > performance.now())) {
+          holdAnim = '';
+          holdUntil = 0;
+          animStart = performance.now();
+        }
       }
+      return true;
     }
+
+    function playAnim(name, holdMs) {
+      if (destroyed) return false;
+      var n = String(name == null ? '' : name).trim();
+      var anims = (manifest && manifest.animations) || FALLBACK_ANIMS;
+      if (!anims[n]) {
+        if (n === 'hooray' && anims.wow) n = 'wow';
+        else return false;
+      }
+      var ms = Number(holdMs);
+      if (!isFinite(ms) || ms <= 0) {
+        var d = anims[n];
+        var frames = (d.frames && d.frames.length) || 1;
+        var fps = d.fps || 4;
+        ms = Math.max(400, Math.round((frames / fps) * 1000));
+        if (d.loop !== false) ms = ms * 2;
+      }
+      return setAnim(n, ms);
+    }
+
+    function currentAnimName() { return holdAnim || animName; }
 
     function setActive(on) {
       active = !!on;
@@ -2272,11 +2489,29 @@
       setCharacter: setCharacter,
       setAccessories: setAccessories,
       setAnim: setAnim,
+      play: playAnim,
+      anims: function () {
+        var a = (manifest && manifest.animations) || FALLBACK_ANIMS;
+        var out = [];
+        for (var k in a) if (Object.prototype.hasOwnProperty.call(a, k)) out.push(k);
+        return out;
+      },
       setActive: setActive,
       state: function () {
+        var g = sheetGrid(manifest, img);
         return {
           character: curId,
           anim: holdAnim || animName,
+          frame: lastFrame,
+          cell: { frame: lastCell.frame, col: lastCell.col, row: lastCell.row },
+          cols: g.cols,
+          rows: g.rows,
+          anims: (function () {
+            var a = (manifest && manifest.animations) || FALLBACK_ANIMS;
+            var out = [];
+            for (var k in a) if (Object.prototype.hasOwnProperty.call(a, k)) out.push(k);
+            return out;
+          })(),
           accessories: accList.map(function (a) { return a.id; }),
           active: active,
           ready: ready,

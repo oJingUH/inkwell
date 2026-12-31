@@ -1,5 +1,28 @@
 # Changelog
 
+## v1.17.6 — 2026-12-30
+
+Ten new companion animations, wired into the idle wander and interactions, and the pet renders above dashboard cards.
+
+### Added
+- **10 new companion animations** — `jump`, `spin`, `wave`, `yawn`, `sneeze`, `laugh`, `stretch`, `munch`,
+  `dizzy`, `heart` (4 frames each; sheets grew to 256×256 = 8×8 cells, `rows: 8` in every manifest). All ten
+  are callable through the companion `setAnim` / `play` API and the Pet-tab preview stage (`setAnim` / `play` /
+  `anims`), and are listed in both state snapshots (`frame`, `cell`, `anims`, `cols`, `rows`).
+  `mascot.js` resolves cols/rows from the manifest + sheet (no hardcoded row count) and falls back to frame 0
+  for any out-of-sheet frame; accessories keep following each frame's bbox.
+- **Idle wander pool** — wander pauses now pick from the classic moods plus the ten new animations
+  (new ones weighted 2×); one-shots hold for their natural length, looping ones for the pause. Half the
+  pauses still play the walk bob. Animation line + voice keys fire where available.
+- **Interaction reactions** — after `pet` / `boop` / `treat` / `play` the companion plays a matching new
+  animation (heart / laugh / wave, munch, jump / spin); stopping or finishing a focus session plays
+  `stretch` / `yawn` / `wave`. The Pet-tab preview stage reacts with `heart`, `spin` and `munch`.
+  Sleep / focus rules and `prefers-reduced-motion` are unchanged (no reactions while asleep or under
+  reduced motion).
+- **Pet renders above dashboard cards** — the companion layer (sprite + accessories) now paints above
+  cards, panels, the habitat rail and theme FX overlays, while staying below the top bar, tab bar and modals.
+- Version bump 1.17.6 (`inkwell-shell-v41`, Android versionCode 30).
+
 ## v1.17.5 — 2026-12-30
 
 ### Removed

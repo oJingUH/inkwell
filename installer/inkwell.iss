@@ -1,6 +1,6 @@
 ; Inkwell — Inno Setup 6 script (per-user install, no admin)
 #define MyAppName "Inkwell"
-#define MyAppVersion "1.17.5"
+#define MyAppVersion "1.17.6"
 #define MyAppPublisher "Squid"
 
 [Setup]
@@ -12,7 +12,7 @@ PrivilegesRequired=lowest
 DefaultDirName={localappdata}\Inkwell
 DisableProgramGroupPage=yes
 OutputDir=..\dist
-OutputBaseFilename=Inkwell-Setup-1.17.5
+OutputBaseFilename=Inkwell-Setup-1.17.6
 SetupIconFile=.cache\inkwell.ico
 UninstallDisplayIcon={app}\icon.ico
 Compression=lzma2/max

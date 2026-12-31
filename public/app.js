@@ -4498,6 +4498,7 @@ async function cancelFocusSession() {
   try { computeMood(); } catch (e) { /* ignore */ }
   try { computeMascotMood(); } catch (e) { /* ignore */ }
   petSay('Focus cancelled.', 5000);
+  try { petReactAnim('focus', 350); } catch (e) { /* ignore */ }
 }
 
 /* ---- mascot moods (happy / neutral / sleepy / excited) ---- */
@@ -4810,12 +4811,59 @@ function scheduleInteractionBriefing() {
   }, 300);
 }
 
+/* ---- companion reaction animations (v1.17.6: 10 new sheet animations) ---- */
+// Idle wander picks from the same pool inside mascot.js; here interactions
+// (pet / boop / treat / focus) queue a matching reaction animation right after
+// the interaction's own beats. Existing mascot line + voice keys still fire as
+// before; sleep / focus and reduced-motion suppress reactions.
+const PET_REACT_ANIMS = {
+  pet: ['heart', 'laugh', 'wave'],
+  boop: ['laugh', 'heart', 'wave'],
+  treat: ['munch', 'laugh', 'heart'],
+  play: ['jump', 'spin', 'laugh'],
+  focus: ['stretch', 'yawn', 'wave'],
+};
+const PET_REACT_DELAY = { pet: 150, boop: 420, treat: 1600, play: 3500, focus: 350 };
+const PET_REACT_HOLD = { pet: 1600, boop: 1400, treat: 1500, play: 1400, focus: 1600 };
+let petReactTimer = null;
+
+function petReactCancel() {
+  if (petReactTimer) { clearTimeout(petReactTimer); petReactTimer = null; }
+}
+
+function petReactAnim(kind, delayMs) {
+  const pool = PET_REACT_ANIMS[kind];
+  if (!pool || !inky) return;
+  petReactCancel();
+  const wait = Math.max(0, isFinite(Number(delayMs)) ? Number(delayMs) : (PET_REACT_DELAY[kind] || 0));
+  const fire = () => {
+    petReactTimer = null;
+    if (!inky || typeof inky.play !== 'function') return;
+    let st = null;
+    try { st = typeof inky._state === 'function' ? inky._state() : null; } catch (e) { st = null; }
+    if (st && (st.reducedMotion || st.mood === 'sleep')) return;
+    if (S.petNap || focusTimerActive()) return;
+    const anim = pool[Math.floor(Math.random() * pool.length)];
+    if (st && Array.isArray(st.anims) && st.anims.indexOf(anim) === -1) return;
+    try {
+      inky.play(anim, PET_REACT_HOLD[kind] || 1400);
+      // Matching line + voice key for the reaction animation when the pet carries one.
+      if (typeof inky.sayKind === 'function' && typeof inky.pickLine === 'function' && inky.pickLine(anim)) {
+        inky.sayKind(anim);
+      }
+    } catch (e) { /* ignore */ }
+  };
+  if (wait <= 0) fire();
+  else petReactTimer = setTimeout(fire, wait);
+}
+
 function handleMascotInteract(kind) {
   try { noteMascotActivity(kind); } catch (e) { /* ignore */ }
   try { petHistoryNote(String(kind)); } catch (e) { /* ignore */ }
   if (String(kind) === 'pet') { try { syncAccessories(); } catch (e) { /* ignore */ } }
   if (briefingPending()) maybeDailyBriefing('pet');
   try { renderPetTab(); } catch (e) { /* ignore */ }
+  try { petReactAnim(String(kind), PET_REACT_DELAY[String(kind)]); } catch (e) { /* ignore */ }
 }
 
 /* ------------------------------------------------------------------ */
@@ -5044,13 +5092,13 @@ async function runPetAction(action) {
         handleMascotInteract('pet');
         petSay(ctl && typeof ctl.pickLine === 'function' ? ctl.pickLine('pet') : '♥', 4500);
       }
-      reactPetStage('boop', 600);
+      reactPetStage('heart', 1000);
     } else if (kind === 'play') {
       if (ctl && typeof ctl.playToy === 'function') ctl.playToy();
-      reactPetStage('wow', 900);
+      reactPetStage('spin', 1200);
     } else if (kind === 'treat') {
       if (ctl && typeof ctl.giveTreat === 'function') ctl.giveTreat();
-      reactPetStage('boop', 500);
+      reactPetStage('munch', 1500);
     } else if (kind === 'nap') {
       S.petNap = true;
       if (ctl && typeof ctl.setMood === 'function') {
@@ -5530,6 +5578,7 @@ function fireTimerAlert(t) {
     setTimeout(() => {
       try { computeMood(); } catch (e) { /* ignore */ }
       try { computeMascotMood(); } catch (e) { /* ignore */ }
+      try { petReactAnim('focus', 350); } catch (e) { /* ignore */ }
     }, 1500);
     return;
   }
@@ -6270,6 +6319,12 @@ window.inkwellPet = {
     stage: () => (petStage && typeof petStage.state === 'function') ? petStage.state() : null,
     history: petHistorySnapshot,
     stageReact: reactPetStage,
+  },
+  companion: {
+    anims: () => (inky && typeof inky.anims === 'function') ? inky.anims() : [],
+    play: (name, ms) => (inky && typeof inky.play === 'function') ? inky.play(name, ms) : false,
+    react: petReactAnim,
+    state: () => (inky && typeof inky._state === 'function') ? inky._state() : null,
   },
   tama: {
     name: currentPetName,
